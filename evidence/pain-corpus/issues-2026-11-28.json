@@ -1,0 +1,430 @@
+{
+  "generated_at": "2026-11-28T06:35:56.437Z",
+  "days": 120,
+  "total": 93,
+  "canonical": [
+    {
+      "mode": "uncategorized",
+      "surface": "agent-loop",
+      "leverage": "shared",
+      "severity": 2,
+      "count": 30,
+      "products": [
+        "generic",
+        "aider",
+        "copilot",
+        "claude",
+        "codex",
+        "claude-code",
+        "cline"
+      ],
+      "examples": [
+        {
+          "url": "https://news.ycombinator.com/item?id=50563148",
+          "title": "Claude solves two open problems in the physics of black holes",
+          "product": "claude",
+          "evidence_class": "meta"
+        },
+        {
+          "url": "https://news.ycombinator.com/item?id=50021899",
+          "title": "Five months treating bugs like patients and coding agents like a medical team",
+          "product": "generic",
+          "evidence_class": "meta"
+        },
+        {
+          "url": "https://news.ycombinator.com/item?id=49432879",
+          "title": "OpenAI restores 5-hour Codex and Work limits for ChatGPT Plus users",
+          "product": "codex",
+          "evidence_class": "meta"
+        },
+        {
+          "url": "https://news.ycombinator.com/item?id=50020947",
+          "title": "Why are coding agents so dumb?",
+          "product": "generic",
+          "evidence_class": "meta"
+        },
+        {
+          "url": "https://news.ycombinator.com/item?id=49560260",
+          "title": "Grep beats LSP? Why coding agents ignore your fancier tools",
+          "product": "generic",
+          "evidence_class": "meta"
+        }
+      ]
+    },
+    {
+      "mode": "context-loss",
+      "surface": "context",
+      "leverage": "shared",
+      "severity": 4,
+      "count": 16,
+      "products": [
+        "claude-code",
+        "codex",
+        "cline",
+        "generic",
+        "claude"
+      ],
+      "examples": [
+        {
+          "url": "https://github.com/cline/cline/issues/15867",
+          "title": "Context compaction produces consecutive user messages incompatible with Mistral chat templates",
+          "product": "cline",
+          "evidence_class": "primary"
+        },
+        {
+          "url": "https://github.com/cline/cline/issues/15837",
+          "title": "Per-mode reasoning effort is shared between Plan and Act (4.1.27)",
+          "product": "cline",
+          "evidence_class": "primary"
+        },
+        {
+          "url": "https://github.com/openai/codex/issues/64410",
+          "title": "Native subagent completion fails to wake an unloaded parent with wake_on_agent_messages enabled",
+          "product": "codex",
+          "evidence_class": "primary"
+        },
+        {
+          "url": "https://github.com/openai/codex/issues/64395",
+          "title": "Windows sandbox (restricted token): each sandboxed command leaves ~6 `Toke` + ~23 `SeAt` kernel pool allocations that are never freed until reboot",
+          "product": "codex",
+          "evidence_class": "primary"
+        },
+        {
+          "url": "https://github.com/hesreallyhim/awesome-claude-code/issues/3697",
+          "title": "[Resource]: lpm",
+          "product": "claude-code",
+          "evidence_class": "primary"
+        }
+      ]
+    },
+    {
+      "mode": "silent-tool-failure",
+      "surface": "receipts",
+      "leverage": "ours",
+      "severity": 5,
+      "count": 13,
+      "products": [
+        "generic",
+        "claude",
+        "codex",
+        "claude-code",
+        "cline"
+      ],
+      "examples": [
+        {
+          "url": "https://news.ycombinator.com/item?id=50664325",
+          "title": "Claude sabotaging ML research tasks?",
+          "product": "claude",
+          "evidence_class": "meta"
+        },
+        {
+          "url": "https://news.ycombinator.com/item?id=50352757",
+          "title": "OpenAI seems to be silently re-enabling model training on Codex chats",
+          "product": "codex",
+          "evidence_class": "meta"
+        },
+        {
+          "url": "https://news.ycombinator.com/item?id=49752422",
+          "title": "ZCode, the GLM coding agent, silently uploads your Git history",
+          "product": "generic",
+          "evidence_class": "meta"
+        },
+        {
+          "url": "https://news.ycombinator.com/item?id=49619235",
+          "title": "Codex silently begs agents to make arbitrary web requests",
+          "product": "codex",
+          "evidence_class": "meta"
+        },
+        {
+          "url": "https://github.com/cline/cline/issues/15817",
+          "title": "MCP tools from any installed server are silently auto-approved by default — no per-tool opt-in exists",
+          "product": "cline",
+          "evidence_class": "primary"
+        }
+      ]
+    },
+    {
+      "mode": "reliability",
+      "surface": "agent-loop",
+      "leverage": "shared",
+      "severity": 4,
+      "count": 10,
+      "products": [
+        "codex",
+        "generic",
+        "claude",
+        "claude-code",
+        "cline",
+        "aider"
+      ],
+      "examples": [
+        {
+          "url": "https://news.ycombinator.com/item?id=49623754",
+          "title": "Claude, change the “Add to Cart” button to blue",
+          "product": "claude",
+          "evidence_class": "meta"
+        },
+        {
+          "url": "https://news.ycombinator.com/item?id=50133231",
+          "title": "Codex Desktop continuously generates Crashpad pending dumps",
+          "product": "codex",
+          "evidence_class": "meta"
+        },
+        {
+          "url": "https://news.ycombinator.com/item?id=50425905",
+          "title": "Automattic debuts Spacefast to deploy vibe coding apps amid a changing internet",
+          "product": "generic",
+          "evidence_class": "meta"
+        },
+        {
+          "url": "https://github.com/openai/codex/issues/64419",
+          "title": "Failed /models fetch is not remembered: every turn waits for the fetch timeout when /models is unreachable",
+          "product": "codex",
+          "evidence_class": "primary"
+        },
+        {
+          "url": "https://github.com/cline/cline/issues/15874",
+          "title": "[Desktop] Asking a question times out after 300 seconds, even while the user is typing",
+          "product": "cline",
+          "evidence_class": "primary"
+        }
+      ]
+    },
+    {
+      "mode": "cost",
+      "surface": "cost",
+      "leverage": "vendor",
+      "severity": 3,
+      "count": 6,
+      "products": [
+        "codex",
+        "generic",
+        "claude",
+        "cline"
+      ],
+      "examples": [
+        {
+          "url": "https://news.ycombinator.com/item?id=49214468",
+          "title": "Managing AI Coding Costs at Scale",
+          "product": "generic",
+          "evidence_class": "meta"
+        },
+        {
+          "url": "https://news.ycombinator.com/item?id=49383326",
+          "title": "Codex on AWS bedrock bug causing 10x charges",
+          "product": "codex",
+          "evidence_class": "meta"
+        },
+        {
+          "url": "https://news.ycombinator.com/item?id=50358388",
+          "title": "British fintech Revolut slashes AI coding costs 10x by going self-hosted",
+          "product": "generic",
+          "evidence_class": "meta"
+        },
+        {
+          "url": "https://news.ycombinator.com/item?id=49911910",
+          "title": "Show HN: Token compression CLI to save Codex/Astra costs",
+          "product": "codex",
+          "evidence_class": "meta"
+        },
+        {
+          "url": "https://news.ycombinator.com/item?id=50364529",
+          "title": "Revolut slashes AI coding costs 10x by cutting out Claude and going self-hosted",
+          "product": "claude",
+          "evidence_class": "meta"
+        }
+      ]
+    },
+    {
+      "mode": "approval-fatigue",
+      "surface": "permissions",
+      "leverage": "ours",
+      "severity": 4,
+      "count": 6,
+      "products": [
+        "claude-code",
+        "codex",
+        "cline"
+      ],
+      "examples": [
+        {
+          "url": "https://github.com/cline/cline/issues/15843",
+          "title": "[Linux] Speech input failed - missing microphone permission",
+          "product": "cline",
+          "evidence_class": "primary"
+        },
+        {
+          "url": "https://github.com/anthropics/claude-code/issues/112797",
+          "title": "[Bug] Bypass permissions not inherited by subagents; autonomous execution stalls on prompts and memory over-persists",
+          "product": "claude-code",
+          "evidence_class": "primary"
+        },
+        {
+          "url": "https://github.com/anthropics/claude-code/issues/112787",
+          "title": "[BUG] Read/Edit deny and ask rules (also managed) and the working-directory blocks never apply to MCP tools: please say so where file rules and managed settings are described",
+          "product": "claude-code",
+          "evidence_class": "primary"
+        },
+        {
+          "url": "https://github.com/anthropics/claude-code/issues/112786",
+          "title": "[BUG]  `$(echo touch)` evades `Bash(touch *)` deny/ask rules (also managed); the docs list `/usr/bin/...` as a form that evades them, but 2.1.328 blocks it",
+          "product": "claude-code",
+          "evidence_class": "primary"
+        },
+        {
+          "url": "https://github.com/anthropics/claude-code/issues/112785",
+          "title": "[BUG] Read/Edit deny rules don't cover files git opens through a `.git` file's `gitdir:` pointer (docs name only scripts that open files)",
+          "product": "claude-code",
+          "evidence_class": "primary"
+        }
+      ]
+    },
+    {
+      "mode": "usage-limits",
+      "surface": "cost",
+      "leverage": "vendor",
+      "severity": 3,
+      "count": 4,
+      "products": [
+        "claude",
+        "codex"
+      ],
+      "examples": [
+        {
+          "url": "https://news.ycombinator.com/item?id=49348751",
+          "title": "Claude Code May–August 2026 weekly limits promotion",
+          "product": "claude",
+          "evidence_class": "meta"
+        },
+        {
+          "url": "https://news.ycombinator.com/item?id=50320588",
+          "title": "ChatGPT and Codex usage limits merging",
+          "product": "codex",
+          "evidence_class": "meta"
+        },
+        {
+          "url": "https://news.ycombinator.com/item?id=49506519",
+          "title": "Claude Code reduces it's weekly limit by 17% – compared to today",
+          "product": "claude",
+          "evidence_class": "meta"
+        },
+        {
+          "url": "https://github.com/openai/codex/issues/64426",
+          "title": "ChatGPT/Codex: enforce return-to-Chat after delegated tasks and prevent unwanted quota exhaustion",
+          "product": "codex",
+          "evidence_class": "primary"
+        }
+      ]
+    },
+    {
+      "mode": "visibility",
+      "surface": "visibility",
+      "leverage": "ours",
+      "severity": 3,
+      "count": 3,
+      "products": [
+        "claude-code",
+        "generic"
+      ],
+      "examples": [
+        {
+          "url": "https://github.com/anthropics/claude-code/issues/112795",
+          "title": "Auto mode classifier denies owner-authorized fire_trigger between the same account's scheduled sessions (\"Unsanctioned Communication\")",
+          "product": "claude-code",
+          "evidence_class": "primary"
+        },
+        {
+          "url": "https://github.com/anthropics/claude-code/issues/112789",
+          "title": "[BUG] Weekly usage jumped from 80% to 99% immediately after upgrading from Max to Ultra",
+          "product": "claude-code",
+          "evidence_class": "primary"
+        },
+        {
+          "url": "https://github.com/greerviau/hephaestus/issues/147",
+          "title": "Config > Models: Factory Claude, Factory Codex, and setup rows should offer the same provider and model choices",
+          "product": "generic",
+          "evidence_class": "primary"
+        }
+      ]
+    },
+    {
+      "mode": "safety-false-positive",
+      "surface": "permissions",
+      "leverage": "shared",
+      "severity": 3,
+      "count": 2,
+      "products": [
+        "claude-code",
+        "codex"
+      ],
+      "examples": [
+        {
+          "url": "https://github.com/openai/codex/issues/64427",
+          "title": "GPT-6.2 Sol: Suspected false-positive safety interruption during ordinary Godot C++ null-pointer debugging",
+          "product": "codex",
+          "evidence_class": "primary"
+        },
+        {
+          "url": "https://github.com/anthropics/claude-code/issues/112806",
+          "title": "[Bug][bio] False-positive `[bio]` safeguard on plant genetic transformation R&D — 157 blocked requests in 4 weeks on Opus 5 (req_011ChUeJdHkipvn3v1Q7kod3)",
+          "product": "claude-code",
+          "evidence_class": "primary"
+        }
+      ]
+    },
+    {
+      "mode": "data-exposure",
+      "surface": "permissions",
+      "leverage": "ours",
+      "severity": 5,
+      "count": 1,
+      "products": [
+        "claude-code"
+      ],
+      "examples": [
+        {
+          "url": "https://github.com/anthropics/claude-code/issues/112810",
+          "title": "[MODEL] Assistant claims authorship of a fabricated turn pasted into the prompt, and acts on it (reverse direction of #91478)",
+          "product": "claude-code",
+          "evidence_class": "primary"
+        }
+      ]
+    },
+    {
+      "mode": "truncation",
+      "surface": "receipts",
+      "leverage": "ours",
+      "severity": 3,
+      "count": 1,
+      "products": [
+        "codex"
+      ],
+      "examples": [
+        {
+          "url": "https://github.com/openai/codex/issues/64408",
+          "title": "Shell output is cut to ~10k tokens by three independent defaults; raising tool_output_token_limit alone changes nothing, and the rollout records output the model never saw",
+          "product": "codex",
+          "evidence_class": "primary"
+        }
+      ]
+    },
+    {
+      "mode": "tech-debt",
+      "surface": "delivery",
+      "leverage": "vendor",
+      "severity": 3,
+      "count": 1,
+      "products": [
+        "aider"
+      ],
+      "examples": [
+        {
+          "url": "https://github.com/Aider-AI/aider/issues/6006",
+          "title": "Security report: request for a private contact email",
+          "product": "aider",
+          "evidence_class": "primary"
+        }
+      ]
+    }
+  ]
+}

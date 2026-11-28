@@ -1,0 +1,325 @@
+{
+  "generated_at": "2026-11-28T06:46:25.554Z",
+  "days": 365,
+  "github_demand": 63,
+  "hn_workarounds": 21,
+  "corpus_workarounds": 0,
+  "by_capability": {
+    "F4": {
+      "demand": 26,
+      "workaround": 1,
+      "examples": [
+        {
+          "url": "https://github.com/anthropics/claude-code/issues/18435",
+          "title": "[FEATURE] Add the ability to manage multiple Claude accounts within the Claude Desktop app with easy switching between profiles.",
+          "product": "claude-code",
+          "reactions": 1479
+        },
+        {
+          "url": "https://github.com/anthropics/claude-code/issues/65697",
+          "title": "[FEATURE] Official Claude Desktop build for Linux (Ubuntu LTS / Debian)",
+          "product": "claude-code",
+          "reactions": 655
+        },
+        {
+          "url": "https://github.com/anthropics/claude-code/issues/15942",
+          "title": "Add support for Visual Studio 2026 Integration",
+          "product": "claude-code",
+          "reactions": 637
+        },
+        {
+          "url": "https://github.com/anthropics/claude-code/issues/24726",
+          "title": "[FEATURE] VS Code extension: add setting to disable auto-attach of open file / selection",
+          "product": "claude-code",
+          "reactions": 275
+        },
+        {
+          "url": "https://github.com/anthropics/claude-code/issues/16082",
+          "title": "[FEATURE] Menu Bar Only Mode (Hide Dock Icon Option)",
+          "product": "claude-code",
+          "reactions": 225
+        },
+        {
+          "url": "https://github.com/anthropics/claude-code/issues/32733",
+          "title": "[FEATURE] Secure secrets injection for Claude Code on the web",
+          "product": "claude-code",
+          "reactions": 217
+        }
+      ],
+      "quotes": [
+        {
+          "url": "https://news.ycombinator.com/item?id=46681117",
+          "quote": "I use it in a Python&#x2F;TS codebase (series D B2B SaaS with some AI agent features). It can usually “make it work” in one shot, but the code often requires cleanup. I start every new feature w&#x2F;Claude Code in plan "
+        }
+      ]
+    },
+    "F2": {
+      "demand": 8,
+      "workaround": 3,
+      "examples": [
+        {
+          "url": "https://github.com/anthropics/claude-code/issues/27302",
+          "title": "[FEATURE] Support multiple Connector accounts (same connector, different accounts) in Claude and Claude Code on the web (claude.ai/code)",
+          "product": "claude-code",
+          "reactions": 722
+        },
+        {
+          "url": "https://github.com/anthropics/claude-code/issues/33932",
+          "title": "[FEATURE] VS Code Extension: Diff review UI similar to GitHub Copilot Edits Review",
+          "product": "claude-code",
+          "reactions": 319
+        },
+        {
+          "url": "https://github.com/anthropics/claude-code/issues/30154",
+          "title": "FEATURE: Multi-window support in Claude Code Desktop",
+          "product": "claude-code",
+          "reactions": 307
+        },
+        {
+          "url": "https://github.com/anthropics/claude-code/issues/23134",
+          "title": "Feature Request: Option to disable paste text collapse in input field",
+          "product": "claude-code",
+          "reactions": 198
+        },
+        {
+          "url": "https://github.com/openai/codex/issues/20500",
+          "title": "Feature request: support multiple named accounts per app/connector",
+          "product": "codex",
+          "reactions": 147
+        },
+        {
+          "url": "https://github.com/RooCodeInc/Roo-Code/issues/12034",
+          "title": "[ENHANCEMENT] maintain the selection of mode and models per project",
+          "product": "roo",
+          "reactions": 1
+        }
+      ],
+      "quotes": [
+        {
+          "url": "https://news.ycombinator.com/item?id=50383309",
+          "quote": "Location: San Francisco, CA Remote: Prefer SF onsite or hybrid; open to remote-first teams Willing to relocate: No Technologies: TypeScript, Node.js, Python, Rust, Java, Kotlin, React, Electron, Tauri, Android, distribut"
+        },
+        {
+          "url": "https://news.ycombinator.com/item?id=49022974",
+          "quote": "It may just be a me thing, but when discussing a job offer I always ask for details about the health insurance. I want to see the premiums, what is covered, the networks, etc. All the details given to current employees w"
+        },
+        {
+          "url": "https://news.ycombinator.com/item?id=46785348",
+          "quote": "I do feel a big mood shift after late November. I switched to using Cursor and Gemini primarily and it was big change in my ability to get my ideas into code effectively. The Cursor interface for one got to a place that "
+        }
+      ]
+    },
+    "F5": {
+      "demand": 4,
+      "workaround": 2,
+      "examples": [
+        {
+          "url": "https://github.com/anthropics/claude-code/issues/31005",
+          "title": "Support for AGENTS.md and .agents/skills/, the community has been asking since August 2025",
+          "product": "claude-code",
+          "reactions": 664
+        },
+        {
+          "url": "https://github.com/anthropics/claude-code/issues/20697",
+          "title": "[FEATURE] Sync Skills between Claude Desktop and Claude Code CLI",
+          "product": "claude-code",
+          "reactions": 174
+        },
+        {
+          "url": "https://github.com/anthropics/claude-code/issues/28729",
+          "title": "[FEATURE] Link a source control repo as the source for organization skills",
+          "product": "claude-code",
+          "reactions": 160
+        },
+        {
+          "url": "https://github.com/RooCodeInc/Roo-Code/issues/11368",
+          "title": "[ENHANCEMENT] Support .agents/skills folder",
+          "product": "roo",
+          "reactions": 3
+        },
+        {
+          "url": "https://news.ycombinator.com/item?id=50140655",
+          "title": "The latter is something I’m dealing with and it’s given me some existential angst. An example is a company’s monolith wi",
+          "product": "claude",
+          "reactions": 0
+        },
+        {
+          "url": "https://news.ycombinator.com/item?id=50413579",
+          "title": "I switched to the Linux desktop as soon as it was available to avoid all of the TUI rendering bugs and restore sensible ",
+          "product": "generic",
+          "reactions": 0
+        }
+      ],
+      "quotes": [
+        {
+          "url": "https://news.ycombinator.com/item?id=50140655",
+          "quote": "The latter is something I’m dealing with and it’s given me some existential angst. An example is a company’s monolith with millions LoC and hacked together. With proper engineering strategies, it could be closer to 100k."
+        },
+        {
+          "url": "https://news.ycombinator.com/item?id=50413579",
+          "quote": "I switched to the Linux desktop as soon as it was available to avoid all of the TUI rendering bugs and restore sensible copy&#x2F;paste. I was using vscode's git panel to review diffs before they got committed, but had a"
+        }
+      ]
+    },
+    "F6": {
+      "demand": 7,
+      "workaround": 1,
+      "examples": [
+        {
+          "url": "https://github.com/anthropics/claude-code/issues/17432",
+          "title": "Feature Request: India-Specific Pricing Plans (INR) for Claude & Claude Code",
+          "product": "claude-code",
+          "reactions": 649
+        },
+        {
+          "url": "https://github.com/anthropics/claude-code/issues/84862",
+          "title": "[FEATURE] Passkey (WebAuthn) sign-in for Claude accounts, across every surface",
+          "product": "claude-code",
+          "reactions": 323
+        },
+        {
+          "url": "https://github.com/anthropics/claude-code/issues/12836",
+          "title": "Support Tool Search and Programmatic Tool Use betas for reduced token consumption",
+          "product": "claude-code",
+          "reactions": 167
+        },
+        {
+          "url": "https://github.com/openai/codex/issues/21653",
+          "title": "Support multi-line status line",
+          "product": "codex",
+          "reactions": 109
+        },
+        {
+          "url": "https://github.com/RooCodeInc/Roo-Code/issues/11185",
+          "title": "[ENHANCEMENT] Adopt agent-trace standard for event emission and observability",
+          "product": "roo",
+          "reactions": 2
+        },
+        {
+          "url": "https://github.com/RooCodeInc/Roo-Code/issues/11732",
+          "title": "[ENHANCEMENT] Add Adaptive Thinking support for Claude Opus 4.6 and Sonnet 4.6",
+          "product": "roo",
+          "reactions": 2
+        }
+      ],
+      "quotes": [
+        {
+          "url": "https://news.ycombinator.com/item?id=49902442",
+          "quote": "Hey HN! Spencer here - wanted to share a token compression tool that I’ve built for myself to save 30% costs on codex! I've been building a ton of web apps to replace saas i'm too cheap to keep paying for like chatgpt, n"
+        }
+      ]
+    },
+    "F1": {
+      "demand": 14,
+      "workaround": 12,
+      "examples": [
+        {
+          "url": "https://github.com/anthropics/claude-code/issues/50246",
+          "title": "Feature Request: Message queue mode — queue messages instead of interrupting active tasks",
+          "product": "claude-code",
+          "reactions": 255
+        },
+        {
+          "url": "https://github.com/anthropics/claude-code/issues/37323",
+          "title": "Support /btw command in VS Code extension",
+          "product": "claude-code",
+          "reactions": 227
+        },
+        {
+          "url": "https://github.com/anthropics/claude-code/issues/13354",
+          "title": "[FEATURE] Continue when the session limit reached",
+          "product": "claude-code",
+          "reactions": 221
+        },
+        {
+          "url": "https://github.com/anthropics/claude-code/issues/89673",
+          "title": "[FEATURE] Desktop app: option to make Enter insert a newline and Ctrl+Enter submit in the chat composer",
+          "product": "claude-code",
+          "reactions": 171
+        },
+        {
+          "url": "https://github.com/anthropics/claude-code/issues/18456",
+          "title": "[FEATURE] VSCode Extension: Display context usage percentage in UI",
+          "product": "claude-code",
+          "reactions": 166
+        },
+        {
+          "url": "https://github.com/openai/codex/issues/19464",
+          "title": "Support 1M token context for GPT-5.5 in Codex",
+          "product": "codex",
+          "reactions": 241
+        }
+      ],
+      "quotes": [
+        {
+          "url": "https://news.ycombinator.com/item?id=46585507",
+          "quote": "I'm somewhere in between myself. Before LLMs, I used to block a few sites that distracted me by adding entries in &#x2F;etc&#x2F;hosts file to mapping them to 127.0.0.1 on my work machine. I also made the file immutable "
+        },
+        {
+          "url": "https://news.ycombinator.com/item?id=46851509",
+          "quote": "I have set it up in a docker container that only has two host volumes mounted with the Obsidian vaults where I keep notes for two TTRPG campaigns, so a very low-stakes situation. I have set it up with a Discord bot so my"
+        },
+        {
+          "url": "https://news.ycombinator.com/item?id=47090608",
+          "quote": "I keep seeing agent workflows generate piles of planning-mode .md files (plan.md, notes.md, etc.). They look organized, but they rot fast: stale assumptions, unqueryable context, and handoffs that become archaeology. I s"
+        },
+        {
+          "url": "https://news.ycombinator.com/item?id=47214399",
+          "quote": "Increasingly, I'd like the code to live alongside a journal and research log. My workflow right now is spending most of my time in Obsidian writing design docs for features, and then manually managing claude sessions tha"
+        }
+      ]
+    },
+    "F3": {
+      "demand": 4,
+      "workaround": 2,
+      "examples": [
+        {
+          "url": "https://github.com/anthropics/claude-code/issues/16561",
+          "title": "Feature: Parse compound Bash commands and match each component against permissions",
+          "product": "claude-code",
+          "reactions": 176
+        },
+        {
+          "url": "https://github.com/openai/codex/issues/10665",
+          "title": "Feature Request: Native Azure DevOps (Azure Repos) Integration for Codex",
+          "product": "codex",
+          "reactions": 101
+        },
+        {
+          "url": "https://github.com/RooCodeInc/Roo-Code/issues/12040",
+          "title": "[ENHANCEMENT] use a true shell parser to preprocess terminal commands",
+          "product": "roo",
+          "reactions": 2
+        },
+        {
+          "url": "https://github.com/RooCodeInc/Roo-Code/issues/11095",
+          "title": "[ENHANCEMENT] Provide auto-execute for EXACT commands (prefix is inherently unsafe)",
+          "product": "roo",
+          "reactions": 1
+        },
+        {
+          "url": "https://news.ycombinator.com/item?id=49214825",
+          "title": "> I stress about my agent sandboxes all the time Same here, so I ended up moving the whole dev environment (editors, age",
+          "product": "generic",
+          "reactions": 0
+        },
+        {
+          "url": "https://news.ycombinator.com/item?id=49415857",
+          "title": "Half the context I want to give a model is locked inside something I can't select from: a scanned book, a slide deck, a ",
+          "product": "claude",
+          "reactions": 0
+        }
+      ],
+      "quotes": [
+        {
+          "url": "https://news.ycombinator.com/item?id=49214825",
+          "quote": "> I stress about my agent sandboxes all the time Same here, so I ended up moving the whole dev environment (editors, agents, containers) inside a hardened QEMU&#x2F;KVM VM that reaches the internet but has no route to th"
+        },
+        {
+          "url": "https://news.ycombinator.com/item?id=49415857",
+          "quote": "Half the context I want to give a model is locked inside something I can't select from: a scanned book, a slide deck, a course viewer, a \"PDF\" that's really page images. Copy-paste gets you nothing, and screenshotting 20"
+        }
+      ]
+    }
+  }
+}

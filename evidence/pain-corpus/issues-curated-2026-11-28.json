@@ -1,0 +1,139 @@
+{
+  "generated_at": "2026-11-28T14:40:00+08:00",
+  "raw_source": "evidence/pain-corpus/raw-2026-11-28.jsonl",
+  "generator": "scripts/pain-harvest.mjs (--days 120)",
+  "total_raw": 93,
+  "title_hit": 33,
+  "curated": 10,
+  "note": "机器标注只是候选；下面 10 条是人工筛选后的 canonical。计数是语料内计数（受查询矩阵影响），不是人群频率。",
+  "issues": [
+    {
+      "id": "C1",
+      "title": "权限规则在语法/路径/MCP 之间不一致，可被绕过",
+      "leverage": "ours",
+      "severity": 5,
+      "surface": "permissions",
+      "acceptance": "同一条 deny/ask 规则在直接命令、$(...) 替换、.git gitdir、MCP 四条路径上一致生效；界面显示命中的是哪条规则。",
+      "evidence": [
+        { "url": "https://github.com/anthropics/claude-code/issues/112786", "title": "`$(echo touch)` evades `Bash(touch *)` deny/ask rules", "product": "claude-code", "evidence_class": "primary" },
+        { "url": "https://github.com/anthropics/claude-code/issues/112785", "title": "Read/Edit deny rules don't cover files git opens through a .git file's gitdir", "product": "claude-code", "evidence_class": "primary" },
+        { "url": "https://github.com/anthropics/claude-code/issues/112787", "title": "deny/ask rules and working-directory blocks never apply to MCP", "product": "claude-code", "evidence_class": "primary" },
+        { "url": "https://github.com/openai/codex/issues/64390", "title": "Browser keeps private-LAN site blocked after permission is changed to Always allow", "product": "codex", "evidence_class": "primary" }
+      ]
+    },
+    {
+      "id": "C2",
+      "title": "审批继承与工具默认放行：子 agent 拿不到范围，MCP 工具默认自动批准",
+      "leverage": "ours",
+      "severity": 5,
+      "surface": "permissions",
+      "acceptance": "子 agent 继承父会话的权限范围；MCP 工具默认不自动批准，逐个工具 opt-in。",
+      "evidence": [
+        { "url": "https://github.com/anthropics/claude-code/issues/112797", "title": "Bypass permissions not inherited by subagents; autonomous execution stalls on prompts", "product": "claude-code", "evidence_class": "primary" },
+        { "url": "https://github.com/cline/cline/issues/15817", "title": "MCP tools from any installed server are silently auto-approved by default", "product": "cline", "evidence_class": "primary" }
+      ]
+    },
+    {
+      "id": "C3",
+      "title": "结果造假与静默失败：没有对象可追溯，失败不显式",
+      "leverage": "ours",
+      "severity": 5,
+      "surface": "receipts",
+      "acceptance": "每条改动/工具调用都带可核验对象（文件+行、命令+退出码）；失败必须有错误码与对象，禁止静默。",
+      "evidence": [
+        { "url": "https://github.com/anthropics/claude-code/issues/112790", "title": "Claude Code ignores reference archive and fabricates output", "product": "claude-code", "evidence_class": "primary" },
+        { "url": "https://github.com/openai/codex/issues/64405", "title": "codex exec hangs silently with an unreachable openai_base_url", "product": "codex", "evidence_class": "primary" },
+        { "url": "https://github.com/cline/cline/issues/15835", "title": "v0.2.19 - garbage thinking and no output", "product": "cline", "evidence_class": "primary" },
+        { "url": "https://github.com/anthropics/claude-code/issues/112792", "title": "claude today has been doing nothing but lying and sabotaging my project", "product": "claude-code", "evidence_class": "primary" }
+      ]
+    },
+    {
+      "id": "C4",
+      "title": "上下文压缩与记忆丢失：压缩产物非法、记忆条目中途消失、子 agent 唤醒失败",
+      "leverage": "shared",
+      "severity": 4,
+      "surface": "context",
+      "acceptance": "压缩前后消息序列合法；记忆条目要么存在要么显式失败；子 agent 完成后父会话能被唤醒。",
+      "evidence": [
+        { "url": "https://github.com/cline/cline/issues/15867", "title": "Context compaction produces consecutive user messages incompatible with Mistral templates", "product": "cline", "evidence_class": "primary" },
+        { "url": "https://github.com/nightly-labs/openbot/issues/18456", "title": "Agent memories vanish mid-turn; remember with memoryId says memory no longer exists", "product": "generic", "evidence_class": "primary" },
+        { "url": "https://github.com/openai/codex/issues/64410", "title": "Native subagent completion fails to wake an unloaded parent", "product": "codex", "evidence_class": "primary" }
+      ]
+    },
+    {
+      "id": "C5",
+      "title": "输出被多处默认值悄悄截断",
+      "leverage": "ours",
+      "severity": 3,
+      "surface": "receipts",
+      "acceptance": "截断发生时回执写明截断量、触发的是哪个默认值、原文在哪可读。",
+      "evidence": [
+        { "url": "https://github.com/openai/codex/issues/64408", "title": "Shell output is cut to ~10k tokens by three independent defaults", "product": "codex", "evidence_class": "primary" }
+      ]
+    },
+    {
+      "id": "C6",
+      "title": "安全/权限误报：按用户要求做的事被分类器拦下",
+      "leverage": "shared",
+      "severity": 3,
+      "surface": "permissions",
+      "acceptance": "被拦截的操作显示命中哪条规则，并提供一次人工放行（可审计）。",
+      "evidence": [
+        { "url": "https://github.com/anthropics/claude-code/issues/112806", "title": "False-positive [bio] safeguard blocks 157 research R blocks", "product": "claude-code", "evidence_class": "primary" },
+        { "url": "https://github.com/anthropics/claude-code/issues/112788", "title": "Auto mode classifier blocks a pull request the user explicitly asked for", "product": "claude-code", "evidence_class": "primary" },
+        { "url": "https://github.com/openai/codex/issues/64427", "title": "Suspected false-positive safety interruption during ordinary Godot C++ debugging", "product": "codex", "evidence_class": "primary" }
+      ]
+    },
+    {
+      "id": "C7",
+      "title": "失败状态不可见：启动失败、超时不提示、每轮重复等",
+      "leverage": "shared",
+      "severity": 4,
+      "surface": "visibility",
+      "acceptance": "每类失败在界面上有一条可读状态与下一步，而不是无限等待或刷屏。",
+      "evidence": [
+        { "url": "https://github.com/openai/codex/issues/64419", "title": "Failed /models fetch is not remembered: every turn waits for the timeout", "product": "codex", "evidence_class": "primary" },
+        { "url": "https://github.com/openai/codex/issues/64399", "title": "Codex CLI startup fails loading workspace requirements after sign-in", "product": "codex", "evidence_class": "primary" },
+        { "url": "https://github.com/cline/cline/issues/15874", "title": "Asking a question times out after 300 seconds, even while the user is typing", "product": "cline", "evidence_class": "primary" },
+        { "url": "https://news.ycombinator.com/item?id=50133231", "title": "Codex Desktop continuously generates Crashpad pending dumps", "product": "codex", "evidence_class": "meta" }
+      ]
+    },
+    {
+      "id": "C8",
+      "title": "成本异常与成本焦虑（计费 bug、从 0 到 10x）",
+      "leverage": "vendor",
+      "severity": 3,
+      "surface": "cost",
+      "acceptance": "（不做产品修复）最多做每次任务的成本可见性；计费归厂商。",
+      "evidence": [
+        { "url": "https://news.ycombinator.com/item?id=49383326", "title": "Codex on AWS bedrock bug causing 10x charges", "product": "codex", "evidence_class": "meta" },
+        { "url": "https://news.ycombinator.com/item?id=49214468", "title": "Managing AI Coding Costs at Scale", "product": "generic", "evidence_class": "meta" }
+      ]
+    },
+    {
+      "id": "C9",
+      "title": "用量限制收紧与合并（周限额、套餐变更）",
+      "leverage": "vendor",
+      "severity": 3,
+      "surface": "cost",
+      "acceptance": "（不做产品修复）最多做限额可见性；额度策略归厂商。",
+      "evidence": [
+        { "url": "https://news.ycombinator.com/item?id=49348751", "title": "Claude Code May–August 2026 weekly limits promotion", "product": "claude", "evidence_class": "meta" },
+        { "url": "https://news.ycombinator.com/item?id=49506519", "title": "Claude Code reduces its weekly limit by 17%", "product": "claude", "evidence_class": "meta" },
+        { "url": "https://news.ycombinator.com/item?id=50320588", "title": "ChatGPT and Codex usage limits merging", "product": "codex", "evidence_class": "meta" }
+      ]
+    },
+    {
+      "id": "C10",
+      "title": "隐私：聊天内容被静默用于训练、agent 上传 Git 历史",
+      "leverage": "shared",
+      "severity": 5,
+      "surface": "permissions",
+      "acceptance": "涉及外发的动作在界面上先显示目标与内容摘要，默认拒绝。",
+      "evidence": [
+        { "url": "https://news.ycombinator.com/item?id=50352757", "title": "OpenAI seems to be silently re-enabling model training on Codex chats", "product": "codex", "evidence_class": "meta" },
+        { "url": "https://news.ycombinator.com/item?id=49752422", "title": "ZCode, the GLM coding agent, silently uploads your Git history", "product": "generic", "evidence_class": "meta" }
+      ]
+    }
+  ]
+}
