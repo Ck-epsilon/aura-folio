@@ -36,7 +36,9 @@
 
 Apple Silicon 上如果提示「已损坏」，说明包内的可执行文件缺少有效签名；按第 2 步清理后仍失败时请反馈（这是打包侧的 ad-hoc 签名问题，不是你的操作问题）。
 
-zip 内的 `AuraFolio.app/Contents/Resources/docs/` 同样有本说明与 `PRODUCT.md`，不依赖仓库即可阅读。
+zip 内的 `AuraFolio.app/Contents/Resources/docs/` 同样有本说明、`PRODUCT.md` 与 `THIRD-PARTY.md`，不依赖仓库即可阅读。
+
+**包内已含 cloudflared**：`AuraFolio.app/Contents/Resources/cloudflared/darwin-arm64/cloudflared`（Intel 包为 `darwin-x64`），许可证 Apache-2.0，见 `THIRD-PARTY.md`。CI 在打包前对副本做 ad-hoc 签名（`codesign --force --sign -`），打包后再对 `.app` 内的同一文件做 `codesign --verify --strict` 校验。
 
 ## 3 首次启动
 
@@ -44,14 +46,35 @@ zip 内的 `AuraFolio.app/Contents/Resources/docs/` 同样有本说明与 `PRODU
 完整流程与 home 规则见 [INSTALL-windows.md](INSTALL-windows.md) §3。macOS 侧补充：
 
 - `%USERPROFILE%\.dsh` 对应 `~/.dsh`；回退 home 在 `~/Library/Application Support/AuraFolio/dsh-home`。
-- 启动器数据（日志、窗口状态、`cloudflared`）在 `~/Library/Application Support/aurafolio-launcher/`。
+- 启动器数据（日志、窗口状态、回退下载的 `cloudflared`）在 `~/Library/Application Support/aurafolio-launcher/`。
 - 关窗 = 收进菜单栏托盘；真正退出用托盘菜单的「退出」。
 - 任务栏注意力提示用 Dock 角标（红色 ●）代替 Windows 的 overlay 图标。
 
 ## 4 手机远程
 
 入口：侧栏「手机远程」→ 开启手机访问。链路与网络要求两个平台一致：
-`手机 → Cloudflare 隧道 → 本地代理(127.0.0.1) → dsh`，需要外网 HTTPS 443 到 `*.trycloudflare.com`，首次会从 GitHub 下载 `cloudflared`。
+`手机 → Cloudflare 隧道 → 本地代理(127.0.0.1) → dsh`，需要外网 HTTPS 443 到 `*.trycloudflare.com`。
+
+`cloudflared` **已随包提供**，首次开启**不需要下载**；只有包内副本缺失、过小或不可执行时，才回退到从 GitHub Releases 下载（日志 `remote: downloading cloudflared`）。
+
+**macOS 拒绝子进程时**：包内 cloudflared 已在 CI 做 ad-hoc 签名，但覆盖安装的旧包可能仍带 quarantine 标记。先对整个应用清一次：
+
+```bash
+xattr -dr com.apple.quarantine /Applications/AuraFolio.app
+```
+
+只清子进程也可以（Intel 包把 `darwin-arm64` 换成 `darwin-x64`）：
+
+```bash
+xattr -d com.apple.quarantine "/Applications/AuraFolio.app/Contents/Resources/cloudflared/darwin-arm64/cloudflared"
+```
+
+仍失败时可在终端自查签名，并把输出附在反馈里：
+
+```bash
+codesign --verify --strict "/Applications/AuraFolio.app/Contents/Resources/cloudflared/darwin-arm64/cloudflared"
+codesign -dv "/Applications/AuraFolio.app/Contents/Resources/cloudflared/darwin-arm64/cloudflared"
+```
 
 **授权边界**：任何拿到二维码/链接的人都能操作这台机器；把它当密码保管，不用时立即「断开手机访问」。详见 [INSTALL-windows.md](INSTALL-windows.md) §5。
 
@@ -62,7 +85,7 @@ zip 内的 `AuraFolio.app/Contents/Resources/docs/` 同样有本说明与 `PRODU
 
 可选清理（不影响系统）：
 
-- `~/Library/Application Support/aurafolio-launcher/`：启动器日志、窗口状态、缓存、下载的 `cloudflared`；
+- `~/Library/Application Support/aurafolio-launcher/`：启动器日志、窗口状态、缓存、回退下载的 `cloudflared`（包内副本随 `AuraFolio.app` 一起删除）；
 - `~/Library/Application Support/AuraFolio/dsh-home/`：**只有**在没用过 `~/.dsh` 的回退 home 时才存在，删掉会丢失该 home 的会话。
 
 **不要**顺手删 `~/.dsh`：那里面是你的 DSH 会话、凭据和插件配置。
@@ -81,13 +104,18 @@ zip 内的 `AuraFolio.app/Contents/Resources/docs/` 同样有本说明与 `PRODU
 - 任务栏注意力提示：macOS 用 Dock 角标（红色 ●）代替 Windows 的 overlay 图标。
 - 托盘图标在菜单栏显示为彩色图片，未做 Template 适配（深浅色菜单栏下观感一般）。
 - 未做自动更新；升级 = 退出后用新 zip 替换 `/Applications/AuraFolio.app`（保留 `~/Library/Application Support/` 与 `~/.dsh`）。
-- 未做公证：每次分发新版本，接收方都要重复一次 §2 第 2 步。
+- 未做公证：每次分发新版本，接收方都要重复一次 §2 第 2 步。包内 `cloudflared` 为 ad-hoc 签名（非公证），覆盖安装后若子进程被拒，按 §4 清一次 quarantine。
 
 ## 8 构建（在有 macOS 的机器或 CI 上）
 
 ```bash
 cd launcher
 npm ci
+# 先准备随包 cloudflared（CI 自动执行；产物不进 git）
+node ../scripts/prepare-cloudflared.cjs darwin-arm64 darwin-x64
+# 每个副本必须在打包前 ad-hoc 签名，打包后 CI 会再验一次
+codesign --force --sign - ../launcher/assets/cloudflared/darwin-arm64/cloudflared
+codesign --force --sign - ../launcher/assets/cloudflared/darwin-x64/cloudflared
 npx electron-builder --mac --arm64 --x64 --publish never
 ```
 
