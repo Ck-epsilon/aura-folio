@@ -1,0 +1,877 @@
+{
+  "generatedAt": "2026-11-28T16:38:57.917Z",
+  "root": "E:\\workspaces\\Aura\\aura-bridge",
+  "op": "organize-scan",
+  "readOnly": true,
+  "applyCalled": false,
+  "maxDepth": 3,
+  "limit": 500,
+  "elapsedMs": 412,
+  "ok": true,
+  "fileCount": 500,
+  "rootFileCount": 76,
+  "nestedFileCount": 424,
+  "groupCounts": {
+    "documents": 267,
+    "code": 150,
+    "other": 83
+  },
+  "capped": true,
+  "truncated": false,
+  "skippedTotal": 165,
+  "skippedCapped": false,
+  "skippedByReason": {
+    "保留名称": 2,
+    "隐藏项": 44,
+    "超出递归深度（3 层）": 117,
+    "项目目录": 2
+  },
+  "projectDirs": [
+    "dist/_npm-0.6.4-dev.0",
+    "dist/_npm-0.8.0"
+  ],
+  "reservedNames": [
+    ".aurafolio",
+    ".git"
+  ],
+  "hiddenEntries": [
+    ".fx.log",
+    ".gitattributes",
+    ".gitignore",
+    ".polaris",
+    "dist/AuraBridge-0.5.10/.gitignore",
+    "dist/AuraBridge-0.5.11/.gitignore",
+    "dist/AuraBridge-0.5.12/.gitignore",
+    "dist/AuraBridge-0.5.15/.gitignore",
+    "dist/AuraBridge-0.5.16/.gitignore",
+    "dist/AuraBridge-0.5.17/.gitignore",
+    "dist/AuraBridge-0.5.18/.gitignore",
+    "dist/AuraBridge-0.6.0/.gitignore",
+    "dist/AuraBridge-0.6.1/.gitignore",
+    "dist/AuraBridge-0.6.3/.gitignore",
+    "dist/AuraBridge-0.6.4/.gitattributes",
+    "dist/AuraBridge-0.6.4/.gitignore",
+    "dist/AuraBridge-0.6.5/.gitattributes",
+    "dist/AuraBridge-0.6.5/.gitignore",
+    "dist/AuraBridge-0.7.0/.gitattributes",
+    "dist/AuraBridge-0.7.0/.gitignore",
+    "dist/AuraBridge-0.8.0/.gitattributes",
+    "dist/AuraBridge-0.8.0/.gitignore",
+    "dist/AuraBridge-0.8.1/.gitattributes",
+    "dist/AuraBridge-0.8.1/.gitignore",
+    "dist/AuraBridge-0.8.2/.gitattributes",
+    "dist/AuraBridge-0.8.2/.gitignore",
+    "dist/AuraBridge-1.0.0/.gitattributes",
+    "dist/AuraBridge-1.0.0/.gitignore",
+    "dist/AuraBridge-1.0.1/.gitattributes",
+    "dist/AuraBridge-1.0.1/.gitignore",
+    "dist/AuraBridge-1.0.2/.gitattributes",
+    "dist/AuraBridge-1.0.2/.gitignore",
+    "dist/AuraBridge-1.0.3/.gitattributes",
+    "dist/AuraBridge-1.0.3/.gitignore",
+    "dist/AuraBridge-1.0.4/.gitattributes",
+    "dist/AuraBridge-1.0.4/.gitignore",
+    "dist/AuraBridge-1.0.5/.gitattributes",
+    "dist/AuraBridge-1.0.5/.gitignore",
+    "dist/AuraBridge-1.0.6/.gitattributes",
+    "dist/AuraBridge-1.0.6/.gitignore",
+    "dist/AuraBridge-1.0.7/.gitattributes",
+    "dist/AuraBridge-1.0.7/.gitignore",
+    "dist/AuraBridge-1.0.8/.gitattributes",
+    "dist/AuraBridge-1.0.8/.gitignore"
+  ],
+  "symlinks": [],
+  "depthStops": [
+    "audit/rounds/R10/findings",
+    "audit/rounds/R12/findings",
+    "audit/rounds/R13/orders",
+    "audit/rounds/R14/findings",
+    "audit/rounds/R16/findings",
+    "audit/rounds/R18/findings",
+    "audit/rounds/R19/findings",
+    "audit/rounds/R2/canary",
+    "audit/rounds/R2/findings",
+    "audit/rounds/R2/orders",
+    "audit/rounds/R20/findings",
+    "audit/rounds/R21/findings",
+    "audit/rounds/R23/findings",
+    "audit/rounds/R24/findings",
+    "audit/rounds/R26/findings",
+    "audit/rounds/R28/findings",
+    "audit/rounds/R29/orders",
+    "audit/rounds/R3/findings",
+    "audit/rounds/R3/orders",
+    "audit/rounds/R31/orders",
+    "audit/rounds/R31/reports",
+    "audit/rounds/R32/orders",
+    "audit/rounds/R4/canary",
+    "audit/rounds/R4/findings",
+    "audit/rounds/R4/orders",
+    "audit/rounds/R5/orders",
+    "audit/rounds/R6/findings",
+    "audit/rounds/R7/findings",
+    "audit/rounds/R8/orders",
+    "audit/rounds/R9/orders",
+    "audit/tmp/m1state/artifacts",
+    "audit/tmp/m1state/sites",
+    "audit/tmp/r8z/__pycache__",
+    "audit/tmp/r8z/pristine",
+    "audit/tmp/r8z/state",
+    "audit/tmp/shadow/internal_refusal",
+    "audit/tmp/shadow/no_focus",
+    "audit/tmp/shadow/slow_tail",
+    "audit/tmp/shadow-k/extension",
+    "audit/tmp/shadow-r6/extension",
+    "audit/tmp/shadow-r8/extension",
+    "audit/tmp/w2_r7c8/__pycache__",
+    "dist/AuraBridge-0.5.10/extension/icons",
+    "dist/AuraBridge-0.5.10/extension/lib",
+    "dist/AuraBridge-0.5.10/skill/aurabridge",
+    "dist/AuraBridge-0.5.11/extension/icons",
+    "dist/AuraBridge-0.5.11/extension/lib",
+    "dist/AuraBridge-0.5.11/skill/aurabridge",
+    "dist/AuraBridge-0.5.12/extension/icons",
+    "dist/AuraBridge-0.5.12/extension/lib",
+    "dist/AuraBridge-0.5.12/skill/aurabridge",
+    "dist/AuraBridge-0.5.15/extension/icons",
+    "dist/AuraBridge-0.5.15/extension/lib",
+    "dist/AuraBridge-0.5.15/skill/aurabridge",
+    "dist/AuraBridge-0.5.16/extension/icons",
+    "dist/AuraBridge-0.5.16/extension/lib",
+    "dist/AuraBridge-0.5.16/skill/aurabridge",
+    "dist/AuraBridge-0.5.17/extension/icons",
+    "dist/AuraBridge-0.5.17/extension/lib",
+    "dist/AuraBridge-0.5.17/skill/aurabridge",
+    "dist/AuraBridge-0.5.18/extension/icons",
+    "dist/AuraBridge-0.5.18/extension/lib",
+    "dist/AuraBridge-0.5.18/skill/aurabridge",
+    "dist/AuraBridge-0.6.0/extension/icons",
+    "dist/AuraBridge-0.6.0/extension/lib",
+    "dist/AuraBridge-0.6.0/skill/aurabridge",
+    "dist/AuraBridge-0.6.1/extension/icons",
+    "dist/AuraBridge-0.6.1/extension/lib",
+    "dist/AuraBridge-0.6.1/skill/aurabridge",
+    "dist/AuraBridge-0.6.3/extension/icons",
+    "dist/AuraBridge-0.6.3/extension/lib",
+    "dist/AuraBridge-0.6.3/skill/aurabridge",
+    "dist/AuraBridge-0.6.4/extension/icons",
+    "dist/AuraBridge-0.6.4/extension/lib",
+    "dist/AuraBridge-0.6.4/skill/aurabridge",
+    "dist/AuraBridge-0.6.5/extension/icons",
+    "dist/AuraBridge-0.6.5/extension/lib",
+    "dist/AuraBridge-0.6.5/skill/aurabridge",
+    "dist/AuraBridge-0.7.0/extension/icons",
+    "dist/AuraBridge-0.7.0/extension/lib",
+    "dist/AuraBridge-0.7.0/skill/aurabridge",
+    "dist/AuraBridge-0.8.0/extension/icons",
+    "dist/AuraBridge-0.8.0/extension/lib",
+    "dist/AuraBridge-0.8.0/skill/aura-bridge",
+    "dist/AuraBridge-0.8.1/extension/icons",
+    "dist/AuraBridge-0.8.1/extension/lib",
+    "dist/AuraBridge-0.8.1/skill/aura-bridge",
+    "dist/AuraBridge-0.8.2/extension/icons",
+    "dist/AuraBridge-0.8.2/extension/lib",
+    "dist/AuraBridge-0.8.2/skill/aura-bridge",
+    "dist/AuraBridge-1.0.0/extension/icons",
+    "dist/AuraBridge-1.0.0/extension/lib",
+    "dist/AuraBridge-1.0.0/skill/aura-bridge",
+    "dist/AuraBridge-1.0.1/extension/icons",
+    "dist/AuraBridge-1.0.1/extension/lib",
+    "dist/AuraBridge-1.0.1/skill/aura-bridge",
+    "dist/AuraBridge-1.0.2/extension/icons",
+    "dist/AuraBridge-1.0.2/extension/lib",
+    "dist/AuraBridge-1.0.2/skill/aura-bridge",
+    "dist/AuraBridge-1.0.3/extension/icons",
+    "dist/AuraBridge-1.0.3/extension/lib",
+    "dist/AuraBridge-1.0.3/skill/aura-bridge",
+    "dist/AuraBridge-1.0.4/extension/icons",
+    "dist/AuraBridge-1.0.4/extension/lib",
+    "dist/AuraBridge-1.0.4/skill/aura-bridge",
+    "dist/AuraBridge-1.0.5/extension/icons",
+    "dist/AuraBridge-1.0.5/extension/lib",
+    "dist/AuraBridge-1.0.5/skill/aura-bridge",
+    "dist/AuraBridge-1.0.6/extension/icons",
+    "dist/AuraBridge-1.0.6/extension/lib",
+    "dist/AuraBridge-1.0.6/skill/aura-bridge",
+    "dist/AuraBridge-1.0.7/extension/icons",
+    "dist/AuraBridge-1.0.7/extension/lib",
+    "dist/AuraBridge-1.0.7/skill/aura-bridge",
+    "dist/AuraBridge-1.0.8/extension/icons",
+    "dist/AuraBridge-1.0.8/extension/lib",
+    "dist/AuraBridge-1.0.8/skill/aura-bridge"
+  ],
+  "skipped": [
+    {
+      "name": ".aurafolio",
+      "reason": "保留名称"
+    },
+    {
+      "name": ".fx.log",
+      "reason": "隐藏项"
+    },
+    {
+      "name": ".git",
+      "reason": "保留名称"
+    },
+    {
+      "name": ".gitattributes",
+      "reason": "隐藏项"
+    },
+    {
+      "name": ".gitignore",
+      "reason": "隐藏项"
+    },
+    {
+      "name": ".polaris",
+      "reason": "隐藏项"
+    },
+    {
+      "name": "audit/rounds/R10/findings",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "audit/rounds/R12/findings",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "audit/rounds/R13/orders",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "audit/rounds/R14/findings",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "audit/rounds/R16/findings",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "audit/rounds/R18/findings",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "audit/rounds/R19/findings",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "audit/rounds/R2/canary",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "audit/rounds/R2/findings",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "audit/rounds/R2/orders",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "audit/rounds/R20/findings",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "audit/rounds/R21/findings",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "audit/rounds/R23/findings",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "audit/rounds/R24/findings",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "audit/rounds/R26/findings",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "audit/rounds/R28/findings",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "audit/rounds/R29/orders",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "audit/rounds/R3/findings",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "audit/rounds/R3/orders",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "audit/rounds/R31/orders",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "audit/rounds/R31/reports",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "audit/rounds/R32/orders",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "audit/rounds/R4/canary",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "audit/rounds/R4/findings",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "audit/rounds/R4/orders",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "audit/rounds/R5/orders",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "audit/rounds/R6/findings",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "audit/rounds/R7/findings",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "audit/rounds/R8/orders",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "audit/rounds/R9/orders",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "audit/tmp/m1state/artifacts",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "audit/tmp/m1state/sites",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "audit/tmp/r8z/__pycache__",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "audit/tmp/r8z/pristine",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "audit/tmp/r8z/state",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "audit/tmp/shadow/internal_refusal",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "audit/tmp/shadow/no_focus",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "audit/tmp/shadow/slow_tail",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "audit/tmp/shadow-k/extension",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "audit/tmp/shadow-r6/extension",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "audit/tmp/shadow-r8/extension",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "audit/tmp/w2_r7c8/__pycache__",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/_npm-0.6.4-dev.0",
+      "reason": "项目目录"
+    },
+    {
+      "name": "dist/_npm-0.8.0",
+      "reason": "项目目录"
+    },
+    {
+      "name": "dist/AuraBridge-0.5.10/.gitignore",
+      "reason": "隐藏项"
+    },
+    {
+      "name": "dist/AuraBridge-0.5.10/extension/icons",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.5.10/extension/lib",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.5.10/skill/aurabridge",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.5.11/.gitignore",
+      "reason": "隐藏项"
+    },
+    {
+      "name": "dist/AuraBridge-0.5.11/extension/icons",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.5.11/extension/lib",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.5.11/skill/aurabridge",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.5.12/.gitignore",
+      "reason": "隐藏项"
+    },
+    {
+      "name": "dist/AuraBridge-0.5.12/extension/icons",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.5.12/extension/lib",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.5.12/skill/aurabridge",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.5.15/.gitignore",
+      "reason": "隐藏项"
+    },
+    {
+      "name": "dist/AuraBridge-0.5.15/extension/icons",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.5.15/extension/lib",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.5.15/skill/aurabridge",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.5.16/.gitignore",
+      "reason": "隐藏项"
+    },
+    {
+      "name": "dist/AuraBridge-0.5.16/extension/icons",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.5.16/extension/lib",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.5.16/skill/aurabridge",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.5.17/.gitignore",
+      "reason": "隐藏项"
+    },
+    {
+      "name": "dist/AuraBridge-0.5.17/extension/icons",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.5.17/extension/lib",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.5.17/skill/aurabridge",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.5.18/.gitignore",
+      "reason": "隐藏项"
+    },
+    {
+      "name": "dist/AuraBridge-0.5.18/extension/icons",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.5.18/extension/lib",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.5.18/skill/aurabridge",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.6.0/.gitignore",
+      "reason": "隐藏项"
+    },
+    {
+      "name": "dist/AuraBridge-0.6.0/extension/icons",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.6.0/extension/lib",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.6.0/skill/aurabridge",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.6.1/.gitignore",
+      "reason": "隐藏项"
+    },
+    {
+      "name": "dist/AuraBridge-0.6.1/extension/icons",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.6.1/extension/lib",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.6.1/skill/aurabridge",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.6.3/.gitignore",
+      "reason": "隐藏项"
+    },
+    {
+      "name": "dist/AuraBridge-0.6.3/extension/icons",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.6.3/extension/lib",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.6.3/skill/aurabridge",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.6.4/.gitattributes",
+      "reason": "隐藏项"
+    },
+    {
+      "name": "dist/AuraBridge-0.6.4/.gitignore",
+      "reason": "隐藏项"
+    },
+    {
+      "name": "dist/AuraBridge-0.6.4/extension/icons",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.6.4/extension/lib",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.6.4/skill/aurabridge",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.6.5/.gitattributes",
+      "reason": "隐藏项"
+    },
+    {
+      "name": "dist/AuraBridge-0.6.5/.gitignore",
+      "reason": "隐藏项"
+    },
+    {
+      "name": "dist/AuraBridge-0.6.5/extension/icons",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.6.5/extension/lib",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.6.5/skill/aurabridge",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.7.0/.gitattributes",
+      "reason": "隐藏项"
+    },
+    {
+      "name": "dist/AuraBridge-0.7.0/.gitignore",
+      "reason": "隐藏项"
+    },
+    {
+      "name": "dist/AuraBridge-0.7.0/extension/icons",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.7.0/extension/lib",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.7.0/skill/aurabridge",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.8.0/.gitattributes",
+      "reason": "隐藏项"
+    },
+    {
+      "name": "dist/AuraBridge-0.8.0/.gitignore",
+      "reason": "隐藏项"
+    },
+    {
+      "name": "dist/AuraBridge-0.8.0/extension/icons",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.8.0/extension/lib",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.8.0/skill/aura-bridge",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.8.1/.gitattributes",
+      "reason": "隐藏项"
+    },
+    {
+      "name": "dist/AuraBridge-0.8.1/.gitignore",
+      "reason": "隐藏项"
+    },
+    {
+      "name": "dist/AuraBridge-0.8.1/extension/icons",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.8.1/extension/lib",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.8.1/skill/aura-bridge",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.8.2/.gitattributes",
+      "reason": "隐藏项"
+    },
+    {
+      "name": "dist/AuraBridge-0.8.2/.gitignore",
+      "reason": "隐藏项"
+    },
+    {
+      "name": "dist/AuraBridge-0.8.2/extension/icons",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.8.2/extension/lib",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-0.8.2/skill/aura-bridge",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.0/.gitattributes",
+      "reason": "隐藏项"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.0/.gitignore",
+      "reason": "隐藏项"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.0/extension/icons",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.0/extension/lib",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.0/skill/aura-bridge",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.1/.gitattributes",
+      "reason": "隐藏项"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.1/.gitignore",
+      "reason": "隐藏项"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.1/extension/icons",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.1/extension/lib",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.1/skill/aura-bridge",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.2/.gitattributes",
+      "reason": "隐藏项"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.2/.gitignore",
+      "reason": "隐藏项"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.2/extension/icons",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.2/extension/lib",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.2/skill/aura-bridge",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.3/.gitattributes",
+      "reason": "隐藏项"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.3/.gitignore",
+      "reason": "隐藏项"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.3/extension/icons",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.3/extension/lib",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.3/skill/aura-bridge",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.4/.gitattributes",
+      "reason": "隐藏项"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.4/.gitignore",
+      "reason": "隐藏项"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.4/extension/icons",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.4/extension/lib",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.4/skill/aura-bridge",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.5/.gitattributes",
+      "reason": "隐藏项"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.5/.gitignore",
+      "reason": "隐藏项"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.5/extension/icons",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.5/extension/lib",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.5/skill/aura-bridge",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.6/.gitattributes",
+      "reason": "隐藏项"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.6/.gitignore",
+      "reason": "隐藏项"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.6/extension/icons",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.6/extension/lib",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.6/skill/aura-bridge",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.7/.gitattributes",
+      "reason": "隐藏项"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.7/.gitignore",
+      "reason": "隐藏项"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.7/extension/icons",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.7/extension/lib",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.7/skill/aura-bridge",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.8/.gitattributes",
+      "reason": "隐藏项"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.8/.gitignore",
+      "reason": "隐藏项"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.8/extension/icons",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.8/extension/lib",
+      "reason": "超出递归深度（3 层）"
+    },
+    {
+      "name": "dist/AuraBridge-1.0.8/skill/aura-bridge",
+      "reason": "超出递归深度（3 层）"
+    }
+  ],
+  "nestedSample": [
+    "audit/assertions-0.5.17r1.md",
+    "audit/BACKLOG.md",
+    "audit/chain-0.5.17r1.md",
+    "audit/CHAIN.md",
+    "audit/CONSOLIDATED-0.5.17.md",
+    "audit/draft-0.6.5.md",
+    "audit/draft-b2-prefetch.md",
+    "audit/HANDOFF.md",
+    "audit/human-0.5.16.md",
+    "audit/human-0.5.17.md"
+  ]
+}
