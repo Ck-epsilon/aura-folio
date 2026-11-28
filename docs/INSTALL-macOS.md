@@ -10,7 +10,10 @@
 
 ## 2 安装
 
-1. 解压 `AuraFolio-*.zip`，把 `AuraFolio.app` 拖进 `/Applications`。
+1. 从仓库的 Actions 页面（或 `gh run download <run-id>`）取对应架构的 zip：
+   - Apple Silicon（M 系列）用 `AuraFolio-*-arm64-mac.zip`；
+   - Intel 用 `AuraFolio-*-x64-mac.zip`。
+   解压后把 `AuraFolio.app` 拖进 `/Applications`。
 2. 首次运行前，清掉 quarantine 标记（终端）：
    ```bash
    xattr -dr com.apple.quarantine /Applications/AuraFolio.app
