@@ -1,48 +1,97 @@
 # macOS 安装说明（未签名版）
 
 产物来自 `electron-builder` 的 zip；**没有签名、没有公证**。下面的步骤就是绕过 Gatekeeper 的全部操作，不需要开发者账号。
+产品定位与隐私边界见同目录的 [PRODUCT.md](PRODUCT.md)；两个平台的差异只在安装/卸载与系统提示，首次启动流程相同。
 
 ## 1 前置
 
-- 已安装 Node ≥ 24 和 dsh：`npm i -g @deepseek-ai/dsh@0.2.2-rc.5`
-  - 注意：**不要用裸 npm 包升级到 0.2.3-alpha.2**——该版本缺前端产物，装完是空白页（见 `DELIVERY.md` §4）。
-- `dsh --version` 能在终端里跑通。
+- macOS（Apple Silicon 或 Intel）。按 CPU 选包：Apple Silicon（M 系列）用 arm64，Intel 用 x64。
+- **Node ≥ 24.9.0**（dsh 0.2.2 系列的运行要求）。
+- **dsh 已全局安装**，并且 `dsh --version` 能在终端里跑通：
+
+  ```bash
+  # 先看包内基线：AuraFolio.app/Contents/Resources/app/known-good.json 的 dsh 字段
+  npm install -g @deepseek-ai/dsh@<known-good 里的 dsh 版本>
+  dsh --version
+  ```
+
+  GUI 应用不继承终端 PATH，启动器会通过登录 shell（`/bin/zsh -lc`）解析 `dsh` 的位置，所以 npm 全局目录也能找到。
+  版本与基线不符时启动器会弹「AuraFolio 版本不匹配」并给出安装命令；**不要**用裸 npm 包升级到缺前端产物的 dsh 版本（见仓库 `docs/DELIVERY.md` §4）。
+- 手机远程（可选）的网络要求与 Windows 相同，见 [INSTALL-windows.md](INSTALL-windows.md) §5。
 
 ## 2 安装
 
 1. 从仓库的 Actions 页面（或 `gh run download <run-id>`）取对应架构的 zip：
-   - Apple Silicon（M 系列）用 `AuraFolio-*-arm64-mac.zip`；
-   - Intel 用 `AuraFolio-*-x64-mac.zip`。
+   - Apple Silicon 用 `AuraFolio-<ver>-mac-arm64.zip`；
+   - Intel 用 `AuraFolio-<ver>-mac-x64.zip`。
    解压后把 `AuraFolio.app` 拖进 `/Applications`。
 2. 首次运行前，清掉 quarantine 标记（终端）：
+
    ```bash
    xattr -dr com.apple.quarantine /Applications/AuraFolio.app
    ```
-3. 双击打开。若仍提示“无法验证开发者”：右键 → 打开 → 再点“打开”，或到
-   系统设置 → 隐私与安全性 → 点“仍要打开”。
 
-Apple Silicon 上如果提示“已损坏”，说明包内的可执行文件缺少有效签名，按第 2 步清理后仍失败时请反馈（这是打包侧的 ad-hoc 签名问题，不是你的操作问题）。
+3. 双击打开。若仍提示「无法验证开发者」：右键 → 打开 → 再点「打开」，或到
+   系统设置 → 隐私与安全性 → 点「仍要打开」。
 
-## 3 首次启动做什么
+Apple Silicon 上如果提示「已损坏」，说明包内的可执行文件缺少有效签名；按第 2 步清理后仍失败时请反馈（这是打包侧的 ad-hoc 签名问题，不是你的操作问题）。
 
-与 Windows 相同：选择 DSH home → 建 `aurafolio` profile → 安装 7 个插件 → 启动 dsh → 开窗。
-启动器会在登录 shell 里解析 `dsh` 的位置（GUI 应用不继承终端 PATH），所以 dsh 装在 npm 全局目录也能找到。
+zip 内的 `AuraFolio.app/Contents/Resources/docs/` 同样有本说明与 `PRODUCT.md`，不依赖仓库即可阅读。
 
-## 4 已知差异
+## 3 首次启动
+
+与 Windows 相同：选 home → 建 `aurafolio` profile → 安装随包插件 → 拉起 dsh → 开窗口。
+完整流程与 home 规则见 [INSTALL-windows.md](INSTALL-windows.md) §3。macOS 侧补充：
+
+- `%USERPROFILE%\.dsh` 对应 `~/.dsh`；回退 home 在 `~/Library/Application Support/AuraFolio/dsh-home`。
+- 启动器数据（日志、窗口状态、`cloudflared`）在 `~/Library/Application Support/aurafolio-launcher/`。
+- 关窗 = 收进菜单栏托盘；真正退出用托盘菜单的「退出」。
+- 任务栏注意力提示用 Dock 角标（红色 ●）代替 Windows 的 overlay 图标。
+
+## 4 手机远程
+
+入口：侧栏「手机远程」→ 开启手机访问。链路与网络要求两个平台一致：
+`手机 → Cloudflare 隧道 → 本地代理(127.0.0.1) → dsh`，需要外网 HTTPS 443 到 `*.trycloudflare.com`，首次会从 GitHub 下载 `cloudflared`。
+
+**授权边界**：任何拿到二维码/链接的人都能操作这台机器；把它当密码保管，不用时立即「断开手机访问」。详见 [INSTALL-windows.md](INSTALL-windows.md) §5。
+
+## 5 卸载
+
+1. 托盘 → 退出（确认 `AuraFolio` 不在活动监视器里，也没有残留的 `dsh`）；
+2. 删除 `/Applications/AuraFolio.app`。
+
+可选清理（不影响系统）：
+
+- `~/Library/Application Support/aurafolio-launcher/`：启动器日志、窗口状态、缓存、下载的 `cloudflared`；
+- `~/Library/Application Support/AuraFolio/dsh-home/`：**只有**在没用过 `~/.dsh` 的回退 home 时才存在，删掉会丢失该 home 的会话。
+
+**不要**顺手删 `~/.dsh`：那里面是你的 DSH 会话、凭据和插件配置。
+
+## 6 故障排查
+
+先看日志：
+
+- 启动器：`~/Library/Application Support/aurafolio-launcher/launcher.log`（超过 5 MB 轮转为 `launcher.log.1`）；
+- dsh Host：`~/.dsh/logs/startup-*.log`（回退 home 时在 `~/Library/Application Support/AuraFolio/dsh-home/logs/`）。
+
+症状与处理与 Windows 相同（版本不符、已有 dsh 在运行、重连页、手机远程失败、端口被占用），见 [INSTALL-windows.md](INSTALL-windows.md) §8；把日志路径换成上面的 macOS 路径即可。
+
+## 7 已知差异
 
 - 任务栏注意力提示：macOS 用 Dock 角标（红色 ●）代替 Windows 的 overlay 图标。
 - 托盘图标在菜单栏显示为彩色图片，未做 Template 适配（深浅色菜单栏下观感一般）。
-- 未做自动更新；升级 = 替换 `/Applications/AuraFolio.app`。
-- 未做公证：每次分发新版本，接收方都要重复一次第 2 步。
+- 未做自动更新；升级 = 退出后用新 zip 替换 `/Applications/AuraFolio.app`（保留 `~/Library/Application Support/` 与 `~/.dsh`）。
+- 未做公证：每次分发新版本，接收方都要重复一次 §2 第 2 步。
 
-## 5 构建（在有 macOS 的机器或 CI 上）
+## 8 构建（在有 macOS 的机器或 CI 上）
 
 ```bash
 cd launcher
 npm ci
-mkdir -p build
-sips -z 512 512 assets/folio-plate-256.png --out build/icon.png   # icns 源图
-npx electron-builder --mac --publish never
+npx electron-builder --mac --arm64 --x64 --publish never
 ```
 
-产物在 `dist/installers/`。Windows 侧命令相同，把 `--mac` 换成 `--win`。
+在一个 runner 上同时交叉打出两个架构（Electron 自带交叉打包）。产物在 `dist/installers/`，
+electron-builder 的默认名是 `AuraFolio-<ver>-arm64-mac.zip` 与 `AuraFolio-<ver>-mac.zip`；
+CI（`.github/workflows/build.yml`）会把它们重命名为发布名 `AuraFolio-<ver>-mac-arm64.zip` / `AuraFolio-<ver>-mac-x64.zip`。
+文档由 `launcher/package.json` 的 `extraResources` 自动进入 `Contents/Resources/docs`，构建后无需手工拷贝。
