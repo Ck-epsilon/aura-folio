@@ -1,0 +1,28 @@
+{
+  "batchId": "synthetic-p21-phase2-pilot",
+  "synthetic": true,
+  "note": "SYNTHETIC mechanism pilot only. These three entries are invented; they are NOT extracted from any real session and must not be treated as history.",
+  "entries": [
+    {
+      "sessionId": "session-synthetic-p21-001",
+      "decisions": ["[SYNTHETIC] 用文件保存项目记忆，不用数据库"],
+      "openQuestions": ["[SYNTHETIC] 撤销是否需要保留备份索引？"],
+      "conclusions": ["[SYNTHETIC] dossier 的导入段必须可整块撤销", "[SYNTHETIC] 写入前必须备份并原子替换"],
+      "files": ["docs/MEMORY-IMPORT.md"]
+    },
+    {
+      "sessionId": "session-synthetic-p21-002",
+      "decisions": [],
+      "openQuestions": [],
+      "conclusions": ["[SYNTHETIC] 来源行用于同一 session 去重"],
+      "files": ["scripts/import-history.mjs"]
+    },
+    {
+      "sessionId": "session-synthetic-p21-003",
+      "decisions": ["[SYNTHETIC] unapply 以 batchId 标记为唯一边界"],
+      "openQuestions": ["[SYNTHETIC] 多批交错后的还原顺序？"],
+      "conclusions": [],
+      "files": []
+    }
+  ]
+}
