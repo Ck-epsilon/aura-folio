@@ -1,0 +1,32 @@
+{
+  "node": "v24.15.0",
+  "records": 20000,
+  "rawBytes": 7371571,
+  "intlSegmenter": true,
+  "tokens": {
+    "bigram": 1270850,
+    "word": 834632,
+    "bigramRatio": 1.52
+  },
+  "bytesPerRecord": 369,
+  "fts5": {
+    "word": {
+      "buildMs": 1949,
+      "bytesPerRecord": 442
+    },
+    "bigram": {
+      "sample": 2000,
+      "bytesPerRecord": 965
+    }
+  },
+  "query": {
+    "medMs": 0.234,
+    "p95Ms": 0.538
+  },
+  "extrapolation10M": {
+    "rawTextGb": 3.7,
+    "ftsIndexGb": 4.4,
+    "perMonthRecords": 416667,
+    "note": "24 个月分片，每片约 417k 条"
+  }
+}

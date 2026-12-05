@@ -1,0 +1,41 @@
+{
+  "records": [
+    {
+      "records": 5000,
+      "tokens": 333954,
+      "vocab": 18445,
+      "postings": 283359,
+      "bytesPerRecordMap": 7634,
+      "bytesPerRecordCompact": -3838,
+      "buildMapMs": 85,
+      "buildCompactMs": 82,
+      "queryMapMs": 0.0037,
+      "queryCompactMs": 0.0002
+    },
+    {
+      "records": 20000,
+      "tokens": 1330850,
+      "vocab": 33425,
+      "postings": 1130714,
+      "bytesPerRecordMap": 6417,
+      "bytesPerRecordCompact": -3329,
+      "buildMapMs": 458,
+      "buildCompactMs": 355,
+      "queryMapMs": 0.0091,
+      "queryCompactMs": 0.0002
+    },
+    {
+      "records": 50000,
+      "tokens": 3329422,
+      "vocab": 63417,
+      "postings": 2827380,
+      "bytesPerRecordMap": 5172,
+      "bytesPerRecordCompact": -2053,
+      "buildMapMs": 1252,
+      "buildCompactMs": 1018,
+      "queryMapMs": 0.0123,
+      "queryCompactMs": 0.0002
+    }
+  ],
+  "node": "v24.15.0"
+}

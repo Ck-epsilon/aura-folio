@@ -1,0 +1,30 @@
+{
+  "records": 20000,
+  "writeMs": 2456,
+  "writePerRecordMs": 0.123,
+  "shards": 1,
+  "bytes": 26891782,
+  "bytesPerRecord": 1345,
+  "recordBytes": 332,
+  "query": {
+    "recent": {
+      "med": 1.02,
+      "p95": 1.44
+    },
+    "all": {
+      "med": 1.01,
+      "p95": 1.23
+    }
+  },
+  "fetchMs": 3.48,
+  "fetchedBytes": 64,
+  "extrapolation": {
+    "m100": {
+      "bytesGb": 134.5
+    },
+    "b1": {
+      "bytesGb": 1344.6,
+      "shards": 20000
+    }
+  }
+}

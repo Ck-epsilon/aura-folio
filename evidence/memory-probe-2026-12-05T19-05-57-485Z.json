@@ -1,0 +1,44 @@
+{
+  "generatedAt": "2026-12-05T19:05:57.484Z",
+  "corpus": {
+    "files": 29,
+    "chunks": 227,
+    "rawBytes": 273679,
+    "avgChunkBytes": 1206
+  },
+  "queries": {
+    "total": 377,
+    "cjk2": 190,
+    "latin": 187
+  },
+  "fts5": {
+    "buildMs": 26.7,
+    "recallAt10": 0.997,
+    "recallCjk": 1,
+    "recallLatin": 0.995,
+    "latency": {
+      "avg": 0.049,
+      "p95": 0.057,
+      "max": 0.129
+    },
+    "dbBytes": 0
+  },
+  "jsIndex": {
+    "buildMs": 4.7,
+    "vocab": 13592,
+    "recallAt10": 1,
+    "recallCjk": 1,
+    "recallLatin": 1,
+    "latency": {
+      "avg": 0.001,
+      "p95": 0.001,
+      "max": 0.014
+    }
+  },
+  "brotli": {
+    "rawBytes": 273679,
+    "packedBytes": 91967,
+    "ratio": 2.98
+  },
+  "node": "v24.15.0"
+}
