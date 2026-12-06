@@ -17,13 +17,32 @@
 
   GUI 应用不继承终端 PATH，启动器会通过登录 shell（`/bin/zsh -lc`）解析 `dsh` 的位置，所以 npm 全局目录也能找到。
   版本与基线不符时启动器会弹「AuraFolio 版本不匹配」并给出安装命令；**不要**用裸 npm 包升级到缺前端产物的 dsh 版本（见仓库 `docs/DELIVERY.md` §4）。
+- **pnpm 可用（首次启动必需）**。启动器首次初始化会让 dsh 把随包插件链接进 `aurafolio` profile，这条命令（`dsh plugin add`）由 dsh 转发给 pnpm；只有 Node 与 dsh、没有 pnpm 的机器会停在「初始化失败」。启动器会通过登录 shell 解析 `dsh`，并把登录 shell 的 PATH 一并交给 dsh，所以终端里能用的 pnpm 在应用里也能用。先确认：
+
+  ```bash
+  npm install -g pnpm
+  # 或者用 Node 自带的 corepack：
+  corepack enable pnpm
+  pnpm --version
+  ```
+
+  启动器遇到缺 pnpm（dsh 退出码 127）时，弹窗会直接给出上面的安装命令。
 - 手机远程（可选）的网络要求与 Windows 相同，见 [INSTALL-windows.md](INSTALL-windows.md) §5。
 
 ## 2 安装
 
-1. 从仓库的 Actions 页面（或 `gh run download <run-id>`）取对应架构的 zip：
+1. 从仓库的 **Releases** 页面取对应架构的 zip。CI 在每次 `main` 构建后用 `gh release` 发布**预发布**，标签形如 `ci-mac-<commit-sha>`（就是工作流里的 `github.sha`，40 位十六进制）；资产就是下面两个文件名：
    - Apple Silicon 用 `AuraFolio-<ver>-mac-arm64.zip`；
    - Intel 用 `AuraFolio-<ver>-mac-x64.zip`。
+
+   在仓库克隆里也可以直接用命令行取（`<sha>` 换成该标签里的提交号）：
+
+   ```bash
+   gh release list --limit 20                     # 找最新的 ci-mac-<sha> 预发布
+   gh release download ci-mac-<sha> --pattern 'AuraFolio-*-mac-arm64.zip'
+   ```
+
+   构建产物只通过 Releases 分发，**不再**上传到 Actions artifacts（该账号的 artifact 配额会让上传失败），所以不要用 `gh run download` 找 zip。
    解压后把 `AuraFolio.app` 拖进 `/Applications`。
 2. 首次运行前，清掉 quarantine 标记（终端）：
 
@@ -98,6 +117,8 @@ codesign -dv "/Applications/AuraFolio.app/Contents/Resources/cloudflared/darwin-
 - dsh Host：`~/.dsh/logs/startup-*.log`（回退 home 时在 `~/Library/Application Support/AuraFolio/dsh-home/logs/`）。
 
 症状与处理与 Windows 相同（版本不符、已有 dsh 在运行、重连页、手机远程失败、端口被占用），见 [INSTALL-windows.md](INSTALL-windows.md) §8；把日志路径换成上面的 macOS 路径即可。
+
+缺 pnpm 是第一启动最容易被忽略的一条：启动器弹「初始化失败」并在日志写出 `pnpm was not found`（dsh 退出码 127）时，按 §1 的 `npm install -g pnpm`（或 `corepack enable pnpm`）装好再重启，弹窗里也有同样的命令。
 
 ## 7 已知差异
 
