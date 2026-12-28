@@ -129,7 +129,7 @@ test('compiler and bundler never inherit updater signing material', () => {
 });
 
 test('release workflow pins every action and delegates to the isolated signing build', () => {
-  const workflow = readFileSync(path.resolve(root, '..', '..', '.github', 'workflows', 'folio-desktop-feed.yml'), 'utf8');
+  const workflow = readFileSync(path.resolve(root, '..', '.github', 'workflows', 'folio-desktop-feed.yml'), 'utf8');
   const refs = [...workflow.matchAll(/^\s*-?\s*uses:\s*(\S+)/gm)].map((match) => match[1]);
   assert.ok(refs.length >= 9);
   for (const ref of refs) assert.match(ref, /^[^\s@]+@[0-9a-f]{40}$/, ref);
@@ -272,8 +272,8 @@ test('pub_date derives from commit or SOURCE_DATE_EPOCH rather than wall-clock t
   assert.throws(() => resolvePubDate({ root, env: { SOURCE_DATE_EPOCH: 'not-an-epoch' } }), /integer seconds/);
 });
 
-test('if local frozen 0.3.1 production assets exist, their public signature and metadata verify', { skip: !existsSync(path.join(root, '..', '..', '.aurafolio', 'folio-deepen-0.3.1', 'release-assets')) }, () => {
-  const directory = path.resolve(root, '..', '..', '.aurafolio', 'folio-deepen-0.3.1', 'release-assets');
+test('if local frozen 0.3.1 production assets exist, their public signature and metadata verify', { skip: !existsSync(path.join(root, '..', '.aurafolio', 'folio-deepen-0.3.1', 'release-assets')) }, () => {
+  const directory = path.resolve(root, '..', '.aurafolio', 'folio-deepen-0.3.1', 'release-assets');
   const installerName = readdirSync(directory).find((name) => name.endsWith('.exe'));
   assert.ok(installerName);
   const result = verifyUpdaterArtifacts({
