@@ -5,7 +5,7 @@ const assert = require('node:assert/strict')
 const { buildManifest, parseArgs } = require('./tauri-updater-manifest.cjs')
 
 const VERSION = '0.1.1'
-const URL = 'https://github.com/Ck-epsilon/Aura/releases/download/aurafolio-tauri-feed/AuraFolio-Tauri-Setup-0.1.1.exe'
+const URL = 'https://github.com/Ck-epsilon/aura-folio/releases/download/aurafolio-tauri-feed/AuraFolio-Tauri-Setup-0.1.1.exe'
 const SIGNATURE = 'dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkK\nRUSg==\n'
 
 function throws (fn, pattern) {

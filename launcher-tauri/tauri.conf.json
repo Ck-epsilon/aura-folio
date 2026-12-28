@@ -21,7 +21,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDYwREM2ODk2QUY0NkIyOUQKUldTZHNrYXZsbWpjWUh3c3k0eUd1ejJSWmFOdlNsRkFpa2JiR1RMbUU5cjJTMzZFcG56eE9FdnQK",
       "endpoints": [
-        "https://github.com/Ck-epsilon/Aura/releases/download/aurafolio-tauri-feed/latest.json"
+        "https://github.com/Ck-epsilon/aura-folio/releases/download/aurafolio-tauri-feed/latest.json"
       ],
       "requireSignedVersion": true,
       "windows": {

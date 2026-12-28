@@ -21,7 +21,7 @@ const FEED_TAG = 'aurafolio-feed'
 // Must match build.publish[0].url in launcher/package.json. The test script
 // asserts both stay in sync; electron-updater itself reads app-update.yml that
 // electron-builder generates from that publish config.
-const FEED_URL = 'https://github.com/Ck-epsilon/Aura/releases/download/aurafolio-feed/'
+const FEED_URL = 'https://github.com/Ck-epsilon/aura-folio/releases/download/aurafolio-feed/'
 
 const SEMVER_RE =
   /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/

@@ -33,9 +33,9 @@ use crate::update_window::{
 const NOTES_LIMIT: usize = 600;
 const ERROR_LIMIT: usize = 800;
 const FEED_URL: &str =
-    "https://github.com/Ck-epsilon/Aura/releases/download/folio-desktop-feed/latest.json";
+    "https://github.com/Ck-epsilon/aura-folio/releases/download/folio-desktop-feed/latest.json";
 const RELEASE_ASSET_BASE: &str =
-    "https://github.com/Ck-epsilon/Aura/releases/download/folio-desktop-feed/";
+    "https://github.com/Ck-epsilon/aura-folio/releases/download/folio-desktop-feed/";
 const MAX_MANIFEST_BYTES: usize = 2 * 1024 * 1024;
 const MANIFEST_TIMEOUT: Duration = Duration::from_secs(12);
 const MIRROR_DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(60);
@@ -1152,7 +1152,7 @@ mod tests {
         let official = download_url_for(&FEED_ROUTES[2], "0.3.6").unwrap();
         assert_eq!(
             official.as_str(),
-            "https://github.com/Ck-epsilon/Aura/releases/download/folio-desktop-feed/Folio_0.3.6_x64-setup.exe"
+            "https://github.com/Ck-epsilon/aura-folio/releases/download/folio-desktop-feed/Folio_0.3.6_x64-setup.exe"
         );
         let mirrored = download_url_for(&FEED_ROUTES[0], "0.3.6").unwrap();
         assert_eq!(

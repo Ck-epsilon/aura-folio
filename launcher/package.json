@@ -79,7 +79,7 @@
     "publish": [
       {
         "provider": "generic",
-        "url": "https://github.com/Ck-epsilon/Aura/releases/download/aurafolio-feed/"
+        "url": "https://github.com/Ck-epsilon/aura-folio/releases/download/aurafolio-feed/"
       }
     ],
     "electronUpdaterCompatibility": ">=2.16"

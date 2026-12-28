@@ -136,7 +136,7 @@ export function assembleRelease(options) {
     // Re-hash the copied bytes, not just the build tree.
     verifyUpdaterArtifacts({ installerPath: path.join(staging, installerName), signatureText, publicKeyBase64, expectedVersion: version });
     const installerSha256 = sha256(installerBytes);
-    const publishUrl = `https://github.com/Ck-epsilon/Aura/releases/download/folio-desktop-feed/${encodeURIComponent(installerName)}`;
+    const publishUrl = `https://github.com/Ck-epsilon/aura-folio/releases/download/folio-desktop-feed/${encodeURIComponent(installerName)}`;
     const manifest = {
       version,
       notes,

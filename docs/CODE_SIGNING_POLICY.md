@@ -19,7 +19,7 @@ A tag push alone builds testable Actions artifacts and does not publish. The sep
 
 The configured endpoint is:
 
-`https://github.com/Ck-epsilon/Aura/releases/download/folio-desktop-feed/latest.json`
+`https://github.com/Ck-epsilon/aura-folio/releases/download/folio-desktop-feed/latest.json`
 
 The embedded updater public key is in `src-tauri/tauri.conf.json`. The updater is manual, checks that the signed version matches the manifest, and asks separately before download and install. It does not run at startup. CI publication and independent public-file checks establish release availability; they do not prove that a particular user's installation, UAC flow or post-NSIS rollback succeeded.
 
@@ -33,6 +33,6 @@ The embedded updater public key is in `src-tauri/tauri.conf.json`. The updater i
 
 ## Project and release handling
 
-Repository: <https://github.com/Ck-epsilon/Aura> — [MITNC-1.0](../LICENSE) source-available license (not OSI open source); source, issue tracker and CI history are public. Maintainer: [Ck-epsilon](https://github.com/Ck-epsilon). Releases come from the reviewed source commit, pinned dependencies and tag-gated production run; do not present an ad-hoc local build as if it were that run.
+Repository: <https://github.com/Ck-epsilon/aura-folio> — [MITNC-1.0](../LICENSE) source-available license (not OSI open source); source, issue tracker and CI history are public. Maintainer: [Ck-epsilon](https://github.com/Ck-epsilon). Releases come from the reviewed source commit, pinned dependencies and tag-gated production run; do not present an ad-hoc local build as if it were that run.
 
 [Privacy policy](PRIVACY.md) · [Download guide](DOWNLOAD.md) · [Current release notes](../folio-desktop/RELEASE-0.3.6.md).

@@ -74,7 +74,7 @@ assert.strictEqual(update.isNsisInstall(path.join(nsisDir, 'AuraFolio.exe'), { e
 
 // The fixed generic feed and the package.json publish config cannot drift apart.
 assert.strictEqual(update.FEED_TAG, 'aurafolio-feed')
-assert.strictEqual(update.FEED_URL, 'https://github.com/Ck-epsilon/Aura/releases/download/aurafolio-feed/')
+assert.strictEqual(update.FEED_URL, 'https://github.com/Ck-epsilon/aura-folio/releases/download/aurafolio-feed/')
 assert.strictEqual(update.normalizeFeedUrl('https://example.com/feed'), 'https://example.com/feed/')
 assert.strictEqual(update.normalizeFeedUrl('http://example.com/feed'), '')
 assert.strictEqual(update.normalizeFeedUrl('https://user:pass@example.com/feed/'), '')

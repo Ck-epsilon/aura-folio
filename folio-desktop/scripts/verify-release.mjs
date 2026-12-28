@@ -28,7 +28,7 @@ export function verifyAssembledRelease({ directory, version, publicKeyBase64 }) 
   for (const platform of ['windows-x86_64-nsis', 'windows-x86_64']) {
     const entry = manifest.platforms?.[platform];
     if (!entry || entry.signature !== signatureText) throw new Error(`Manifest signature mismatch for ${platform}`);
-    if (entry.url !== `https://github.com/Ck-epsilon/Aura/releases/download/folio-desktop-feed/${encodeURIComponent(receipt.installer)}`) throw new Error(`Manifest URL mismatch for ${platform}`);
+    if (entry.url !== `https://github.com/Ck-epsilon/aura-folio/releases/download/folio-desktop-feed/${encodeURIComponent(receipt.installer)}`) throw new Error(`Manifest URL mismatch for ${platform}`);
   }
   const checksumLines = read('SHA256SUMS.txt').toString('utf8').trim().split(/\r?\n/);
   const expected = new Set([receipt.installer, `${receipt.installer}.sig`, 'latest.json', 'release-receipt.json']);

@@ -487,7 +487,7 @@ mod tests {
         let updater = &config["plugins"]["updater"];
         assert_eq!(
             updater["endpoints"][0],
-            "https://github.com/Ck-epsilon/Aura/releases/download/aurafolio-tauri-feed/latest.json"
+            "https://github.com/Ck-epsilon/aura-folio/releases/download/aurafolio-tauri-feed/latest.json"
         );
         assert_eq!(updater["requireSignedVersion"], true);
         assert_eq!(updater["windows"]["installMode"], "passive");
