@@ -80,6 +80,59 @@ window.__ModuleLoader__.load({
       return path
     }
 
+    /**
+     * Complete input text revealed by the card's explicit expand control.
+     * The one-line header may abbreviate; the expanded view must never lose
+     * the tail of a command or patch.
+     */
+    function RawInput(props) {
+      if (!props.text) return null
+      return h(
+        'pre',
+        {
+          role: 'region',
+          'aria-label': props.label,
+          tabIndex: 0,
+          style: {
+            margin: '6px 0 0',
+            paddingTop: '6px',
+            borderTop: '1px solid var(--dsw-alias-border-l1)',
+            maxHeight: '240px',
+            overflow: 'auto',
+            color: 'var(--dsw-alias-label-primary)',
+            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+            fontSize: '12px',
+            lineHeight: '18px',
+            whiteSpace: 'pre-wrap',
+            wordBreak: 'break-word',
+          },
+        },
+        props.text,
+      )
+    }
+
+    /** File targets named by the textual patch accepted by DSH's apply_patch. */
+    function patchTargets(patch) {
+      if (typeof patch !== 'string' || patch === '') return []
+      const targets = []
+      for (const line of patch.split(/\r?\n/)) {
+        const file = /^\*\*\* (?:Add|Update|Delete) File: (.+?)\s*$/.exec(line)
+        if (file) {
+          targets.push(file[1])
+          continue
+        }
+        const move = /^\*\*\* Move to: (.+?)\s*$/.exec(line)
+        if (move && targets.length > 0) targets[targets.length - 1] += ' → ' + move[1]
+      }
+      return targets
+    }
+
+    function patchSummary(patch) {
+      const targets = patchTargets(patch)
+      if (targets.length <= 2) return targets.join('、')
+      return targets.slice(0, 2).join('、') + ' 等 ' + targets.length + ' 个文件'
+    }
+
     function lineCount(text) {
       return text ? text.split('\n').length : 0
     }
@@ -118,7 +171,7 @@ window.__ModuleLoader__.load({
         if (this.state.failed) {
           return h(
             'div',
-            { style: { ...SURFACE, borderColor: 'var(--dsw-alias-state-error-primary)' } },
+            { className: 'auraf-toolcard', style: { ...SURFACE, borderColor: 'var(--dsw-alias-state-error-primary)' } },
             'AuraFolio 卡片渲染失败（已隔离）',
           )
         }
@@ -132,7 +185,7 @@ window.__ModuleLoader__.load({
       const canToggle = typeof onToggle === 'function'
       return h(
         'div',
-        { style: { ...SURFACE, borderColor: tone === 'error' ? 'var(--dsw-alias-state-error-primary)' : undefined } },
+        { className: 'auraf-toolcard', style: { ...SURFACE, borderColor: tone === 'error' ? 'var(--dsw-alias-state-error-primary)' : undefined } },
         h(
           'div',
           { style: { display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 } },
@@ -236,8 +289,8 @@ window.__ModuleLoader__.load({
 
     /** One `read` call as an AuraFolio card. */
     function ReadCard(props) {
-      const { block, phase, toolName, cwd, openFile } = props
-      const [expanded, setExpanded] = React.useState(false)
+      const { block, phase, toolName, cwd, openFile, useDisclosure } = props
+      const { expanded, toggle } = useDisclosure()
 
       const rawPath = argText(block, 'file_path') || argText(block, 'path') || ''
       const shownPath = relPath(rawPath, cwd)
@@ -273,7 +326,7 @@ window.__ModuleLoader__.load({
             meta,
             tone: failed ? 'error' : 'normal',
             expanded,
-            onToggle: () => setExpanded((v) => !v),
+            onToggle: toggle,
             onOpenPath: (p) => openFile && openFile(rawPath || p),
           },
           h(Body, { text: errorText && !text ? '' : text, error: errorText }),
@@ -283,8 +336,8 @@ window.__ModuleLoader__.load({
 
     /** One shell command (`bash` / `pwsh`) as a card. */
     function CommandCard(props) {
-      const { block, phase, toolName } = props
-      const [expanded, setExpanded] = React.useState(false)
+      const { block, phase, toolName, useDisclosure } = props
+      const { expanded, toggle } = useDisclosure()
       const command = argText(block, 'command') || argText(block, 'cmd') || ''
       const settled = phase === 'result'
       const failed = settled && block && block.isError === true
@@ -315,9 +368,14 @@ window.__ModuleLoader__.load({
             meta,
             tone: failed ? 'error' : 'normal',
             expanded,
-            onToggle: () => setExpanded((v) => !v),
+            onToggle: toggle,
           },
-          h(Body, { text, error: failed && !text ? '命令失败' : '' }),
+          h(
+            'div',
+            null,
+            h(RawInput, { text: command, label: '完整命令' }),
+            h(Body, { text, error: failed && !text ? '命令失败' : '' }),
+          ),
         ),
       )
     }
@@ -356,18 +414,22 @@ window.__ModuleLoader__.load({
 
     /** One file mutation (`edit` / `write` / `apply_patch`) as a card. */
     function FileCard(props) {
-      const { block, phase, toolName, cwd, openFile } = props
-      const [expanded, setExpanded] = React.useState(false)
+      const { block, phase, toolName, cwd, openFile, useDisclosure } = props
+      const { expanded, toggle } = useDisclosure()
       const rawPath = argText(block, 'file_path') || argText(block, 'path') || ''
-      const shown = relPath(rawPath, cwd)
+      const isPatch = toolName === 'apply_patch'
+      const patchText = isPatch ? argText(block, 'input') || '' : ''
+      const shown = relPath(rawPath, cwd) || (isPatch ? patchSummary(patchText) : '')
       const before = argText(block, 'old_string')
       const after = argText(block, 'new_string')
       const isEdit = typeof before === 'string' || typeof after === 'string'
+      const editsExisting = toolName === 'edit' || isEdit
       const settled = phase === 'result'
       const failed = settled && block && block.isError === true
       const text = settled ? resultText(block) : ''
       const duration = settled ? durationOf(block) : ''
-      const meta = failed ? '失败' : settled ? duration || '完成' : phase === 'preparing' ? '准备参数…' : '写入中…'
+      const pendingMeta = isPatch ? '应用中…' : editsExisting ? '编辑中…' : '写入中…'
+      const meta = failed ? '失败' : settled ? duration || '完成' : phase === 'preparing' ? '准备参数…' : pendingMeta
       return h(
         Boundary,
         null,
@@ -379,15 +441,21 @@ window.__ModuleLoader__.load({
               : settled
                 ? 'var(--dsw-alias-state-success-primary)'
                 : 'var(--dsw-alias-brand-primary)',
-            label: isEdit ? '编辑' : '写入',
-            path: shown || (phase === 'preparing' ? '(等待参数)' : toolName || 'file'),
+            label: isPatch ? '补丁' : editsExisting ? '编辑' : '写入',
+            path: shown || (phase === 'preparing' ? '(等待参数)' : isPatch ? '(无文件信息)' : toolName || 'file'),
             meta,
             tone: failed ? 'error' : 'normal',
             expanded,
-            onToggle: () => setExpanded((v) => !v),
-            onOpenPath: (p) => openFile && openFile(rawPath || p),
+            onToggle: toggle,
+            onOpenPath: rawPath ? (p) => openFile && openFile(rawPath || p) : undefined,
           },
-          h('div', null, isEdit ? h(MiniDiff, { before, after }) : null, h(Body, { text, error: failed && !text ? '写入失败' : '' })),
+          h(
+            'div',
+            null,
+            h(RawInput, { text: patchText, label: '完整补丁' }),
+            isEdit ? h(MiniDiff, { before, after }) : null,
+            h(Body, { text, error: failed && !text ? (isPatch ? '补丁失败' : '写入失败') : '' }),
+          ),
         ),
       )
     }

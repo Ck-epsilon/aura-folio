@@ -16,10 +16,40 @@ window.__ModuleLoader__.load({
   id: '@aurafolio/rail',
   factory(require) {
     const React = require('react')
+    let ReactDOM = null
+    try {
+      ReactDOM = require('react-dom')
+    } catch (_noReactDOM) {}
     const h = React.createElement
 
     const PANEL_ID = 'aurafolio'
     const REMOTE_PANEL_ID = 'auraf-remote'
+    // The phone entry is a control, not a navigable main panel. Its dialog sits
+    // in the frame-wide overlay so opening it never replaces or unmounts the
+    // conversation/project-stack view behind it.
+    const remotePopup = {
+      open: false,
+      listeners: new Set(),
+      subscribe(listener) {
+        this.listeners.add(listener)
+        return () => this.listeners.delete(listener)
+      },
+      set(open) {
+        if (this.open === open) return
+        this.open = open
+        for (const listener of [...this.listeners]) {
+          try {
+            listener()
+          } catch (_listenerFailed) {}
+        }
+      },
+    }
+    const openRemotePopup = () => remotePopup.set(true)
+    const closeRemotePopup = () => remotePopup.set(false)
+    // Set by apply(): on a narrow viewport the official sidebar is a modal
+    // drawer above shell.overlay, so opening this dialog must close that drawer
+    // through the public layout action first.
+    let closeRemoteDrawer = () => {}
     // Host file reads, captured when the optional Remote namespace activates.
     let openSessionById = null
     // True between a finished turn (flash) and the acknowledgement (clear). Focus only
@@ -35,11 +65,32 @@ window.__ModuleLoader__.load({
       const tail = parts.map((part) => String(part || '').replace(/^[\\/]+/, '')).join('/')
       return root + '/' + tail
     }
-    const MAX_LAYERS = 6
+    const MAX_LAYERS = 8
     const FLIP_THROTTLE_MS = 140
+    // Archiving is reversible through the official unarchiveSession entry; keep
+    // the undo visible long enough to read the title and act, then let it go.
+    const ARCHIVE_UNDO_MS = 7000
+    const ARCHIVE_UNDONE_MS = 3200
     const TITLE_BLINK_MS = 900
     const BRIDGE_TIMEOUT_MS = 4000
     const SHORT_ID_CHARS = 6
+    // The live preference is provided by the mounted plugin below. The OS
+    // setting is always consulted at the moment a motion starts, not cached at
+    // module load, so changing it while Folio is open takes effect immediately.
+    let motionPreferenceAllows = () => true
+    function motionEnabled(prefs) {
+      try {
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false
+      } catch (_noMedia) {}
+      try {
+        if (prefs && typeof prefs.get === 'function' && prefs.get().motion === false) return false
+      } catch (_noPrefs) {}
+      try {
+        return motionPreferenceAllows() !== false
+      } catch (_noPreference) {
+        return true
+      }
+    }
 
     // P22: session injection is gone. Purge the old receipt keys once per page
     // load; a stale record must not survive as a second, contradictory memory.
@@ -106,7 +157,7 @@ const titleStyle = {
     // fact that separates the desktop page (whose shell drains `window.__aurafBridge`)
     // from the phone/LAN page: both load this same bundle, and this bundle installs
     // the bridge object itself. "Bridge exists" therefore cannot mean "desktop" —
-    // the phone would enqueue into a queue nobody drains and its unread/loop sync
+    // the phone would enqueue into a queue nobody drains and its unread sync
     // would silently time out.
     function isDesktopPage() {
       try {
@@ -130,112 +181,6 @@ const titleStyle = {
         return undefined
       }
     }
-
-    // The feature registry the settings page renders. The rail owns the list
-    // because it is the package that behaves differently per switch; labels and
-    // hints are plain Chinese strings in the settings page's voice.
-    // 自动审查的静默徽标：读启动器的 review-read（同一份 reviews.jsonl），
-    // 20 秒轮询一次；徽标只是显示，审查本身由宿主插件在回合结束时跑。
-    const REVIEW_STORE = (() => {
-      const state = { enabled: true, reviews: [], updatedAt: 0 }
-      const listeners = new Set()
-      let inFlight = false
-      let started = false
-      const emit = () => {
-        for (const listener of listeners) {
-          try { listener({ ...state }) } catch (_listenerFailed) {}
-        }
-      }
-      const refresh = () => {
-        const bridge = desktopBridge()
-        if (!bridge || typeof bridge.enqueue !== 'function' || inFlight) return
-        inFlight = true
-        bridge
-          .enqueue({ op: 'review-read' }, 4000)
-          .then((payload) => {
-            if (payload && Array.isArray(payload.reviews)) {
-              state.enabled = payload.enabled !== false
-              state.reviews = payload.reviews
-              state.updatedAt = Date.now()
-              emit()
-            }
-          })
-          .catch(() => {})
-          .finally(() => { inFlight = false })
-      }
-      return {
-        state,
-        refresh,
-        subscribe(listener) {
-          listeners.add(listener)
-          if (!started) {
-            started = true
-            refresh()
-          }
-          return () => listeners.delete(listener)
-        },
-        hasListeners() {
-          return listeners.size > 0
-        },
-        setEnabled(enabled) {
-          const bridge = desktopBridge()
-          if (!bridge || typeof bridge.enqueue !== 'function') return
-          bridge
-            .enqueue({ op: 'review-set', enabled: Boolean(enabled) }, 4000)
-            .then((payload) => {
-              if (payload) {
-                state.enabled = payload.enabled !== false
-                emit()
-              }
-            })
-            .catch(() => {})
-        },
-      }
-    })()
-
-    function ReviewBadge(props) {
-      const [state, setState] = React.useState(REVIEW_STORE.state)
-      React.useEffect(() => REVIEW_STORE.subscribe(setState), [])
-      const sessionIds = (props && props.workspace && props.workspace.sessionIds) || []
-      // The verdict belongs to the project that owns the reviewed session. A global
-      // "last review" painted on every card was the first version's mistake.
-      const mine = (state.reviews || []).filter((review) => {
-        const id = String(review && review.sessionId ? review.sessionId : '')
-        if (id === '') return false
-        return sessionIds.some((candidate) => String(candidate) === id || String(candidate).endsWith(id) || id.endsWith(String(candidate)))
-      })
-      const last = mine.length > 0 ? mine[mine.length - 1] : null
-      if (!last) return null
-      const gaps = Array.isArray(last.gaps) ? last.gaps.length : 0
-      const failed = last.verdict === 'fail' || last.verdict === 'blocked'
-      const text = last.verdict === 'pass' ? '审查 ✓' : last.verdict === 'error' ? '审查 ⚠' : '审查 ✗' + (gaps > 0 ? gaps : '')
-      return h(
-        'span',
-        {
-          title:
-            '最近一次自动审查：' + String(last.verdict || '') +
-            (gaps > 0 ? '，' + gaps + ' 个缺口' : '') +
-            (last.summary ? '\n' + String(last.summary) : ''),
-          style: {
-            flex: '0 0 auto',
-            marginLeft: '2px',
-            fontSize: '10px',
-            lineHeight: 1,
-            color: failed ? 'var(--dsw-alias-label-primary)' : 'var(--dsw-alias-label-secondary)',
-            opacity: failed ? 0.95 : 0.7,
-            letterSpacing: '0.02em',
-          },
-        },
-        text,
-      )
-    }
-
-    const FEATURE_DEFS = [
-      { id: 'remotePanel', label: '手机远程', hint: '显示手机访问入口（Cloudflare 隧道 / IPv6 直连）；关闭后不展示该面板', default: true },
-      { id: 'reviewBadge', label: '审查徽标', hint: '项目栈上静默显示最近一次自动审查的结论（✓ 或 ✗ 缺口数）；只隐藏徽标，审查本身用 /review on|off 开关', default: true },
-      // 循环没有开关（用户 2026-12-05 定）：用就 `/loop`，不用就没有任务，空转什么也不做。
-      // 所以这里没有 loop 的功能行，设置页也不应该出现一个它。
-    ]
 
     // Slot-provided callbacks can silently go missing (the panel still renders, the
     // menu item does nothing). Keep the live ones here as the fallback.
@@ -321,6 +266,7 @@ const titleStyle = {
       rule: 'var(--auraf-paper-edge, rgba(120,105,80,0.24))',
       accent: 'var(--auraf-accent, #c0491f)',
       accentSoft: 'var(--auraf-accent-soft, #e08a5e)',
+      accentText: 'var(--auraf-accent-text, #a31b20)',
     }
 
     // Two materials, one component: Apple's white sheet with a soft shadow in light,
@@ -353,16 +299,27 @@ const titleStyle = {
     }
 
     // updatedAt is a number in the controller summaries and an ISO string in some
-    // persisted records; subtracting strings yields NaN and silently disables the
-    // sort (the drawer then opens on whatever order the store returned).
-    function updatedAtMs(session) {
-      const value = session && session.updatedAt
-      if (typeof value === 'number') return Number.isFinite(value) ? value : 0
-      if (typeof value === 'string') {
-        const parsed = Date.parse(value)
-        return Number.isFinite(parsed) ? parsed : 0
+    // persisted records. Normalize both before sorting or handing the value to the
+    // Host formatter; `Date` rejects anything beyond this inclusive range with
+    // "Invalid Date", even though the numeric value is finite.
+    const MAX_DATE_MS = 8640000000000000
+    function timestampMs(value) {
+      let parsed
+      if (typeof value === 'number') {
+        parsed = value
+      } else if (typeof value === 'string') {
+        const trimmed = value.trim()
+        if (trimmed === '') return null
+        parsed = /^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(trimmed) ? Number(trimmed) : Date.parse(trimmed)
+      } else {
+        return null
       }
-      return 0
+      return Number.isFinite(parsed) && Math.abs(parsed) <= MAX_DATE_MS ? parsed : null
+    }
+
+    function updatedAtMs(session) {
+      const value = timestampMs(session && session.updatedAt)
+      return value === null ? 0 : value
     }
 
     // A session without a title used to fall back to eight characters of its id,
@@ -375,18 +332,156 @@ const titleStyle = {
       return '未命名会话'
     }
 
-    function shortTitle(session, fallbackId) {
-      const title = titleOf(session)
-      if (title.length > 34) return title.slice(0, 33) + '…'
-      if (title !== '未命名会话' && title !== '新会话') return title
-      // keep the id available on hover for untitled sessions
-      return title
+    // Search the complete title. Width containers ellipsize visually; keeping
+    // the full string also lets a match near the end be found and announced.
+    function titleMatches(session, normalizedNeedle) {
+      return titleOf(session).toLowerCase().includes(normalizedNeedle)
     }
 
     function fmtTime(value, formatRelative) {
-      if (typeof value !== 'number' || !isFinite(value)) return ''
-      if (typeof formatRelative === 'function') return formatRelative(value)
-      return ''
+      const timestamp = timestampMs(value)
+      if (timestamp === null || typeof formatRelative !== 'function') return ''
+      try {
+        const formatted = formatRelative(timestamp)
+        // The Host owns locale wording. A malformed record must not turn the
+        // whole row into "Invalid Date" or crash a card during render.
+        return typeof formatted === 'string' && !/^\s*invalid date\s*$/i.test(formatted) ? formatted : ''
+      } catch (_invalidTimestamp) {
+        return ''
+      }
+    }
+
+    // Hovering a truncated session name carries it to the far edge at a steady
+    // pace and leaves it there until the pointer leaves. Names that already fit
+    // never move. The animation itself lives in the rail stylesheet below, so
+    // reduced-motion and AuraFolio's own motion preference can replace travel
+    // with an instant reveal.
+    const MARQUEE_MIN_REVEAL_PX = 8
+    const MARQUEE_PX_PER_MS = 0.03
+    function marqueeTravel(text) {
+      if (text.dataset.aurafMarquee === 'active') return
+      const range = text.scrollWidth - text.clientWidth
+      if (!(range > MARQUEE_MIN_REVEAL_PX)) return
+      text.style.setProperty('--auraf-marquee-range', `${range}px`)
+      text.style.setProperty('--auraf-marquee-duration', `${Math.round(range / MARQUEE_PX_PER_MS)}ms`)
+      text.dataset.aurafMarquee = 'active'
+    }
+    function marqueeRest(text) {
+      delete text.dataset.aurafMarquee
+      text.style.removeProperty('--auraf-marquee-range')
+      text.style.removeProperty('--auraf-marquee-duration')
+    }
+    function marqueePointerEnter(event) {
+      if (event.pointerType === 'touch') return
+      marqueeTravel(event.currentTarget)
+    }
+    function marqueePointerLeave(event) {
+      marqueeRest(event.currentTarget)
+    }
+    function HoverMarqueeText(props) {
+      const { children, className, ...rest } = props
+      return h(
+        'span',
+        {
+          className: 'auraf-marquee' + (className ? ' ' + className : ''),
+          ...rest,
+          onPointerEnter: marqueePointerEnter,
+          onPointerLeave: marqueePointerLeave,
+        },
+        h('span', { className: 'auraf-marquee-travel' }, children),
+      )
+    }
+    // The card title rests as a two-line clamp. Only a title the clamp actually
+    // cuts off switches to one line and travels; a name that fits in two lines
+    // stays still even if it would not fit on one line.
+    function cardMarqueeTravel(text) {
+      if (text.dataset.aurafMarquee === 'active' || text.dataset.aurafMarquee === 'measure') return
+      const inner = text.firstElementChild
+      if (!inner || inner.scrollHeight <= text.clientHeight + 1) return
+      text.dataset.aurafMarquee = 'measure'
+      const range = text.scrollWidth - text.clientWidth
+      if (!(range > MARQUEE_MIN_REVEAL_PX)) {
+        delete text.dataset.aurafMarquee
+        return
+      }
+      text.style.setProperty('--auraf-marquee-range', `${range}px`)
+      text.style.setProperty('--auraf-marquee-duration', `${Math.round(range / MARQUEE_PX_PER_MS)}ms`)
+      text.dataset.aurafMarquee = 'active'
+    }
+    function cardMarqueePointerEnter(event) {
+      if (event.pointerType === 'touch') return
+      cardMarqueeTravel(event.currentTarget)
+    }
+    function HoverMarqueeCardTitle(props) {
+      const { children, className, ...rest } = props
+      return h(
+        'span',
+        {
+          className: 'auraf-card-marquee' + (className ? ' ' + className : ''),
+          ...rest,
+          onPointerEnter: cardMarqueePointerEnter,
+          onPointerLeave: marqueePointerLeave,
+        },
+        h('span', { className: 'auraf-marquee-travel' }, children),
+      )
+    }
+
+    // One row of the stack's cross-project title search. The project label is
+    // deliberately single-line: a long workspace name must not paint across the
+    // session title. Full label/title remain in tooltips and the accessible name.
+    function GlobalSearchResultRow(props) {
+      const label = String(props.label || '')
+      const title = String(props.title || '')
+      return h(
+        'button',
+        {
+          type: 'button',
+          onClick: props.onOpen,
+          style: {
+            display: 'flex',
+            alignItems: 'baseline',
+            gap: '12px',
+            padding: '6px 4px',
+            background: 'transparent',
+            border: 'none',
+            borderBottom: '1px solid var(--dsw-alias-border-l1)',
+            color: 'var(--dsw-alias-label-primary)',
+            fontSize: '13px',
+            textAlign: 'left',
+            cursor: 'pointer',
+          },
+        },
+        h(
+          'span',
+          {
+            title: label,
+            style: {
+              flex: '0 0 150px',
+              width: '150px',
+              minWidth: 0,
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+              color: 'var(--dsw-alias-label-secondary)',
+              fontSize: '12px',
+            },
+          },
+          label,
+        ),
+        h(
+          HoverMarqueeText,
+          {
+            title,
+            style: { flex: '1 1 auto', minWidth: 0 },
+          },
+          title,
+        ),
+        h(
+          'span',
+          { style: { flex: '0 0 auto', color: 'var(--dsw-alias-label-secondary)', fontSize: '11px' } },
+          props.time || '',
+        ),
+      )
     }
 
     /**
@@ -400,17 +495,36 @@ const titleStyle = {
     const bridge = {
       seq: 0,
       pending: new Map(),
-      enqueue(op, timeoutMs) {
+      enqueue(op, timeoutMs, signal) {
         return new Promise((resolve, reject) => {
           const id = 'b' + (bridge.seq += 1)
+          if (signal && signal.aborted) {
+            reject(new Error('bridge aborted'))
+            return
+          }
+          let timer
+          const cancelQueued = (reason) => {
+            const index = bridge.queue.findIndex(entry => entry.id === id)
+            if (index === -1) return
+            bridge.queue.splice(index, 1)
+            bridge.pending.delete(id)
+            clearTimeout(timer)
+            reject(new Error(reason))
+          }
+          const onAbort = () => cancelQueued('bridge aborted')
           bridge.pending.set(id, { resolve, reject, at: Date.now() })
           bridge.queue.push({ id, ...op })
-          setTimeout(() => {
+          timer = setTimeout(() => {
             if (bridge.pending.has(id)) {
-              bridge.pending.delete(id)
-              reject(new Error('bridge timeout'))
+              if (bridge.queue.some(entry => entry.id === id)) {
+                cancelQueued('bridge timeout')
+              } else {
+                bridge.pending.delete(id)
+                reject(new Error('bridge timeout'))
+              }
             }
           }, timeoutMs || BRIDGE_TIMEOUT_MS)
+          if (signal) signal.addEventListener('abort', onAbort, { once: true })
         })
       },
       queue: [],
@@ -675,6 +789,52 @@ const titleStyle = {
       return Number(retained.mainView) > 0
     }
 
+    function pageHidden() {
+      try {
+        return typeof document !== 'undefined' && document.visibilityState === 'hidden'
+      } catch (_noDocument) {
+        return false
+      }
+    }
+
+    /**
+     * The Host's list of running work from a `workspace/session-active` refusal,
+     * or null for any other archive failure. Client bundles do not share error
+     * class identity, so the check goes by the public error name and RPC code —
+     * the same classification the shipped workspace UI uses.
+     */
+    function archiveRefusalActivity(error) {
+      try {
+        if (!error || error.name !== 'WorkspaceArchiveError') return null
+        const rpc = error.rpcError
+        if (!rpc || rpc.code !== 'workspace/session-active') return null
+        const activity = rpc.details && rpc.details.activity
+        return Array.isArray(activity) ? activity : []
+      } catch (_noRpcError) {
+        return null
+      }
+    }
+
+    const ARCHIVE_ACTIVITY_LABELS = {
+      turn: '会话正在运行',
+      job: '后台任务',
+      subagent: '子智能体',
+      schedule: '定时任务',
+    }
+
+    /** Human-readable lines for the activity families named by an archive refusal. */
+    function describeArchiveActivity(activity) {
+      const out = []
+      for (const item of Array.isArray(activity) ? activity : []) {
+        const kind = String((item && item.kind) || '')
+        const label = ARCHIVE_ACTIVITY_LABELS[kind] || kind || '运行中工作'
+        const items = Array.isArray(item && item.items) ? item.items : []
+        const names = items.map((entry) => String((entry && (entry.label || entry.id)) || '')).filter(Boolean)
+        out.push(names.length > 0 ? label + '：' + names.join('、') : label)
+      }
+      return out
+    }
+
     // One set for every client of this machine.
     //
     // The set used to be browser-local, so the desk and the phone each told their own
@@ -686,22 +846,350 @@ const titleStyle = {
     // store still shows the last set it knew instead of going blank.
     const UNREAD_ROUTE = '/__aura/unread'
     const UNREAD_MIGRATED = 'auraf.unread.shared'
-    let unseenCache = readLocalUnseen()
+    const UNREAD_SEEDED = 'auraf.unread.legacy-seeded.v1'
+    // Round-12's single shared journal could only be replaced as one value, so
+    // two same-origin tabs overwrote each other. Each new intent now has its
+    // own key; the old key is read once and converted below.
+    const UNREAD_PENDING = 'auraf.unread.pending.v1'
+    const UNREAD_INTENT = 'auraf.unread.intent.v1.'
+    const UNREAD_LEGACY_INTENT = 'auraf.unread.migrated.v1.'
+    const UNREAD_LEGACY_READY = 'auraf.unread.migrated.ready.v1'
+    const UNREAD_LOCK = 'auraf.unread.queue.v1'
+    const UNREAD_RETRY_MS = 30000
+    const UNREAD_TIMEOUT_MS = 4000
+    let unseenCache = new Set()
+    let unreadMirrorLoaded = false
+    unreadMirrorLoaded = reloadLocalUnseen()
+    let unreadRecords = []
+    let unreadPending = new Map()
+    let unreadOrder = 0
+    const unreadInstance = Math.random().toString(36).slice(2) + Date.now().toString(36)
+    let unreadRetryAt = 0
+    let unreadQueue = Promise.resolve(false)
+    let unreadMirrorReady = false
+    const unreadHasLocks = unreadLocksAvailable()
+    if (!unreadHasLocks) {
+      // Legacy migration is synchronous only in the per-tab fallback. With
+      // Web Locks it runs as this tab's first queued task, so no two updated
+      // tabs can read the old journal and then overwrite each other's commit.
+      migrateLegacyUnreadPending()
+      refreshUnreadRecords()
+    }
 
     function readLocalUnseen() {
+      let raw
       try {
-        const raw = window.localStorage.getItem(UNSEEN_KEY)
-        const parsed = raw === null ? [] : JSON.parse(raw)
-        return new Set(Array.isArray(parsed) ? parsed.map(String) : [])
+        raw = window.localStorage.getItem(UNSEEN_KEY)
       } catch (_noStorage) {
+        // An unavailable read is not an empty mirror. Keeping this distinct is
+        // what lets initialization retry before an authoritative adoption.
+        return null
+      }
+      if (raw === null) return new Set()
+      try {
+        const parsed = JSON.parse(raw)
+        return new Set(Array.isArray(parsed) ? parsed.map(String) : [])
+      } catch (_malformedMirror) {
         return new Set()
       }
     }
 
+    function reloadLocalUnseen() {
+      const loaded = readLocalUnseen()
+      if (loaded === null) return false
+      unseenCache = loaded
+      unreadMirrorLoaded = true
+      return true
+    }
+
     function writeLocalUnseen(set) {
+      // Until the first successful read, the on-disk mirror is unknown. An
+      // optimistic write here would destroy legacy marks that have not been
+      // sampled yet. Keep local changes in memory/pending until it is loaded.
+      if (!unreadMirrorLoaded) return
       try {
         window.localStorage.setItem(UNSEEN_KEY, JSON.stringify(Array.from(set)))
       } catch (_noStorage) {}
+    }
+
+    function olderUnreadRecord(first, second) {
+      if (first.order !== second.order) return first.order - second.order
+      return first.key < second.key ? -1 : first.key > second.key ? 1 : 0
+    }
+
+    function rebuildUnreadPending() {
+      unreadRecords.sort(olderUnreadRecord)
+      const pending = new Map()
+      for (const record of unreadRecords) pending.set(record.id, record.wanted)
+      unreadPending = pending
+    }
+
+    function readStoredUnreadRecords() {
+      const records = []
+      try {
+        const storage = window.localStorage
+        const legacyReady = storage.getItem(UNREAD_LEGACY_READY) === '1'
+        const keys = []
+        for (let index = 0; index < storage.length; index += 1) {
+          const key = storage.key(index)
+          if (typeof key === 'string' && (key.startsWith(UNREAD_INTENT) || legacyReady && key.startsWith(UNREAD_LEGACY_INTENT))) keys.push(key)
+        }
+        for (const key of keys) {
+          let raw
+          try {
+            raw = storage.getItem(key)
+          } catch (_unreadable) {
+            return null
+          }
+          if (raw === null) continue
+          try {
+            const record = JSON.parse(raw)
+            if (
+              record &&
+              typeof record.id === 'string' &&
+              record.id !== '' &&
+              typeof record.wanted === 'boolean' &&
+              Number.isSafeInteger(record.order) &&
+              record.order > 0
+            ) {
+              records.push({ key, id: record.id, wanted: record.wanted, order: record.order, persisted: true })
+            }
+          } catch (_badRecord) {}
+        }
+      } catch (_noStorage) {
+        // An unreadable journal is different from an empty one. Keep the
+        // intents this tab already holds so an availability blip cannot drop a
+        // still-owed write from memory.
+        return null
+      }
+      return records
+    }
+
+    // Read back what other tabs committed to the shared journal. Records that
+    // could not be persisted stay in this tab's memory so they still retry.
+    function refreshUnreadRecords() {
+      const merged = new Map()
+      const stored = readStoredUnreadRecords()
+      if (stored !== null) {
+        for (const record of stored) merged.set(record.key, record)
+        for (const record of unreadRecords) {
+          if (!record.persisted) {
+            try {
+              window.localStorage.setItem(record.key, JSON.stringify({ id: record.id, wanted: record.wanted, order: record.order }))
+              record.persisted = true
+              merged.set(record.key, record)
+            } catch (_noStorage) {
+              if (!merged.has(record.key)) merged.set(record.key, record)
+            }
+          } else if (merged.has(record.key)) {
+            // The scan already read this persisted record. Reuse the memory
+            // object (same immutable value); otherwise storage is authoritative
+            // and a record observed as deleted by another tab stays deleted.
+            merged.set(record.key, record)
+          }
+        }
+        unreadRecords = Array.from(merged.values())
+      } else if (unreadRecords.length > 0) {
+        for (const record of unreadRecords) merged.set(record.key, record)
+      }
+      for (const record of unreadRecords) if (record.order > unreadOrder) unreadOrder = record.order
+      rebuildUnreadPending()
+    }
+
+    function nextUnreadOrder() {
+      // Millisecond time gives tabs a common order; the counter distinguishes
+      // several intents in one millisecond and never moves backwards on reload.
+      unreadOrder = Math.max(unreadOrder + 1, Date.now() * 1024)
+      return unreadOrder
+    }
+
+    function addUnreadIntent(id, wanted) {
+      const order = nextUnreadOrder()
+      const key = UNREAD_INTENT + order.toString(36) + '.' + unreadInstance
+      const record = { key, id, wanted, order, persisted: false }
+      try {
+        window.localStorage.setItem(key, JSON.stringify({ id, wanted, order }))
+        record.persisted = true
+      } catch (_noStorage) {}
+      unreadRecords.push(record)
+      rebuildUnreadPending()
+      return record
+    }
+
+    // Stage the round-12 whole-map journal as deterministic, low-order records.
+    // The READY key is the commit marker: readers ignore staging keys without
+    // it, and a write failure leaves the old journal intact for a later retry.
+    // Order numbers are fixed (not wall-clock based), so a repeated migration
+    // can never outrank newer intents written after the first attempt.
+    function migrateLegacyUnreadPending() {
+      try {
+        const storage = window.localStorage
+        if (storage.getItem(UNREAD_LEGACY_READY) === '1') {
+          // READY makes any surviving old key a harmless backup, never input.
+          try { storage.removeItem(UNREAD_PENDING) } catch (_noStorage) {}
+          return
+        }
+        const raw = storage.getItem(UNREAD_PENDING)
+        if (raw === null) return
+        let parsed
+        try { parsed = JSON.parse(raw) } catch (_badLegacy) { return }
+        const desired = new Map()
+        const collect = (list, wanted) => {
+          for (const id of Array.isArray(list) ? list : []) {
+            if (typeof id === 'string' && id !== '') desired.set(id, wanted)
+          }
+        }
+        // Match round-12's mark-then-ack precedence while retaining the first
+        // insertion position of each id in the derived pending view.
+        if (parsed && typeof parsed === 'object') {
+          collect(parsed.mark, true)
+          collect(parsed.ack, false)
+        }
+        let order = 0
+        for (const [id, wanted] of desired) {
+          order += 1
+          const key = UNREAD_LEGACY_INTENT + order.toString(36) + '.v1'
+          try {
+            storage.setItem(key, JSON.stringify({ id, wanted, order }))
+          } catch (_writeFailed) {
+            // No READY marker: none of these uncommitted staged records are
+            // visible to this or any other tab. Re-enter migration on refresh.
+            return
+          }
+        }
+        try {
+          storage.setItem(UNREAD_LEGACY_READY, '1')
+        } catch (_commitFailed) {
+          return
+        }
+        try { storage.removeItem(UNREAD_PENDING) } catch (_noStorage) {}
+      } catch (_noStorage) {
+        return
+      }
+    }
+
+    function removeConfirmedUnreadRecords(sentRecords) {
+      const removedKeys = new Set()
+      // sentRecords is in ascending order. Stop at the first failure rather
+      // than deleting a newer conflicting record after an older one survived.
+      for (const record of sentRecords) {
+        if (record.persisted) {
+          try {
+            window.localStorage.removeItem(record.key)
+          } catch (_noStorage) {
+            break
+          }
+        }
+        removedKeys.add(record.key)
+      }
+      unreadRecords = unreadRecords.filter((record) => !removedKeys.has(record.key))
+      // Pick up intents written by other tabs while this request was in flight.
+      refreshUnreadRecords()
+      // A non-standard storage shim may silently ignore removeItem. Check the
+      // journal rather than letting drain loop resend that record forever.
+      if (sentRecords.some((record) => unreadRecords.some((left) => left.key === record.key))) {
+        throw new Error('unread journal cleanup failed')
+      }
+    }
+
+    function overlayUnreadPending(set) {
+      for (const [id, wanted] of unreadPending) {
+        if (wanted) set.add(id)
+        else set.delete(id)
+      }
+      return set
+    }
+
+    // Another tab's optimistic change may have missed this tab's mirror write.
+    // Reapply all observed intents when this tab adds one, without waiting for
+    // the next poll; pending marks stay visible until a canonical response says
+    // otherwise or a newer intent supersedes them.
+    function reconcileUnreadWithPending() {
+      refreshUnreadRecords()
+      const next = overlayUnreadPending(new Set(unseenCache))
+      let changed = next.size !== unseenCache.size
+      if (!changed) for (const id of next) if (!unseenCache.has(id)) { changed = true; break }
+      if (!changed) return false
+      unseenCache = next
+      writeLocalUnseen(unseenCache)
+      notifyAttentionChanged()
+      return true
+    }
+
+    function readUnreadFlag(key) {
+      try {
+        return window.localStorage.getItem(key)
+      } catch (_noStorage) {
+        // A failed read is not evidence that seeding never happened. Leave the
+        // snapshot untouched and retry after storage becomes readable again.
+        return undefined
+      }
+    }
+
+    function markUnreadMigrated() {
+      try {
+        window.localStorage.setItem(UNREAD_MIGRATED, '1')
+      } catch (_noStorage) {}
+    }
+
+    function markUnreadSeeded() {
+      try {
+        window.localStorage.setItem(UNREAD_SEEDED, '1')
+      } catch (_noStorage) {}
+    }
+
+    function initializeUnreadMirror(notify) {
+      if (!unreadMirrorLoaded) {
+        if (!reloadLocalUnseen()) return false
+        // Marks made while the mirror was unreadable exist only in memory.
+        // Merge their durable intents over the newly loaded snapshot before
+        // this tab is allowed to publish or overwrite the mirror.
+        unseenCache = overlayUnreadPending(new Set(unseenCache))
+        writeLocalUnseen(unseenCache)
+        if (notify) notifyAttentionChanged()
+      }
+      const migratedFlag = readUnreadFlag(UNREAD_MIGRATED)
+      const seededFlag = readUnreadFlag(UNREAD_SEEDED)
+      if (migratedFlag === undefined || seededFlag === undefined) return false
+      // Copy the old browser-local set into the pending journal once. This flag
+      // records the copy, not a successful upload: if another intent is still
+      // pending, a reload must not resample the live mirror (which by then also
+      // contains confirmed shared ids) and resurrect marks acknowledged elsewhere.
+      if (migratedFlag !== '1' && seededFlag !== '1') {
+        let seeded = false
+        let copied = true
+        for (const id of unseenCache) {
+          if (!unreadPending.has(id)) {
+            if (!addUnreadIntent(id, true).persisted) copied = false
+            seeded = true
+          }
+        }
+        if (!seeded || copied) markUnreadSeeded()
+      }
+      // Another tab may have optimistically changed an id after this tab last
+      // wrote the mirror. The durable pending intents still win on reload.
+      const initiallyVisible = overlayUnreadPending(new Set(unseenCache))
+      let initialMirrorChanged = initiallyVisible.size !== unseenCache.size
+      if (!initialMirrorChanged) {
+        for (const id of initiallyVisible) if (!unseenCache.has(id)) { initialMirrorChanged = true; break }
+      }
+      if (initialMirrorChanged) {
+        unseenCache = initiallyVisible
+        writeLocalUnseen(unseenCache)
+        if (notify) notifyAttentionChanged()
+      }
+      return true
+    }
+    if (!unreadHasLocks) unreadMirrorReady = initializeUnreadMirror(false)
+    else {
+      // Seeding must see migrated acknowledgements before it decides which
+      // browser-local marks are absent from pending. Keep it in the locked task.
+      enqueueUnread(() => {
+        migrateLegacyUnreadPending()
+        refreshUnreadRecords()
+        if (!unreadMirrorReady && initializeUnreadMirror(true)) unreadMirrorReady = true
+        return false
+      })
     }
 
     function unseenSet() {
@@ -725,17 +1213,52 @@ const titleStyle = {
               headers: { 'content-type': 'application/json' },
               body: JSON.stringify(body),
             }
-      return fetch(UNREAD_ROUTE, init).then((res) => {
-        if (!res.ok) throw new Error('unread ' + res.status)
-        return res.json()
+      // A serialized queue is only as live as its slowest request. Bound both
+      // the headers and the body (res.json is still tied to this signal), and
+      // race the timeout too so a runtime that ignores abort cannot wedge it.
+      const controller = typeof AbortController === 'function' ? new AbortController() : null
+      let timer
+      const timedOut = new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          try {
+            if (controller) controller.abort()
+          } catch (_noAbort) {}
+          reject(new Error('unread timeout'))
+        }, UNREAD_TIMEOUT_MS)
       })
+      const request = Promise.resolve()
+        .then(() => fetch(UNREAD_ROUTE, controller ? Object.assign({}, init, { signal: controller.signal }) : init))
+        .then((res) => {
+          if (!res.ok) throw new Error('unread ' + res.status)
+          return res.json()
+        })
+      return Promise.race([request, timedOut]).then(
+        (value) => {
+          clearTimeout(timer)
+          return value
+        },
+        (error) => {
+          clearTimeout(timer)
+          throw error
+        },
+      )
     }
 
-    /** Adopt a store answer; returns true when the visible set actually changed. */
-    function adoptUnread(payload) {
+    function unreadPayloadSet(payload) {
       const list = payload && Array.isArray(payload.unread) ? payload.unread : null
-      if (!list) return false
-      const next = new Set(list.map(String))
+      return list ? new Set(list.map(String)) : null
+    }
+
+    /**
+     * Adopt the store's confirmed set while keeping newer, unsent intents on
+     * top. Without this overlay a slow POST response could erase a click that
+     * happened after its snapshot was taken.
+     */
+    function adoptUnread(payload) {
+      const next = unreadPayloadSet(payload)
+      if (!next) return false
+      refreshUnreadRecords()
+      overlayUnreadPending(next)
       let changed = next.size !== unseenCache.size
       if (!changed) for (const id of next) if (!unseenCache.has(id)) { changed = true; break }
       unseenCache = next
@@ -744,42 +1267,124 @@ const titleStyle = {
       return changed
     }
 
-    // A missing store (older launcher, proxy down) must not turn every write into a
-    // 4s timeout: back off for a while and keep rendering from the local mirror.
-    let unreadRetryAt = 0
+    // Web Locks extends the same ordering across same-origin tabs: a tab waits
+    // for an older request to settle before snapshotting its newer intent.
+    // Environments without Web Locks keep the original per-tab ordering only.
+    function unreadLockManager() {
+      let locks = null
+      try {
+        if (typeof navigator !== 'undefined') locks = navigator.locks
+      } catch (_noLocks) {}
+      return locks && typeof locks.request === 'function' ? locks : null
+    }
 
-    /** Pull the shared set (and push this client's old local one exactly once). */
+    function unreadLocksAvailable() {
+      return Boolean(unreadLockManager())
+    }
+
+    function withUnreadLock(task) {
+      const locks = unreadLockManager()
+      if (!locks) return task()
+      let entered = false
+      let request
+      try {
+        request = locks.request(UNREAD_LOCK, () => {
+          entered = true
+          return task()
+        })
+      } catch (_lockUnavailable) {
+        return task()
+      }
+      return Promise.resolve(request).catch((error) => {
+        // An unusable lock manager falls back exactly like an absent one. Do
+        // not rerun a task whose callback already started (it may have sent).
+        if (!entered) return task()
+        throw error
+      })
+    }
+
+    // All unread reads and writes share one promise chain in this tab too.
+    function enqueueUnread(task) {
+      const run = unreadQueue.then(() => {
+        if (Date.now() < unreadRetryAt) return false
+        return withUnreadLock(task)
+      }).catch(() => {
+        // A missing store (older launcher, proxy down) must not turn every
+        // click into a 4s timeout. Intents stay in the pending journal and the
+        // next retry time is shared by reads and writes.
+        unreadRetryAt = Date.now() + UNREAD_RETRY_MS
+        return false
+      })
+      unreadQueue = run.catch(() => false)
+      return run
+    }
+
+    function readUnreadShared() {
+      return unreadTransport().then((payload) => {
+        if (!unreadPayloadSet(payload)) throw new Error('invalid unread snapshot')
+        const changed = adoptUnread(payload)
+        unreadRetryAt = 0
+        if (unreadPending.size === 0) markUnreadMigrated()
+        return changed
+      })
+    }
+
+    function sendUnreadPending() {
+      refreshUnreadRecords()
+      const sentRecords = unreadRecords.slice()
+      const sent = new Map(unreadPending)
+      const body = { mark: [], ack: [] }
+      for (const [id, wanted] of sent) (wanted ? body.mark : body.ack).push(id)
+      return unreadTransport(body).then((payload) => {
+        if (!unreadPayloadSet(payload)) throw new Error('invalid unread snapshot')
+        // Only acknowledge what this request carried. A newer opposite intent
+        // for the same id stays pending, and ids added meanwhile were not sent.
+        removeConfirmedUnreadRecords(sentRecords)
+        const changed = adoptUnread(payload)
+        unreadRetryAt = 0
+        if (unreadPending.size === 0) markUnreadMigrated()
+        return changed
+      })
+    }
+
+    async function drainUnreadPending() {
+      let changed = false
+      while (unreadPending.size > 0) {
+        if (await sendUnreadPending()) changed = true
+      }
+      return changed
+    }
+
+    /** Flush recorded intents first; only a clean queue performs a shared read. */
+    function pumpUnread(wantRead) {
+      return enqueueUnread(() => {
+        // With Web Locks this runs inside the same-origin critical section;
+        // without it, it is the same per-tab fallback used by all unread work.
+        migrateLegacyUnreadPending()
+        refreshUnreadRecords()
+        if (!unreadMirrorReady) {
+          if (!initializeUnreadMirror(true)) return false
+          unreadMirrorReady = true
+        }
+        // Do not drain or read before seeding has inspected the old mirror.
+        // An authoritative adoption would overwrite an unseeded local mark
+        // while storage is unreadable, making that legacy intent unrecoverable.
+        if (unreadPending.size > 0) return drainUnreadPending()
+        return wantRead ? readUnreadShared() : Promise.resolve(false)
+      })
+    }
+
+    /** Pull the shared set (pending local intents are flushed before the read). */
     function hydrateUnread() {
-      if (Date.now() < unreadRetryAt) return Promise.resolve(false)
-      return Promise.resolve()
-        .then(() => {
-          let migrated = false
-          try {
-            migrated = window.localStorage.getItem(UNREAD_MIGRATED) === '1'
-          } catch (_noStorage) {}
-          if (migrated || unseenCache.size === 0) return unreadTransport()
-          return unreadTransport({ mark: Array.from(unseenCache) }).then((payload) => {
-            try {
-              window.localStorage.setItem(UNREAD_MIGRATED, '1')
-            } catch (_noStorage) {}
-            return payload
-          })
-        })
-        .then((payload) => adoptUnread(payload))
-        .catch(() => {
-          unreadRetryAt = Date.now() + 30000
-          return false
-        })
+      return pumpUnread(true)
     }
 
     function pushUnread(body) {
-      if (Date.now() < unreadRetryAt) return
-      Promise.resolve()
-        .then(() => unreadTransport(body))
-        .then((payload) => adoptUnread(payload))
-        .catch(() => {
-          unreadRetryAt = Date.now() + 30000
-        })
+      refreshUnreadRecords()
+      for (const id of Array.isArray(body.mark) ? body.mark : []) addUnreadIntent(String(id), true)
+      for (const id of Array.isArray(body.ack) ? body.ack : []) addUnreadIntent(String(id), false)
+      reconcileUnreadWithPending()
+      return pumpUnread(false)
     }
 
     // The watcher writes marks from an effect and the deck renders in the header:
@@ -804,10 +1409,10 @@ const titleStyle = {
         unseenCache.add(key)
         added.push(key)
       }
-      if (added.length === 0) return
+      if (added.length === 0) return Promise.resolve(false)
       writeLocalUnseen(unseenCache)
       notifyAttentionChanged()
-      pushUnread({ mark: added })
+      return pushUnread({ mark: added })
     }
 
     function clearUnseen(ids) {
@@ -818,70 +1423,10 @@ const titleStyle = {
         unseenCache.delete(key)
         removed.push(key)
       }
-      if (removed.length === 0) return
+      if (removed.length === 0) return Promise.resolve(false)
       writeLocalUnseen(unseenCache)
       notifyAttentionChanged()
-      pushUnread({ ack: removed })
-    }
-
-    // ── Loop tasks (read-only here) ──────────────────────────────────────────────
-    // The Host owns scheduling and the task file; both clients only report it. Same
-    // two transports as the unread set: the desk has the launcher bridge, the phone
-    // has the LAN proxy route.
-    const LOOP_ROUTE = '/__aura/loop'
-    let loopTasks = []
-    let loopRetryAt = 0
-
-    function loopTransport() {
-      const bridge = desktopBridge()
-      if (bridge && typeof bridge.enqueue === 'function') return bridge.enqueue({ op: 'loop-read' }, 4000)
-      return fetch(LOOP_ROUTE, { credentials: 'same-origin' }).then((res) => {
-        if (!res.ok) throw new Error('loop ' + res.status)
-        return res.json()
-      })
-    }
-
-    function adoptLoop(payload) {
-      if (!payload || !Array.isArray(payload.tasks)) return false
-      const next = payload.tasks.map((task) => ({
-        id: String(task.id || ''),
-        sessionId: String(task.sessionId || ''),
-        dynamic: task.dynamic === true,
-        intervalMs: Number(task.intervalMs) || 0,
-        nextRunAt: Number(task.nextRunAt) || 0,
-        runs: Number(task.runs) || 0,
-        awaitingDelay: task.awaitingDelay === true,
-        lastDelayReason: String(task.lastDelayReason || ''),
-      }))
-      const changed = next.length !== loopTasks.length || next.some((task, index) => task.id !== (loopTasks[index] || {}).id)
-      loopTasks = next
-      if (changed) notifyAttentionChanged()
-      return changed
-    }
-
-    function hydrateLoop() {
-      if (Date.now() < loopRetryAt) return Promise.resolve(false)
-      return Promise.resolve()
-        .then(() => loopTransport())
-        .then((payload) => adoptLoop(payload))
-        .catch(() => {
-          loopRetryAt = Date.now() + 30000
-          return false
-        })
-    }
-
-    function loopFor(sessionId) {
-      const id = String(sessionId || '')
-      return id === '' ? [] : loopTasks.filter((task) => task.sessionId === id)
-    }
-
-    /** `300000` → `5m`; the Host formats its own receipts, this is for the tooltip. */
-    function formatIntervalForUi(ms) {
-      const minutes = Math.round((Number(ms) || 0) / 60_000)
-      if (minutes < 60) return minutes + 'm'
-      const hours = Math.floor(minutes / 60)
-      const rest = minutes % 60
-      return rest === 0 ? hours + 'h' : hours + 'h' + rest + 'm'
+      return pushUnread({ ack: removed })
     }
 
     // ── Composer paste trim ─────────────────────────────────────────────────────
@@ -920,9 +1465,343 @@ const titleStyle = {
      * in a click handler, is what makes the green go away from the deck, the
      * official sidebar, a deep link or the phone alike.
      */
+    // Sound cues follow the Session UI's own status table, not the visual state
+    // of the rail: `running` is the Host-backed execution state and
+    // `pendingInteraction` is the same blocking request the ask indicator reads.
+    // Only ordinary Session rows cue. The table also contains subagent catalog
+    // children; a child's own running→idle is not the user's completed turn and
+    // must not sound while its parent is still working. `cueStatusFor` keeps
+    // rows from the Session list whose durable origin is not `subagent`.
+    // A fresh page holds sound for two seconds. Its first ready snapshot is the
+    // pending baseline, so reconnecting never replays old results; a distinct
+    // request still live at the boundary gets its one delayed decision there.
+    // Warm-up cannot expire before a ready baseline, and its boundary snapshot
+    // starts running-state detection without backfilling turns already settled.
+    // After that:
+    //   · a new pendingInteraction (question, plan review, approval, …) → decision;
+    //   · running true→false, held for two seconds and still free of a pending
+    //     request → complete. Only an explicit false is a stop; an absent
+    //     running field or an entire missing status table is unknown, so it
+    //     cancels a due cue without replacing the last observed state. A pending
+    //     request on that Session wins and cancels its completion; quickly
+    //     resuming also cancels it.
+    //   · known failed completions (`completionFailed`) do not get the resolving
+    //     completion cue. Once a settling candidate is seen failed, that fact is
+    //     latched: reading the turn can clear the official field before the
+    //     timer fires, but this candidate remains suppressed. A completion that
+    //     never becomes unread (the page was focused on that Session) can still
+    //     sound; it is a turn-end cue, not a second unread indicator.
+    // A new pending key that arrives inside the decision cooldown is rechecked
+    // when the cooldown ends: if that request is still live it gets one delayed
+    // cue, otherwise it is dropped without backfill. Several new requests in
+    // the same cooldown share that delayed cue. Decision may replace a very
+    // recent completion, but completion never talks over a decision; a ready
+    // completion waits for the cooldown to end and is checked again against the
+    // live state. A cue starts the cooldown only when the player accepts it.
+    // The sound service is optional here so an older core cannot break the
+    // attention watcher.
+    /**
+     * Keep only ordinary Session rows. The official status table also indexes
+     * subagent catalog children; those rows carry `origin: 'subagent'`. A
+     * missing table or Session metadata stays unknown (null/undefined) so its
+     * cancellations still work; a known table with no eligible rows is an
+     * empty Map.
+     */
+    function cueStatusFor(statusMap, byId) {
+      if (!statusMap || typeof statusMap.forEach !== 'function') return statusMap
+      if (!byId || typeof byId !== 'object') return null
+      const out = new Map()
+      statusMap.forEach((status, id) => {
+        const key = String(id)
+        const row = Object.prototype.hasOwnProperty.call(byId, key) ? byId[key] : null
+        if (!row || row.origin === 'subagent') return
+        out.set(key, status)
+      })
+      return out
+    }
+    const CUE_ARM_MS = 2000
+    const CUE_SETTLE_MS = 2000
+    const CUE_COOLDOWN_MS = 900
+
+    /**
+     * Pure-ish clocked coordinator for the two cues. It owns only the rules
+     * above; the AudioContext and preference checks belong to core's service.
+     * Tests inject timers/clock and inspect the emitted kinds.
+     */
+    function createCueTracker(options) {
+      const opts = options || {}
+      const play = typeof opts.play === 'function' ? opts.play : () => true
+      const setTimer = typeof opts.setTimeout === 'function' ? opts.setTimeout : (fn, ms) => setTimeout(fn, ms)
+      const clearTimer = typeof opts.clearTimeout === 'function' ? opts.clearTimeout : (timer) => clearTimeout(timer)
+      // Wall-clock rollback must not stretch a cooldown or settling window.
+      const clock = typeof opts.now === 'function' ? opts.now
+        : (typeof performance !== 'undefined' && typeof performance.now === 'function'
+          ? () => performance.now()
+          : () => Date.now())
+      const armMs = Number.isFinite(opts.armMs) ? opts.armMs : CUE_ARM_MS
+      const settleMs = Number.isFinite(opts.settleMs) ? opts.settleMs : CUE_SETTLE_MS
+      const cooldownMs = Number.isFinite(opts.cooldownMs) ? opts.cooldownMs : CUE_COOLDOWN_MS
+      const seenRunning = new Map()
+      const seenPending = new Map()
+      const due = new Map() // id → { at, failed } — failure stays latched for this candidate
+      const decisionDue = new Map()
+      let latest = new Map()
+      let pendingBaseline = null
+      let armed = false
+      let disposed = false
+      let listReady = true
+      let armElapsed = false
+      let armTimer = null
+      let flushTimer = null
+      let decisionTimer = null
+      let lastCueAt = -Infinity
+      let lastCueKind = ''
+
+      function pendingId(interaction) {
+        if (!interaction) return null
+        if (typeof interaction.key === 'string' && interaction.key !== '') return 'key:' + interaction.key
+        return interaction
+      }
+
+      function readSnapshot(statusMap) {
+        const out = new Map()
+        if (!statusMap || typeof statusMap.forEach !== 'function') return out
+        statusMap.forEach((status, id) => {
+          if (!status || typeof status !== 'object') return
+          out.set(String(id), {
+            running: status.running,
+            pendingInteraction: status.pendingInteraction,
+            completionFailed: status.completionFailed === true,
+          })
+        })
+        return out
+      }
+
+      function pendingOf(statuses) {
+        const out = new Map()
+        for (const [id, status] of statuses) {
+          const pending = pendingId(status.pendingInteraction)
+          if (pending !== null) out.set(id, pending)
+        }
+        return out
+      }
+
+      function arm() {
+        if (disposed) return
+        armed = true
+        const baseline = pendingBaseline
+        seenRunning.clear()
+        seenPending.clear()
+        for (const [id, status] of latest) {
+          seenRunning.set(id, status.running === true)
+          const pending = pendingId(status.pendingInteraction)
+          if (pending !== null) {
+            seenPending.set(id, pending)
+            if (baseline !== null && pending !== baseline.get(id)) decisionDue.set(id, pending)
+          }
+        }
+        pendingBaseline = null
+        if (decisionDue.size > 0) scheduleDecision()
+      }
+
+      function maybeArm() {
+        if (disposed || armed || !armElapsed || !listReady || pendingBaseline === null) return
+        arm()
+      }
+
+      function coolingFor(kind, at) {
+        if (kind === 'decision' && lastCueKind !== 'decision') return 0
+        const since = at - lastCueAt
+        return since < cooldownMs ? cooldownMs - Math.max(0, since) : 0
+      }
+
+      function emit(kind) {
+        if (disposed) return false
+        const at = clock()
+        if (coolingFor(kind, at) > 0) return false
+        let accepted = false
+        try { accepted = play(kind) === true } catch (_play) {}
+        if (!accepted) return false
+        lastCueAt = at
+        lastCueKind = kind
+        return true
+      }
+
+      function dropDecision(id) {
+        if (!decisionDue.delete(id)) return
+        if (decisionDue.size === 0 && decisionTimer !== null) {
+          clearTimer(decisionTimer)
+          decisionTimer = null
+        }
+      }
+
+      function flushDecision() {
+        decisionTimer = null
+        if (disposed || decisionDue.size === 0) return
+        const at = clock()
+        const remaining = coolingFor('decision', at)
+        if (remaining > 0) {
+          decisionTimer = setTimer(flushDecision, remaining)
+          return
+        }
+        let live = false
+        for (const [id, pending] of decisionDue) {
+          const status = latest.get(id)
+          if (status && pendingId(status.pendingInteraction) === pending) {
+            live = true
+            break
+          }
+        }
+        decisionDue.clear()
+        if (live) emit('decision')
+      }
+
+      function scheduleDecision() {
+        if (disposed || decisionDue.size === 0) return
+        const remaining = coolingFor('decision', clock())
+        if (remaining > 0) {
+          if (decisionTimer === null) decisionTimer = setTimer(flushDecision, remaining)
+          return
+        }
+        if (decisionTimer !== null) {
+          clearTimer(decisionTimer)
+          decisionTimer = null
+        }
+        flushDecision()
+      }
+
+      function scheduleFlush() {
+        if (flushTimer !== null || due.size === 0) return
+        let earliest = Infinity
+        for (const entry of due.values()) if (entry.at < earliest) earliest = entry.at
+        flushTimer = setTimer(() => {
+          flushTimer = null
+          if (disposed) return
+          const at = clock()
+          const ready = []
+          for (const [id, entry] of [...due]) {
+            if (entry.at > at) continue
+            due.delete(id)
+            const status = latest.get(id)
+            if (!status || status.running !== false) continue
+            if (pendingId(status.pendingInteraction) !== null) continue
+            if (entry.failed || status.completionFailed) continue
+            ready.push(id)
+          }
+          if (ready.length > 0) {
+            const remaining = coolingFor('complete', at)
+            if (remaining > 0) {
+              for (const id of ready) due.set(id, { at: at + remaining, failed: false })
+            } else {
+              emit('complete')
+            }
+          }
+          scheduleFlush()
+        }, Math.max(0, earliest - clock()))
+      }
+
+      function cancelDue(id) {
+        if (!due.delete(id)) return
+        if (due.size === 0 && flushTimer !== null) {
+          clearTimer(flushTimer)
+          flushTimer = null
+        }
+      }
+
+      function observe(statusMap, isListReady) {
+        const hasSnapshot = Boolean(statusMap && typeof statusMap.forEach === 'function')
+        if (hasSnapshot) latest = readSnapshot(statusMap)
+        else if (!armed && pendingBaseline !== null) pendingBaseline = pendingOf(latest)
+        listReady = isListReady !== false
+        if (!armed && hasSnapshot && listReady && pendingBaseline === null) pendingBaseline = pendingOf(latest)
+        maybeArm()
+        if (disposed || !armed) return
+        if (!hasSnapshot) {
+          for (const id of [...due.keys()]) cancelDue(id)
+          for (const id of [...decisionDue.keys()]) dropDecision(id)
+          return
+        }
+        const live = new Set()
+        for (const [id, status] of latest) {
+          live.add(id)
+          const wasRunning = seenRunning.get(id) === true
+          const isRunning = status.running === true
+          if (typeof status.running === 'boolean') seenRunning.set(id, isRunning)
+          const pending = pendingId(status.pendingInteraction)
+          const previousPending = seenPending.has(id) ? seenPending.get(id) : null
+          if (pending !== null) {
+            seenPending.set(id, pending)
+            if (pending !== previousPending) decisionDue.set(id, pending)
+          } else {
+            seenPending.delete(id)
+            dropDecision(id)
+          }
+          const entry = due.get(id)
+          if (pending !== null || status.running !== false) {
+            cancelDue(id)
+          } else if (wasRunning && !entry) {
+            due.set(id, { at: clock() + settleMs, failed: status.completionFailed })
+            scheduleFlush()
+          } else if (entry && status.completionFailed) {
+            entry.failed = true
+          }
+        }
+        const tracked = new Set([
+          ...seenRunning.keys(), ...seenPending.keys(), ...due.keys(), ...decisionDue.keys(),
+        ])
+        for (const id of tracked) {
+          if (live.has(id)) continue
+          cancelDue(id)
+          seenRunning.delete(id)
+          seenPending.delete(id)
+          dropDecision(id)
+        }
+        if (decisionDue.size > 0) scheduleDecision()
+      }
+
+      return {
+        start() {
+          if (disposed || armed || armTimer !== null) return
+          armTimer = setTimer(() => {
+            armTimer = null
+            armElapsed = true
+            maybeArm()
+          }, armMs)
+        },
+        observe,
+        dispose() {
+          if (disposed) return
+          disposed = true
+          if (armTimer !== null) clearTimer(armTimer)
+          if (flushTimer !== null) clearTimer(flushTimer)
+          if (decisionTimer !== null) clearTimer(decisionTimer)
+          armTimer = null
+          flushTimer = null
+          decisionTimer = null
+          due.clear()
+          decisionDue.clear()
+          pendingBaseline = null
+        },
+        state() {
+          return {
+            armed,
+            due: [...due.keys()],
+            queuedDecision: [...decisionDue.keys()],
+            pending: [...seenPending.keys()],
+            running: [...seenRunning].filter(([, on]) => on).map(([id]) => id),
+          }
+        },
+      }
+    }
+
     function AttentionWatcher(props) {
       const useSessions = props && props.useSessions
       const byId = typeof useSessions === 'function' ? useSessions((state) => state && state.byId) : null
+      const listPhase = typeof useSessions === 'function' ? useSessions((state) => state && state.phase) : null
+      const listReady = listPhase !== 'pending' && Boolean(byId) && typeof byId === 'object'
+      const useSessionStatus = props && props.useSessionStatus
+      const sessionStatus = typeof useSessionStatus === 'function' ? useSessionStatus((state) => state || null) : null
+      const cueStatus = React.useMemo(() => cueStatusFor(sessionStatus, byId), [sessionStatus, byId])
       const runningRef = React.useRef(new Set())
       // Watch history per session: { running: boolean, first: ms, last: ms }. A state
       // must hold for LONG (>= 2s) before it counts as evidence — the session list
@@ -931,6 +1810,25 @@ const titleStyle = {
       const clockSeenRef = React.useRef(new Map())
       const byIdRef = React.useRef(null)
       const pendingStopsRef = React.useRef(new Map())
+      const cueTrackerRef = React.useRef(null)
+      const playCueRef = React.useRef(null)
+      playCueRef.current = (kind) => {
+        const sounds = props && props.sounds
+        if (!sounds || typeof sounds.play !== 'function') return false
+        try { return sounds.play(kind) === true } catch (_sound) { return false }
+      }
+      React.useEffect(() => {
+        const tracker = createCueTracker({ play: (kind) => playCueRef.current(kind) })
+        cueTrackerRef.current = tracker
+        tracker.start()
+        return () => {
+          tracker.dispose()
+          if (cueTrackerRef.current === tracker) cueTrackerRef.current = null
+        }
+      }, [])
+      React.useEffect(() => {
+        if (cueTrackerRef.current) cueTrackerRef.current.observe(cueStatus, listReady)
+      }, [cueStatus, listReady])
       React.useEffect(() => {
         if (!byId || typeof byId !== 'object') return
         const now = new Set()
@@ -994,17 +1892,25 @@ const titleStyle = {
       // The other client can mark or ack while this one is idle: pull the shared set
       // on mount, on focus, and on a slow tick. One small JSON, no Host call.
       React.useEffect(() => {
-        hydrateUnread()
-        const timer = setInterval(() => hydrateUnread(), 4000)
-        hydrateLoop()
-        const loopTimer = setInterval(() => hydrateLoop(), 5000)
+        const refreshShared = () => {
+          if (pageHidden()) return
+          hydrateUnread()
+        }
+        refreshShared()
+        const timer = setInterval(refreshShared, 5000)
         installComposerPasteTrim()
-        const onFocus = () => hydrateUnread()
+        const onFocus = () => {
+          if (!pageHidden()) hydrateUnread()
+        }
+        const onVisible = () => {
+          if (!pageHidden()) refreshShared()
+        }
         window.addEventListener('focus', onFocus)
+        document.addEventListener('visibilitychange', onVisible)
         return () => {
           clearInterval(timer)
-          clearInterval(loopTimer)
           window.removeEventListener('focus', onFocus)
+          document.removeEventListener('visibilitychange', onVisible)
         }
       }, [])
       React.useEffect(() => () => {
@@ -1071,7 +1977,12 @@ const titleStyle = {
         if (ask === null && pending && ASK_KINDS[pending.kind] === true) {
           ask = { sessionId, interaction: pending }
         }
-        if ((session && session.running === true) || (status && status.running === true)) running = true
+        if (
+          (session && (session.running === true || Number(session.runningSubagents) > 0)) ||
+          (status && status.running === true)
+        ) {
+          running = true
+        }
       }
       if (ask !== null) {
         return {
@@ -1109,7 +2020,7 @@ const titleStyle = {
           const id = String(sessionId)
           const session = known[id]
           if (!session || !marked(id) || isMainView(session)) continue
-          rows.push({ id, title: shortTitle(session), at: updatedAtMs(session) })
+          rows.push({ id, title: titleOf(session), at: updatedAtMs(session) })
         }
       }
       rows.sort((a, b) => b.at - a.at)
@@ -1177,10 +2088,550 @@ const titleStyle = {
       return count
     }
 
+    // ── 回来概览 ────────────────────────────────────────────────────────────────
+    // The home page reads only facts the client already has: session summaries,
+    // their Timeline projection, and two small local timestamps. It never asks a
+    // model to write a progress summary and never presents updatedAt as "opened".
+    const HOME_LAST_VISIT_KEY = 'auraf.home.last-visit.v1'
+    const HOME_OPENED_KEY = 'auraf.home.opened.v1'
+    const HOME_VISIT_STATE_KEY = '__aurafHomeVisitV1'
+
+    function readHomeReturnGap(now) {
+      // The record lives with this window, not this module instance: an HMR
+      // re-apply must keep the gap captured at page load, while a real reload
+      // gets a new window and records its own visit here.
+      try {
+        const visit = window[HOME_VISIT_STATE_KEY]
+        if (visit && typeof visit === 'object') {
+          const gap = visit.away
+          return typeof gap === 'number' && Number.isFinite(gap) && gap >= 0 ? gap : null
+        }
+      } catch (_noWindowState) {}
+      let gap = null
+      try {
+        const previous = Number(window.localStorage.getItem(HOME_LAST_VISIT_KEY))
+        if (Number.isFinite(previous) && previous > 0 && previous <= now) gap = now - previous
+        window.localStorage.setItem(HOME_LAST_VISIT_KEY, String(now))
+      } catch (_noStorage) {}
+      try {
+        window[HOME_VISIT_STATE_KEY] = { away: gap }
+      } catch (_noWindowState) {}
+      return gap
+    }
+
+    function readOpenedSessions() {
+      const opened = {}
+      try {
+        const parsed = JSON.parse(window.localStorage.getItem(HOME_OPENED_KEY) || 'null')
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return opened
+        for (const id of Object.keys(parsed)) {
+          const at = Number(parsed[id])
+          if (id && Number.isFinite(at) && at > 0) opened[id] = at
+        }
+      } catch (_noStorageOrBadJson) {}
+      return opened
+    }
+
+    function rememberSessionOpened(sessionId, now) {
+      const id = String(sessionId || '')
+      if (!id) return
+      try {
+        const opened = readOpenedSessions()
+        opened[id] = typeof now === 'number' ? now : Date.now()
+        const recent = Object.keys(opened).sort((a, b) => opened[b] - opened[a]).slice(0, 200)
+        const kept = {}
+        for (const key of recent) kept[key] = opened[key]
+        window.localStorage.setItem(HOME_OPENED_KEY, JSON.stringify(kept))
+      } catch (_noStorage) {}
+    }
+
+    // Unlike updatedAt, this is elapsed time since the user last opened the page
+    // on this device. Round down so "2 小时" never means 1h59m.
+    function homeDurationText(ms) {
+      const minutes = Math.max(0, Math.floor((Number(ms) || 0) / 60000))
+      if (minutes < 1) return '不到 1 分钟'
+      if (minutes < 60) return minutes + ' 分钟'
+      const hours = Math.floor(minutes / 60)
+      if (hours < 24) {
+        const rest = minutes % 60
+        return hours + ' 小时' + (rest ? ' ' + rest + ' 分钟' : '')
+      }
+      const days = Math.floor(hours / 24)
+      if (days < 365) {
+        const rest = hours % 24
+        return days + ' 天' + (rest ? ' ' + rest + ' 小时' : '')
+      }
+      const years = Math.floor(days / 365)
+      const rest = days % 365
+      return years + ' 年' + (rest ? ' ' + rest + ' 天' : '')
+    }
+
+    /**
+     * The same weighted roll-up as the official Timeline task shelf: retired
+     * tasks are absent, a leaf is done or done[0]/done[1], and a parent weights
+     * children by their relative timeShare. A tree can only show 100% when all
+     * of its leaves are done. No projection means no invented progress.
+     */
+    // Match the official next-work queue: a user priority covers its whole
+    // subtree unless a child sets its own; only active/pending leaves without
+    // a live child are eligible, in stable priority order.
+    function prioritizedTimelineEntries(tasks, limit) {
+      const all = Array.isArray(tasks)
+        ? tasks.filter((task) => task && task.id !== undefined && task.id !== null)
+        : []
+      const byId = new Map(all.map((task) => [task.id, task]))
+      const priorities = new Map()
+      const effectivePriority = (task) => {
+        if (priorities.has(task.id)) return priorities.get(task.id)
+        const parent = task.parent === null || task.parent === undefined ? undefined : byId.get(task.parent)
+        const priority = task.priority ?? (parent === undefined ? null : effectivePriority(parent))
+        priorities.set(task.id, priority)
+        return priority
+      }
+      for (const task of all) effectivePriority(task)
+      const parents = new Set(all.filter((task) => task.status !== 'retired').map((task) => task.parent))
+      return all
+        .filter((task) =>
+          !parents.has(task.id) &&
+          (task.status === 'active' || task.status === 'pending') &&
+          (priorities.get(task.id) ?? null) !== null)
+        .map((task) => ({ task, priority: priorities.get(task.id) }))
+        .sort((left, right) => String(left.priority).localeCompare(String(right.priority)))
+        .slice(0, limit === undefined ? 12 : limit)
+    }
+
+    function prioritizedTimelineTasks(tasks, limit) {
+      return prioritizedTimelineEntries(tasks, limit).map((entry) => entry.task)
+    }
+
+    // Official prioritizedTasks() orders the candidates from every tree
+    // together, not just view.activeTreeId. Choosing each tree's first item
+    // and comparing by priority preserves that order, including ties.
+    function nextTimelineTask(trees) {
+      let best = null
+      for (const tree of trees) {
+        const entry = prioritizedTimelineEntries(tree.tasks, 1)[0]
+        if (entry && (!best || String(entry.priority).localeCompare(String(best.priority)) < 0)) {
+          best = { ...entry, tree }
+        }
+      }
+      return best
+    }
+
+    function timelineBrief(session, fallbackValues) {
+      const raw = session && session.projectionValues ? session.projectionValues.timeline : null
+      const view = raw && Array.isArray(raw.trees) ? raw : fallbackValues ? fallbackValues.timeline : null
+      if (!view || !Array.isArray(view.trees)) return null
+      const trees = view.trees.filter((tree) => tree && Array.isArray(tree.tasks))
+      let tree = trees.find((item) => item.id === view.activeTreeId)
+      if (!tree) {
+        tree = trees.find((item) =>
+          item.tasks.some((task) => task && (task.status === 'active' || task.status === 'blocked' || task.status === 'paused' || task.status === 'pending')),
+        )
+      }
+      if (!tree) tree = trees[trees.length - 1]
+      if (!tree) return null
+      const tasks = tree.tasks.filter((task) => task && task.status !== 'retired' && task.id !== undefined && task.id !== null)
+      if (tasks.length === 0) return null
+
+      const children = new Map()
+      for (const task of tasks) {
+        const parent = task.parent === undefined ? null : task.parent
+        if (!children.has(parent)) children.set(parent, [])
+        children.get(parent).push(task)
+      }
+      const measure = (id) => {
+        const rows = children.get(id)
+        if (!rows || rows.length === 0) return null
+        let largest = 0
+        for (const task of rows) {
+          const share = Number(task.timeShare)
+          if (Number.isFinite(share) && share > largest) largest = share
+        }
+        if (!(largest > 0)) largest = 1
+        let total = 0
+        let weighted = 0
+        const statuses = []
+        for (const task of rows) {
+          const nested = measure(task.id)
+          const share = Number(task.timeShare)
+          const weight = (Number.isFinite(share) && share > 0 ? share : 1) / largest
+          const done = Array.isArray(task.done) ? task.done : []
+          const parts = Number(done[1])
+          const completed = Number(done[0])
+          const leafProgress =
+            task.status === 'done'
+              ? 1
+              : parts > 0 && Number.isFinite(completed)
+                ? Math.max(0, Math.min(1, completed / parts))
+                : 0
+          const progress = nested ? nested.progress : leafProgress
+          const status = nested ? nested.status : task.status
+          total += weight
+          weighted += weight * progress
+          statuses.push(status)
+        }
+        let status = 'pending'
+        if (statuses.every((value) => value === 'done')) status = 'done'
+        else if (statuses.includes('active')) status = 'active'
+        else if (statuses.includes('blocked')) status = 'blocked'
+        else if (statuses.includes('paused')) status = 'paused'
+        return { progress: status === 'done' ? 1 : Math.min(0.9999, weighted / total), status }
+      }
+      const root = measure(null)
+      if (!root) return null
+      const nextEntry = nextTimelineTask(trees)
+      const next = nextEntry && nextEntry.task ? nextEntry.task : null
+      const treeId = tree.id === undefined || tree.id === null ? '' : String(tree.id)
+      const nextTreeId = nextEntry && nextEntry.tree.id !== undefined && nextEntry.tree.id !== null
+        ? String(nextEntry.tree.id)
+        : ''
+      const labels = { done: '已完成', active: '进行中', blocked: '受阻', paused: '已暂停', pending: '待开始' }
+      return {
+        title: String(tree.title || '未命名任务树'),
+        status: root.status,
+        statusLabel: labels[root.status] || '进行中',
+        progress: root.progress,
+        percent: Math.floor(root.progress * 100),
+        next: next && next.title ? String(next.title) : '',
+        nextStatus: next ? next.status : '',
+        nextTree: nextEntry ? String(nextEntry.tree.title || '未命名任务树') : '',
+        nextFromOtherTree: Boolean(nextEntry && nextTreeId !== treeId),
+      }
+    }
+
+    function goalBrief(session, fallbackValues) {
+      const raw = session && session.projectionValues ? session.projectionValues.goal : null
+      const fallbackRaw = fallbackValues ? fallbackValues.goal : null
+      const value = raw || fallbackRaw
+      const goal = value && value.goal ? value.goal : value
+      if (!goal || typeof goal.objective !== 'string' || !goal.objective.trim()) return null
+      const labels = { active: '进行中', paused: '已暂停', blocked: '受阻', complete: '已完成' }
+      return {
+        title: goal.objective.trim(),
+        status: goal.phase,
+        statusLabel: labels[goal.phase] || '目标',
+      }
+    }
+
+    function homeSpotlightRows(groups, statusMap, opened, limit, projections) {
+      const rows = []
+      const seen = new Set()
+      for (const group of groups || []) {
+        for (const session of group.sessions || []) {
+          const id = sessionIdOf(session)
+          if (!id || seen.has(id)) continue
+          seen.add(id)
+          const status = statusMap && typeof statusMap.get === 'function' ? statusMap.get(id) : undefined
+          const lastOpenedAt = Math.max(0, Number(opened && opened[id]) || 0)
+          const fallback = projections && projections[id] && projections[id].values
+          const timeline = timelineBrief(session, fallback)
+          rows.push({
+            id,
+            session,
+            project: projectLabel(group.workspace),
+            updatedAt: updatedAtMs(session),
+            lastOpenedAt,
+            pending: Boolean(status && status.pendingInteraction),
+            running: session.running === true || Boolean(status && status.running === true),
+            timeline,
+            goal: timeline ? null : goalBrief(session, fallback),
+          })
+        }
+      }
+      rows.sort((a, b) => Math.max(b.updatedAt, b.lastOpenedAt) - Math.max(a.updatedAt, a.lastOpenedAt))
+      return rows.slice(0, limit === undefined ? 3 : limit)
+    }
+
+    // An empty result is not still loading just because its workspace lists a
+    // blank session. Only a summary the client has not received is unresolved.
+    function stackGroupCount(total, unresolved) {
+      return total ? total + ' 个会话' : unresolved ? '载入中…' : '空'
+    }
+
+    function stackGroupEmpty(unresolved) {
+      return unresolved ? '载入中…' : '这个项目还没有会话'
+    }
+
+    const HOME_AUTO_STATE_KEY = '__aurafHomeAutoDocumentV1'
+    const HOME_MAIN_BINDING_WAIT_MS = 10000
+
+    // One document gets one automatic try at the overview. A real browser
+    // reload creates a new window state, while an HMR re-apply shares this
+    // document and therefore cannot yank a panel the user has already chosen.
+    function armHomeAuto(win, layout, panelId, timers, mainBinding) {
+      const clock = timers || {
+        setTimeout: (fn, delay) => setTimeout(fn, delay),
+        clearTimeout: (handle) => clearTimeout(handle),
+      }
+      let state
+      try {
+        state = win[HOME_AUTO_STATE_KEY]
+        if (!state || typeof state !== 'object') {
+          state = { claimed: false, settled: false }
+          win[HOME_AUTO_STATE_KEY] = state
+        }
+      } catch (_noWindowState) {
+        return () => {}
+      }
+      if (state.claimed || state.settled) return () => {}
+      state.claimed = true
+      let timer = null
+      let cleaned = false
+      let locallySettled = false
+      let listening = false
+      let stopMainBinding = null
+      let mainWaitExpired = false
+      const settled = () => state.settled || locallySettled
+      const stopWaitingForMain = () => {
+        if (stopMainBinding === null) return
+        try {
+          stopMainBinding()
+        } catch (_noMainBindingCleanup) {}
+        stopMainBinding = null
+      }
+      const settle = () => {
+        locallySettled = true
+        state.settled = true
+        state.claimed = true
+        stopWaitingForMain()
+      }
+      const onIntent = () => {
+        settle()
+        if (timer !== null) {
+          clock.clearTimeout(timer)
+          timer = null
+        }
+      }
+      try {
+        for (const type of ['pointerdown', 'keydown', 'touchstart', 'click']) {
+          win.addEventListener(type, onIntent, true)
+        }
+        listening = true
+      } catch (_noEvents) {}
+      const mainBindingReady = () => {
+        try {
+          const snapshot = mainBinding && mainBinding.getSnapshot()
+          return Boolean(snapshot && typeof snapshot.key === 'string' && snapshot.key)
+        } catch (_noMainBinding) {
+          return false
+        }
+      }
+      const waitForMainBinding = () => {
+        if (stopMainBinding !== null) return true
+        if (!mainBinding || typeof mainBinding.subscribe !== 'function') return false
+        try {
+          stopMainBinding = mainBinding.subscribe(() => {
+            // Retain publishes the current binding synchronously before
+            // replaceMain() returns and checks its navigation signal. Never
+            // select a panel inside that callback: defer past official restore's
+            // current work so selectPanel cannot abort it re-entrantly.
+            // A not-yet-assigned binding can also notify (a Session source
+            // rebuild replaces the absent object). Keep the original deadline
+            // instead of treating that notification as a settled attempt.
+            if (!mainBindingReady()) return
+            if (timer !== null) clock.clearTimeout(timer)
+            timer = clock.setTimeout(openHome, 0)
+          })
+          return true
+        } catch (_noMainBindingWatch) {
+          stopMainBinding = null
+          return false
+        }
+      }
+      const openHome = () => {
+        timer = null
+        if (settled()) return
+        try {
+          if (!layout || typeof layout.selectPanel !== 'function') {
+            settle()
+            return
+          }
+          // ctx.layout.panelInfo is a HostObservable (getSnapshot), not a
+          // getter-style preference store. A missing official snapshot means
+          // we cannot prove the main slot is free, so leave the current UI alone.
+          const panelInfo = layout.panelInfo
+          if (!panelInfo || typeof panelInfo.getSnapshot !== 'function') {
+            settle()
+            return
+          }
+          const info = panelInfo.getSnapshot()
+          const active = info && info.activePanelId
+          if (active) {
+            settle()
+            return
+          }
+          // The official startup restore may still be in flight with no active
+          // panel (blank Selection restore and first-run creation are async).
+          // selectPanel() aborts that navigation, so wait until the official
+          // main-session binding proves the restore has produced its target.
+          if (!mainBindingReady() && !mainWaitExpired) {
+            if (!waitForMainBinding()) {
+              settle()
+              return
+            }
+            // A successful official startup need not create a Session (for
+            // example no restorable workspaces after default initialization was
+            // refused), so waiting for a binding forever would hide the overview
+            // permanently. Keep ordinary restores from being aborted, but bound
+            // the wait and then treat the startup as having nothing to restore.
+            timer = clock.setTimeout(() => {
+              mainWaitExpired = true
+              openHome()
+            }, HOME_MAIN_BINDING_WAIT_MS)
+            return
+          }
+          layout.selectPanel(panelId)
+          settle()
+        } catch (error) {
+          settle()
+          try {
+            console.warn('[aurafolio] 默认首页未能打开项目栈:', (error && error.message) || error)
+          } catch (_noConsole) {}
+        }
+      }
+      timer = clock.setTimeout(openHome, 600)
+      return () => {
+        if (cleaned) return
+        cleaned = true
+        if (timer !== null) {
+          clock.clearTimeout(timer)
+          timer = null
+        }
+        stopWaitingForMain()
+        if (listening) {
+          try {
+            for (const type of ['pointerdown', 'keydown', 'touchstart', 'click']) {
+              win.removeEventListener(type, onIntent, true)
+            }
+          } catch (_noEvents) {}
+        }
+        if (!settled()) state.claimed = false
+      }
+    }
+
+    const HOME_PROJECTION_RETRY_MS = [1500, 5000, 15000]
+
+    // A projection read can end in `error` without rejecting (official
+    // remote-failure contract). Keep at most one refresh per session in flight,
+    // retry a bounded number of times, and let the next home mount try anew.
+    function createHomeProjectionRefresher(refresh, timers) {
+      const clock = timers || {
+        setTimeout: (fn, delay) => setTimeout(fn, delay),
+        clearTimeout: (handle) => clearTimeout(handle),
+      }
+      let currentRefresh = refresh
+      let disposed = false
+      const attempts = new Map()
+      const pending = new Map()
+      let active = new Set()
+      const clearPending = (id) => {
+        if (!pending.has(id)) return
+        clock.clearTimeout(pending.get(id))
+        pending.delete(id)
+      }
+      const schedule = (id) => {
+        if (disposed || !active.has(id) || pending.has(id)) return
+        const count = attempts.get(id) || 0
+        const delay = HOME_PROJECTION_RETRY_MS[count - 1]
+        if (delay === undefined) return
+        const handle = clock.setTimeout(() => {
+          pending.delete(id)
+          request(id)
+        }, delay)
+        pending.set(id, handle)
+      }
+      const request = (id) => {
+        if (disposed || !active.has(id) || typeof currentRefresh !== 'function') return
+        clearPending(id)
+        attempts.set(id, (attempts.get(id) || 0) + 1)
+        try {
+          const result = currentRefresh(id)
+          if (result && typeof result.then === 'function') {
+            Promise.resolve(result).then(undefined, () => schedule(id))
+          }
+        } catch (_refreshFailed) {
+          schedule(id)
+        }
+      }
+      return {
+        sync(rows, projections) {
+          if (disposed) return
+          const next = new Set()
+          for (const row of rows || []) {
+            if (row && row.id && !row.timeline) next.add(String(row.id))
+          }
+          for (const id of attempts.keys()) {
+            if (!next.has(id)) attempts.delete(id)
+          }
+          for (const id of pending.keys()) {
+            if (!next.has(id)) clearPending(id)
+          }
+          active = next
+          if (typeof currentRefresh !== 'function') return
+          for (const id of active) {
+            const snapshot = projections && projections[id]
+            const state = snapshot && snapshot.state
+            if (state === 'ready') {
+              clearPending(id)
+              attempts.delete(id)
+              continue
+            }
+            if (state === 'loading') continue
+            const count = attempts.get(id) || 0
+            if (state === 'idle' || state === undefined) {
+              if (count === 0) request(id)
+              continue
+            }
+            if (state === 'error' || state === 'migration-required') {
+              if (count === 0) request(id)
+              else schedule(id)
+            }
+          }
+        },
+        dispose() {
+          if (disposed) return
+          disposed = true
+          for (const id of Array.from(pending.keys())) clearPending(id)
+          attempts.clear()
+          active = new Set()
+        },
+      }
+    }
+
     try {
       // Assertion hooks: the indicator is a pure function, so the launcher can
       // exercise it on a fixture and read the three states back as data.
       window.__aurafIndicatorFor = indicatorFor
+      window.__aurafRemote = {
+        chooseCandidate: chooseRemoteCandidate,
+        continuityPriority: remoteContinuityPriority,
+        originOf: remoteOriginOf,
+        installFailover: installTransportFailover,
+        RemotePanel,
+        RemotePopupHost,
+        bindRemoteEntry,
+        openPopup: openRemotePopup,
+        closePopup: closeRemotePopup,
+        isPopupOpen: () => remotePopup.open,
+        bridge: {
+          take: () => bridge.take(),
+          settle: (id, ok, data) => bridge.settle(id, ok, data),
+        },
+      }
+      window.__aurafTitleMatches = titleMatches
+      window.__aurafFmtTime = fmtTime
+      window.__aurafUpdatedAtMs = updatedAtMs
+      window.__aurafGlobalSearchRow = GlobalSearchResultRow
+      window.__aurafSessionCard = SessionCard
+      window.__aurafSessionList = SessionList
+      window.__aurafMarquee = {
+        travel: marqueeTravel,
+        rest: marqueeRest,
+        text: HoverMarqueeText,
+        card: HoverMarqueeCardTitle,
+        cardTravel: cardMarqueeTravel,
+      }
       window.__aurafAskOf = askDataOf
       window.__aurafIsMainView = isMainView
       window.__aurafUnreadRows = unreadRowsFor
@@ -1188,11 +2639,66 @@ const titleStyle = {
       window.__aurafUnreadStore = {
         read: () => unseenSet(),
         hydrate: () => hydrateUnread(),
+        mark: (ids) => markUnseen(ids),
+        clear: (ids) => clearUnseen(ids),
+        pending: () => {
+          const mark = []
+          const ack = []
+          for (const [id, wanted] of unreadPending) (wanted ? mark : ack).push(id)
+          return { mark, ack }
+        },
+        retryAt: () => unreadRetryAt,
         route: UNREAD_ROUTE,
         shared: () => Boolean(window.__aurafBridge) || Boolean(window.fetch),
+        subscribe: (listener) => {
+          attentionListeners.add(listener)
+          return () => attentionListeners.delete(listener)
+        },
       }
       window.__aurafStopsToCheck = stopsToCheck
+      window.__aurafCues = {
+        createTracker: createCueTracker,
+        statusFor: cueStatusFor,
+        armMs: CUE_ARM_MS,
+        settleMs: CUE_SETTLE_MS,
+        cooldownMs: CUE_COOLDOWN_MS,
+      }
       window.__aurafRunningSubagentCount = runningSubagentCount
+      window.__aurafArchiveRefusal = archiveRefusalActivity
+      window.__aurafDescribeArchiveActivity = describeArchiveActivity
+      window.__aurafArchiveUndo = {
+        ArchiveUndoToast,
+        useArchiveFlow,
+        message: archiveUndoMessage,
+        actionLabel: archiveUndoActionLabel,
+        delay: archiveUndoDelay,
+      }
+      window.__aurafHome = {
+        durationText: homeDurationText,
+        timelineBrief,
+        prioritizedTimelineTasks,
+        armHomeAuto,
+        projectionRefresher: createHomeProjectionRefresher,
+        projectionRetryDelays: HOME_PROJECTION_RETRY_MS.slice(),
+        goalBrief,
+        spotlightRows: homeSpotlightRows,
+        stackGroupCount,
+        stackGroupEmpty,
+        readOpenedSessions,
+        rememberSessionOpened,
+        readReturnGap: readHomeReturnGap,
+        resetReturnGap: () => {
+          try {
+            delete window[HOME_VISIT_STATE_KEY]
+          } catch (_noWindowState) {}
+        },
+        overview: HomeOverview,
+        keys: { lastVisit: HOME_LAST_VISIT_KEY, opened: HOME_OPENED_KEY },
+      }
+      // Record the visit at module load, not when the overview first mounts:
+      // even a page where the user enters a conversation before 600 ms counts
+      // as having opened Folio, so the next return gap starts from here.
+      readHomeReturnGap(Date.now())
     } catch (_noWindow) {
       /* non-browser harness */
     }
@@ -1287,9 +2793,16 @@ const titleStyle = {
           window.__aurafLog.push({ at: Date.now(), ev: eventName })
         } catch (_noWindow) {}
       }
+      if (!motionEnabled()) {
+        log('open:motion-off')
+        openSessionFn(id)
+        return
+      }
       try {
         if (window.__aurafZoomBusy) {
           log('open:skip')
+          // A skipped flight must never turn a click into a no-op.
+          openSessionFn(id)
           return
         }
         window.__aurafZoomBusy = true
@@ -1373,13 +2886,54 @@ const titleStyle = {
       return parts.length ? parts[parts.length - 1] : String(path)
     }
 
+    /**
+     * The official sidebar rows are buttons whose click selects a main panel.
+     * Phone remote is a dialog instead, so intercept the click on the row that
+     * contains this icon (in the panel list or its More-menu entry) before the
+     * sidebar owner can navigate. Keyboard activation produces the same click.
+     */
+    function bindRemoteEntry(icon) {
+      const row = icon && typeof icon.closest === 'function' ? icon.closest('button, [role="menuitem"]') : null
+      if (!row || typeof row.addEventListener !== 'function') return undefined
+      const open = (event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        event.stopImmediatePropagation()
+        closeRemoteDrawer()
+        if (
+          row.getAttribute('role') === 'menuitem' &&
+          typeof KeyboardEvent === 'function'
+        ) {
+          try {
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+          } catch (_menuStillOpen) {}
+        }
+        openRemotePopup()
+      }
+      row.addEventListener('click', open, true)
+      const previousPopup = row.getAttribute('aria-haspopup')
+      row.setAttribute('aria-haspopup', 'dialog')
+      row.setAttribute('data-auraf-phone-entry', 'true')
+      return () => {
+        row.removeEventListener('click', open, true)
+        if (previousPopup === null) row.removeAttribute('aria-haspopup')
+        else row.setAttribute('aria-haspopup', previousPopup)
+        row.removeAttribute('data-auraf-phone-entry')
+      }
+    }
+
     /** Sidebar entry icon for 手机远程: a phone outline. */
     function PhoneIcon(props) {
       const size = props && typeof props.size === 'number' && props.size > 0 ? props.size : 16
       const active = Boolean(props && props.active)
+      const iconRef = React.useRef(null)
+      React.useEffect(() => {
+        return bindRemoteEntry(iconRef.current)
+      }, [])
       return h(
         'svg',
         {
+          ref: iconRef,
           viewBox: '0 0 24 24',
           width: size,
           height: size,
@@ -1477,7 +3031,7 @@ const titleStyle = {
       // Not a folder: a slab. The pile behind it is drawn as offset plates — the
       // same silhouette as the app mark — so "more sessions" reads as "deeper pile"
       // without paper edges, tabs or stamps.
-      const plates = Math.max(0, Math.min(5, stackCount || 0))
+      const plates = Math.max(0, Math.min(MAX_LAYERS - 1, stackCount || 0))
       if (variant === 'film') {
         // Film-strip variant (preview only, `?style=film`): a negative strip with
         // sprocket holes top and bottom, the session living in the frame.
@@ -1588,7 +3142,7 @@ const titleStyle = {
                     color: PAPER.ink,
                   },
                 },
-                shortTitle(session),
+                titleOf(session),
               ),
               h(
                 'div',
@@ -1698,24 +3252,21 @@ const titleStyle = {
             },
           },
           h(
-            'div',
+            HoverMarqueeCardTitle,
             {
               style: {
                 fontWeight: latest ? 600 : 500,
                 fontSize: '13px',
                 lineHeight: '18px',
                 // 尺寸预算：标题固定两行（36px），一行也占两行——三行会把 104px 的
-                // 卡面撑破（36+9+16 已贴着 75px 的内容高），所以上限就是两行。
-                minHeight: '36px',
+                // 卡面撑破（36+9+16 已贴着 75px 的内容高），所以上限就是两行；
+                // 被两行截断的名称只在悬浮时改为单行滚动，卡片高度保持不变。
+                height: '36px',
                 flex: '0 0 auto',
-                overflow: 'hidden',
-                display: '-webkit-box',
-                WebkitLineClamp: '2',
-                WebkitBoxOrient: 'vertical',
-                wordBreak: 'break-word',
+                minWidth: 0,
               },
             },
-            shortTitle(session),
+            titleOf(session),
           ),
           // a filing rule, like the printed line on a folder's face
           h('div', { 'aria-hidden': 'true', style: { borderTop: '1px solid ' + PAPER.rule, margin: '4px 0' } }),
@@ -1736,25 +3287,6 @@ const titleStyle = {
               },
             },
             h('span', { style: { flex: '0 0 auto' } }, fmtTime(session && session.updatedAt, formatRelative) || '—'),
-            // 这张卡有循环任务：一个 ◔ 而不是一行字，下一次运行时间放 title。
-            (() => {
-              const loops = loopFor(sessionIdOf(session))
-              if (loops.length === 0) return null
-              const next = Math.min.apply(null, loops.map((task) => Number(task.nextRunAt) || 0))
-              const reason = loops.find((task) => task.lastDelayReason)
-              return h(
-                'span',
-                {
-                  key: 'loop-badge',
-                  'data-auraf-loop': 'true',
-                  title:
-                    '循环 ' + loops.length + ' 个 · 下次 ' + (fmtTime(next, formatRelative) || '—') +
-                    (reason ? ' · ' + reason.lastDelayReason : ''),
-                  style: { flex: '0 0 auto', color: 'var(--auraf-state-run, #7cb8ff)', fontWeight: 600 },
-                },
-                '◔',
-              )
-            })(),
             // Running means the session's own turn is running OR one of its
             // subagents is: the work is visible on this sheet either way.
             session && (session.running === true || Number(session.runningSubagents) > 0)
@@ -1797,7 +3329,7 @@ const titleStyle = {
                     style: {
                       marginLeft: '6px',
                       flex: '0 0 auto',
-                      color: '#9a7ce0',
+                      color: PAPER.accentText,
                       fontWeight: 600,
                       cursor: 'pointer',
                     },
@@ -1870,7 +3402,7 @@ const titleStyle = {
       // them is a viewer, not a replacement.
       const needle = query.trim().toLowerCase()
       const rows = needle
-        ? sessions.filter((session) => shortTitle(session).toLowerCase().includes(needle))
+        ? sessions.filter((session) => titleMatches(session, needle))
         : sessions
       // Rendering every row of a 5,000-session drawer would stall the panel; the
       // first 200 are enough to scan, and the footer says what was cut.
@@ -1882,6 +3414,7 @@ const titleStyle = {
         { style: { marginTop: '10px', minWidth: 0 } },
         h('input', {
           type: 'search',
+          className: 'auraf-search',
           value: query,
           placeholder: '搜索标题…（Esc 关闭）',
           'aria-label': '搜索本项目会话',
@@ -1901,7 +3434,6 @@ const titleStyle = {
             background: 'var(--dsw-alias-bg-layer-2)',
             border: '1px solid var(--dsw-alias-border-l1)',
             borderRadius: 'var(--auraf-r-control, 7px)',
-            outline: 'none',
           },
         }),
         h(
@@ -1953,21 +3485,17 @@ const titleStyle = {
                     'span',
                     { style: { flex: '1 1 auto', minWidth: 0, display: 'flex', gap: '8px', alignItems: 'baseline' } },
                     h(
-                      'span',
+                      HoverMarqueeText,
                       {
                         style: {
-                          minWidth: 0,
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
-                          color: sessionIdOf(session) === latestId ? PAPER.accentSoft : 'inherit',
+                          color: sessionIdOf(session) === latestId ? PAPER.accentText : 'inherit',
                           fontWeight: sessionIdOf(session) === latestId ? 600 : 400,
                         },
                       },
-                      shortTitle(session),
+                      titleOf(session),
                     ),
                     sessionIdOf(session) === latestId
-                      ? h('span', { style: { flex: '0 0 auto', color: PAPER.accentSoft, fontSize: '10px' } }, '最新')
+                      ? h('span', { style: { flex: '0 0 auto', color: PAPER.accentText, fontSize: '10px' } }, '最新')
                       : null,
                   ),
                 ),
@@ -1998,11 +3526,13 @@ const titleStyle = {
         onRename,
         onUnarchive,
         onMove,
+        canStartSession = true,
         otherWorkspaces,
         layers,
         unreadIds,
         motion,
         variant,
+        unresolved = false,
       } = props
       // Lifecycle lives where the objects are: the slot knows which workspace it is
       // and which session is on top, so archiving and eviction need no trip to the
@@ -2061,8 +3591,8 @@ const titleStyle = {
       // The deck's physical thickness in pixels. Square-root scaling: 2 files ≈
       // 15px of paper edge, 41 files ≈ 44px — a difference you can see without
       // measuring. The 层数上限 preference scales the whole range.
-      const capScale = { 2: 0.36, 3: 0.54, 4: 0.72, 6: 1 }[maxLayers] || 1
-      const stackCount = total <= 1 ? 0 : Math.min(6, Math.max(1, Math.round(capScale * Math.ceil(Math.sqrt(total)))))
+      const capScale = { 3: 0.54, 4: 0.72, 5: 0.84, 6: 1, 7: 1.12, 8: 1.24 }[maxLayers] || 1
+      const stackCount = total <= 1 ? 0 : Math.min(maxLayers, Math.max(1, Math.round(capScale * Math.ceil(Math.sqrt(total)))))
 
       // One click on the row toggles the project open/closed. It used to need a
       // double-click on the row or a click on the tiny chevron, which read as
@@ -2125,7 +3655,6 @@ const titleStyle = {
                 'aria-hidden': 'true',
               })
             : null,
-          h(ReviewBadge, { key: 'review-badge', workspace }),
 
         ),
         h(
@@ -2153,7 +3682,7 @@ const titleStyle = {
           h(
             'span',
             null,
-            total ? total + ' 个会话' : (workspace.sessionIds || []).length > 0 ? '载入中…' : '空',
+            stackGroupCount(total, unresolved),
           ),
           // The newest timestamp lives in the drawer label, so "which one is the
           // latest" is answerable even when an older file is on top.
@@ -2189,7 +3718,7 @@ const titleStyle = {
                     marginLeft: 'auto',
                     padding: '0 4px',
                     borderRadius: '4px',
-                    color: flip % total === 0 ? 'var(--dsw-alias-label-secondary)' : PAPER.accent,
+                    color: flip % total === 0 ? 'var(--dsw-alias-label-secondary)' : PAPER.accentText,
                     borderBottom: flip % total === 0 ? '1px solid transparent' : '1px dashed currentColor',
                     cursor: 'pointer',
                   },
@@ -2204,28 +3733,30 @@ const titleStyle = {
       // The new-session action sits in the corner people actually reach for and is
       // always visible; ⋯ still appears with the pointer, for management only.
       // P22: it opens an EMPTY session. Memory lives in files, not in a composer.
-      const newSessionButton = h(
-        'button',
-        {
-          type: 'button',
-          className: 'auraf-new-btn',
-          title: '新建会话',
-          'aria-label': '新建会话',
-          onClick: (event) => {
-            event.preventDefault()
-            event.stopPropagation()
-            const start = typeof onNewSession === 'function' ? onNewSession : runtime.startSession
-            if (typeof start === 'function') {
-              try {
-                start(workspace.workspaceId)
-              } catch (error) {
-                console.error('[aurafolio] new session failed:', error)
-              }
-            }
-          },
-        },
-        '＋',
-      )
+      const newSessionButton = canStartSession
+        ? h(
+            'button',
+            {
+              type: 'button',
+              className: 'auraf-new-btn',
+              title: '新建会话',
+              'aria-label': '新建会话',
+              onClick: (event) => {
+                event.preventDefault()
+                event.stopPropagation()
+                const start = typeof onNewSession === 'function' ? onNewSession : runtime.startSession
+                if (typeof start === 'function') {
+                  try {
+                    start(workspace.workspaceId)
+                  } catch (error) {
+                    console.error('[aurafolio] new session failed:', error)
+                  }
+                }
+              },
+            },
+            '＋',
+          )
+        : null
 
       // Per-slot lifecycle: ⋯ appears with the pointer, the destructive item needs a
       // second click, and both actions come from the services the shell already owns.
@@ -2249,26 +3780,28 @@ const titleStyle = {
         ? h(
             'div',
             { className: 'auraf-menu', onClick: (event) => event.stopPropagation() },
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'auraf-menu-item',
-                onClick: (event) => {
-                  event.stopPropagation()
-                  const start = typeof onNewSession === 'function' ? onNewSession : runtime.startSession
-                  if (typeof start === 'function') {
-                    try {
-                      start(workspace.workspaceId)
-                    } catch (error) {
-                      console.error('[aurafolio] new session failed:', error)
-                    }
-                  }
-                  setMenu(null)
-                },
-              },
-              '新建会话',
-            ),
+            canStartSession
+              ? h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'auraf-menu-item',
+                    onClick: (event) => {
+                      event.stopPropagation()
+                      const start = typeof onNewSession === 'function' ? onNewSession : runtime.startSession
+                      if (typeof start === 'function') {
+                        try {
+                          start(workspace.workspaceId)
+                        } catch (error) {
+                          console.error('[aurafolio] new session failed:', error)
+                        }
+                      }
+                      setMenu(null)
+                    },
+                  },
+                  '新建会话',
+                )
+              : null,
             h(
               'button',
               {
@@ -2282,7 +3815,7 @@ const titleStyle = {
                   // The slab folds into its slot before it leaves the list: the
                   // archive call lands after the motion, so the card is never
                   // yanked out from under the animation.
-                  setExiting(true)
+                  setExiting(motion !== false)
                   const id = sessionIdOf(front)
                   const startedAt = Date.now()
                   try {
@@ -2291,13 +3824,15 @@ const titleStyle = {
                   } catch (_noWindow) {
                     /* non-browser harness */
                   }
-                  setTimeout(() => {
+                  const finishArchive = () => {
                     try {
                       window.__aurafLog.push({ at: Date.now(), ev: 'archive:call', id, ms: Date.now() - startedAt })
                     } catch (_noWindow) {}
                     onArchive(id)
                     setExiting(false)
-                  }, 340)
+                  }
+                  if (motion === false) finishArchive()
+                  else setTimeout(finishArchive, 340)
                 },
               },
               '归档当前会话',
@@ -2422,7 +3957,7 @@ const titleStyle = {
             ? h(
                 'div',
                 { style: { color: 'var(--dsw-alias-label-secondary)', fontSize: '12px', marginTop: '8px' } },
-                (workspace.sessionIds || []).length > 0 ? '载入中…' : '这个项目还没有会话',
+                stackGroupEmpty(unresolved),
               )
             : h(SessionList, {
                 sessions: sorted,
@@ -2450,7 +3985,7 @@ const titleStyle = {
           ? h(
               'div',
               { style: { color: 'var(--dsw-alias-label-secondary)', fontSize: '12px', marginTop: '8px' } },
-              (workspace.sessionIds || []).length > 0 ? '载入中…' : '这个项目还没有会话',
+              stackGroupEmpty(unresolved),
             )
           : // The stack rises *above* the folder, so its height is reserved here as
             // padding: the header keeps its place and the papers never cover it.
@@ -2585,19 +4120,18 @@ const titleStyle = {
       )
     }
 
-    // Two ways to reach this machine, compared in the hover card. The panel no
-    // longer advertises them as two sidebar entries: there is one entry and one
-    // panel, and the mode is a choice inside it.
+    // The normal path is one automatic, single-QR connection. Fixed transports
+    // stay available below it as a troubleshooting fallback.
     const REMOTE_NOTES = {
-      lan: '手机和电脑连同一个 Wi-Fi；二维码只在这个网络里有效',
-      auto: '一个二维码走三条线路：在家走局域网，出门自动切公网；换网络后页面自己重连',
-      tunnel: '扫码后保持页面打开；只要不点断开，连接会一直保持',
+      lan: '固定使用局域网；手机离开这个 Wi-Fi 后旧的二维码地址会不可达',
+      auto: '一个二维码；隧道可达时换 Wi‑Fi／蜂窝或刷新后无需重扫。隧道不可用且浏览器无法探测局域网时，旧地址可能失效',
+      tunnel: '固定使用 Cloudflare 隧道；保持页面打开，但快速隧道重连换发地址后需要重新扫码',
       direct6: '手机关闭 Wi-Fi 使用蜂窝网络扫码；地址变化后请重新扫码',
       relay: '需要自备一台中继服务器和域名；当前版本尚未接入',
     }
     const MODE_LABEL = {
       lan: '局域网',
-      auto: '自动（局域网 + 隧道）',
+      auto: '自动连接',
       tunnel: 'Cloudflare 隧道',
       direct6: 'IPv6 直连',
       relay: '自建中继 + 域名',
@@ -2614,8 +4148,9 @@ const titleStyle = {
         ['状态', '当前版本尚未实现'],
       ],
       auto: [
-        ['线路', '局域网 / IPv6 直连 / Cloudflare 隧道，手机自己选最快可达的'],
-        ['二维码', '只有一个；手机换网络后自动重选，不用重扫'],
+        ['线路', '公网隧道（跨网络稳定）优先；仅浏览器允许时才回退局域网'],
+        ['二维码', '只有一个；隧道可达时换 Wi‑Fi／蜂窝或刷新后自动恢复，无需重扫'],
+        ['边界', '只有局域网入口时，离开该网络后需要重新取得入口'],
         ['适用', '家里 Wi-Fi 与外出共用一个码'],
       ],
       tunnel: [
@@ -2630,23 +4165,6 @@ const titleStyle = {
       ],
     }
 
-    function durationText(ms) {
-      const seconds = Math.max(0, Math.floor((Number(ms) || 0) / 1000))
-      if (seconds < 60) return seconds + ' 秒'
-      const minutes = Math.floor(seconds / 60)
-      if (minutes < 60) return minutes + ' 分钟'
-      return Math.floor(minutes / 60) + ' 小时 ' + (minutes % 60) + ' 分钟'
-    }
-
-    function agoText(ms) {
-      const seconds = Math.max(0, Math.floor((Number(ms) || 0) / 1000))
-      if (seconds < 10) return '刚刚'
-      if (seconds < 60) return seconds + ' 秒前'
-      const minutes = Math.floor(seconds / 60)
-      if (minutes < 60) return minutes + ' 分钟前'
-      return Math.floor(minutes / 60) + ' 小时前'
-    }
-
     /**
      * The QR popup: a large code, one necessary sentence, a close button, and one
      * line underneath for detection/失败 reasons. Closing it is UI-only: it never
@@ -2655,13 +4173,73 @@ const titleStyle = {
     function PhoneModal(props) {
       const modal = props.modal
       const close = props.onClose
+      const dialogRef = React.useRef(null)
+      const closeRef = React.useRef(close)
+      closeRef.current = close
       React.useEffect(() => {
-        const onKey = (event) => {
-          if (event.key === 'Escape') close()
+        const dialog = dialogRef.current
+        const previous = document.activeElement
+        const focusable = () =>
+          dialog
+            ? [...dialog.querySelectorAll(
+                'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), a[href], summary, [tabindex="0"]',
+              )].filter(
+                (item) =>
+                  item.getAttribute('aria-disabled') !== 'true' &&
+                  !item.hidden &&
+                  !item.closest('[inert], [hidden]') &&
+                  (item.tagName === 'SUMMARY' || !item.closest('details:not([open])')),
+              )
+            : []
+        const items = focusable()
+        const initial = (dialog && dialog.querySelector('[data-auraf-modal-close]')) || items[0] || dialog
+        if (dialog && !dialog.contains(document.activeElement) && initial && typeof initial.focus === 'function') {
+          try {
+            initial.focus({ preventScroll: true })
+          } catch (_noFocusOptions) {
+            initial.focus()
+          }
         }
-        document.addEventListener('keydown', onKey)
-        return () => document.removeEventListener('keydown', onKey)
-      }, [close])
+        const onKey = (event) => {
+          if (event.key === 'Escape') {
+            event.preventDefault()
+            closeRef.current()
+            return
+          }
+          if (event.key !== 'Tab') return
+          const available = focusable()
+          if (!dialog || available.length === 0) {
+            event.preventDefault()
+            if (dialog) dialog.focus()
+            return
+          }
+          const first = available[0]
+          const last = available[available.length - 1]
+          const current = document.activeElement
+          const leaving =
+            current === dialog ||
+            !dialog.contains(current) ||
+            (event.shiftKey ? current === first : current === last)
+          if (!leaving) return
+          event.preventDefault()
+          const target = event.shiftKey ? last : first
+          if (typeof target.focus === 'function') target.focus()
+        }
+        document.addEventListener('keydown', onKey, true)
+        return () => {
+          document.removeEventListener('keydown', onKey, true)
+          if (
+            previous &&
+            previous !== document.body &&
+            previous.isConnected !== false &&
+            typeof previous.focus === 'function'
+          ) {
+            try {
+              previous.focus({ preventScroll: true })
+            } catch (_noRestoreFocus) {}
+          }
+        }
+      }, [])
       const extra =
         (props.line || '') ||
         (props.live && props.live.addressChanged ? 'IPv6 地址已变化，请重新扫码' : '')
@@ -2676,7 +4254,10 @@ const titleStyle = {
           style: {
             position: 'fixed',
             inset: 0,
-            zIndex: 200,
+            // Portaled to document.body: the shell.overlay layer itself is z20,
+            // below the mobile drawer (70/71) and DSH's right floating panels
+            // (60) and fullscreen right panel (40). This is a top-level dialog.
+            zIndex: 1300,
             background: 'rgba(0, 0, 0, 0.55)',
             display: 'flex',
             flexDirection: 'column',
@@ -2693,6 +4274,8 @@ const titleStyle = {
           'div',
           {
             role: 'dialog',
+            ref: dialogRef,
+            tabIndex: -1,
             'aria-modal': 'true',
             'aria-label': MODE_LABEL[modal.mode] + ' 二维码',
             style: {
@@ -2751,17 +4334,27 @@ const titleStyle = {
             { key: 'note', style: { margin: 0, textAlign: 'center', fontSize: '13px', lineHeight: '1.5' } },
             modal.note,
           ),
+          props.advanced || null,
           h(
-            'button',
+            'div',
             {
-              key: 'close',
-              type: 'button',
-              'data-auraf-modal-close': true,
-              className: 'auraf-ghost',
-              onClick: close,
-              style: { fontSize: '13px' },
+              key: 'actions',
+              role: 'group',
+              style: { display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', flexWrap: 'wrap' },
             },
-            '关闭',
+            props.actions || null,
+            h(
+              'button',
+              {
+                key: 'close',
+                type: 'button',
+                'data-auraf-modal-close': true,
+                className: 'auraf-ghost',
+                onClick: close,
+                style: { fontSize: '13px' },
+              },
+              '关闭',
+            ),
           ),
         ),
         extra
@@ -2786,64 +4379,130 @@ const titleStyle = {
     }
 
     /**
-     * Phone access panel, single entry for both modes. The QR lives in a popup,
-     * and closing that popup is UI-only: only the explicit stop button (or the
-     * launcher's guard giving up) ends the connection.
+     * Phone access is a popup, not a destination page. Clicking the sidebar
+     * entry mounts this component, opens the single auto QR immediately, and
+     * closing the popup returns to the view that was active beforehand. Closing
+     * the popup is UI-only: remote-stop remains an explicit action.
      */
     function RemotePanel(props) {
       const [live, setLive] = React.useState({ phase: 'loading' })
-      const [modal, setModal] = React.useState(null)
+      const [modal, setModal] = React.useState({
+        mode: 'auto',
+        qr: '',
+        note: REMOTE_NOTES.auto,
+        pending: true,
+        failed: false,
+      })
       const [busy, setBusy] = React.useState('')
       const [line, setLine] = React.useState('')
       const [help, setHelp] = React.useState('')
-      const [clock, setClock] = React.useState(Date.now())
+      const alive = React.useRef(true)
+      const decided = React.useRef(false)
 
       const refresh = React.useCallback(() => {
+        const receive = (info) => {
+          if (!alive.current) return null
+          if (!info || typeof info !== 'object') {
+            setLive({ phase: 'idle' })
+            return null
+          }
+          const phase = info.phase || (info.active ? 'connected' : 'idle')
+          const next = { ...info, phase }
+          setLive(next)
+          return next
+        }
         try {
-          bridge
+          return bridge
             .enqueue({ op: 'remote-status' })
-            .then((info) => {
-              if (!info || typeof info !== 'object') {
-                setLive({ phase: 'idle' })
-                return
-              }
-              const phase = info.phase || (info.active ? 'connected' : 'idle')
-              setLive({ ...info, phase })
-            })
-            .catch(() => setLive((prev) => (prev.phase === 'loading' ? { phase: 'idle' } : prev)))
+            .then(receive)
+            .catch(() => null)
         } catch (_noBridge) {
-          setLive({ phase: 'idle' })
+          return Promise.resolve(null)
         }
       }, [])
 
+      const closeDialog = React.useCallback(() => {
+        if (!alive.current) return
+        alive.current = false
+        setModal(null)
+        try {
+          if (props && typeof props.onClose === 'function') props.onClose()
+        } catch (_closeFailed) {}
+      }, [props])
+
+      const openModal = (mode, info, failed) => {
+        const nextMode = mode || 'auto'
+        const isFailure = Boolean(failed)
+        const qr = isFailure ? '' : (info && info.qr) || ''
+        setModal({
+          mode: nextMode,
+          qr,
+          note: REMOTE_NOTES[nextMode] || REMOTE_NOTES.auto,
+          pending: !isFailure && !qr,
+          failed: isFailure,
+        })
+      }
+
+      // Read the real snapshot before deciding to start anything. In particular,
+      // reconnecting and retry-exhausted sessions are still active/failed work:
+      // issuing remote-start here would stop them and discard their retry state.
       React.useEffect(() => {
+        alive.current = true
+        const timer = setInterval(() => {
+          refresh()
+        }, 3000)
         refresh()
-        const timer = setInterval(refresh, 3000)
-        return () => clearInterval(timer)
+        return () => {
+          alive.current = false
+          clearInterval(timer)
+        }
       }, [refresh])
 
+      // Decide exactly once, from a known status rather than from a failed read.
       React.useEffect(() => {
-        const timer = setInterval(() => setClock(Date.now()), 1000)
-        return () => clearInterval(timer)
-      }, [])
+        if (decided.current || live.phase === 'loading') return
+        decided.current = true
+        const mode = live.mode || live.savedMode || 'auto'
+        if (live.phase === 'disconnected' || live.retryExhausted) {
+          openModal(mode, null, true)
+          return
+        }
+        if (
+          live.active ||
+          live.phase === 'connected' ||
+          live.phase === 'waiting' ||
+          live.phase === 'reconnecting'
+        ) {
+          openModal(mode, live)
+          return
+        }
+        if (live.phase === 'idle') {
+          chooseMode('auto')
+          return
+        }
+        openModal(mode, null, true)
+      }, [live])
 
-      // IPv6 has a 60-second first-scan verdict in the launcher; poll it while
-      // the panel is showing an IPv6 connection. A timeout closes the QR and
-      // leaves a one-line reason instead of a link that no longer works.
       const pollingDirect6 = live.mode === 'direct6' && (live.phase === 'waiting' || live.phase === 'connected')
       React.useEffect(() => {
         if (!pollingDirect6) return undefined
-        let alive = true
+        let current = true
         const poll = setInterval(() => {
           try {
             bridge
               .enqueue({ op: 'ipv6-status' }, 8000)
               .then((info) => {
-                if (!alive || !info || !info.ok) return
+                if (!current || !info || !info.ok) return
                 if (info.phase === 'timeout' || info.phase === 'failed') {
                   const failure = info.failure || {}
-                  setLive((prev) => ({ ...prev, phase: 'disconnected', lastError: failure.message || 'IPv6 测试失败' }))
-                  setModal(null)
+                  setLive((prev) => ({
+                    ...prev,
+                    active: false,
+                    phase: 'disconnected',
+                    lastError: failure.message || 'IPv6 测试失败',
+                    qr: '',
+                  }))
+                  setModal((prev) => (prev ? { ...prev, qr: '', pending: false, failed: true } : prev))
                   setLine('失败：' + (failure.message || '未收到手机的配对请求'))
                 } else if (info.phase === 'verified') {
                   setLive((prev) => ({
@@ -2857,27 +4516,32 @@ const titleStyle = {
           } catch (_noBridge) {}
         }, 2000)
         return () => {
-          alive = false
+          current = false
           clearInterval(poll)
         }
       }, [pollingDirect6])
 
-      const openModal = (mode, info) => {
-        setModal({
-          mode,
-          qr: (info && info.qr) || '',
-          note: REMOTE_NOTES[mode],
-          pending: !(info && info.qr),
-          failed: false,
-        })
-      }
-
-      // A retry can finish while the modal is open: replace the placeholder with
-      // the QR as soon as the live state has one, without closing the modal.
+      // A retry can finish while the popup is open: replace the placeholder with
+      // the QR as soon as the live state has one, without closing the popup.
       React.useEffect(() => {
-        if (!modal || modal.qr || !live.qr || modal.mode !== live.mode) return
-        setModal((prev) => (prev && !prev.qr ? { ...prev, qr: live.qr, pending: false, failed: false } : prev))
-      }, [live.qr, live.mode, modal])
+        if (!modal || !live.qr || modal.mode !== live.mode) return
+        if (live.phase === 'disconnected' || live.phase === 'idle') return
+        if (!modal.failed && !modal.pending && modal.qr === live.qr) return
+        setModal((prev) => {
+          if (!prev) return prev
+          if (!prev.failed && !prev.pending && prev.qr === live.qr) return prev
+          return { ...prev, qr: live.qr, pending: false, failed: false }
+        })
+      }, [live.qr, live.mode, live.phase, modal])
+
+      // A dead connection must not leave a stale QR on screen. The retry
+      // action stays visible (from `live.phase`) after the code is cleared.
+      React.useEffect(() => {
+        if (!modal || !modal.qr) return
+        if (live.phase === 'disconnected' || live.phase === 'idle' || (live.phase === 'reconnecting' && !live.qr)) {
+          setModal((prev) => (prev && prev.qr ? { ...prev, qr: '', pending: false, failed: true } : prev))
+        }
+      }, [live.phase, live.qr, modal])
 
       const chooseMode = (mode) => {
         if (busy) return
@@ -2909,6 +4573,7 @@ const titleStyle = {
           bridge
             .enqueue(request, mode === 'direct6' ? 300000 : 90000)
             .then((info) => {
+              if (!alive.current) return
               setBusy('')
               if (!info) {
                 setModal((prev) => (prev ? { ...prev, failed: true } : prev))
@@ -2940,7 +4605,7 @@ const titleStyle = {
               const failure = info.failure
               const remoteInfo = info.remote || info
               if (info.ok === false || info.phase === 'failed' || !remoteInfo.qr) {
-                // Keep the modal open with the reason on the line below it; the
+                // Keep the popup open with the reason on the line below it; the
                 // close button is the only way out, and closing never stops a
                 // connection.
                 setModal((prev) => (prev ? { ...prev, failed: true } : prev))
@@ -2974,6 +4639,7 @@ const titleStyle = {
               refresh()
             })
             .catch((error) => {
+              if (!alive.current) return
               setBusy('')
               setModal((prev) => (prev ? { ...prev, failed: true } : prev))
               setLine('启动失败：' + String((error && error.message) || error))
@@ -2992,13 +4658,17 @@ const titleStyle = {
           bridge
             .enqueue({ op: 'remote-stop' }, 15000)
             .then(() => {
+              // The user may close the dialog while stop is in flight. They
+              // have already returned to their work; a late acknowledgement
+              // must not call onClose again or move the page.
+              if (!alive.current) return
               setBusy('')
-              setModal(null)
               setLive({ phase: 'idle' })
               setLine('已断开')
-              refresh()
+              closeDialog()
             })
             .catch((error) => {
+              if (!alive.current) return
               setBusy('')
               setLine('断开失败：' + String((error && error.message) || error))
             })
@@ -3016,17 +4686,19 @@ const titleStyle = {
           bridge
             .enqueue({ op: 'remote-retry' }, 90000)
             .then((info) => {
+              if (!alive.current) return
               setBusy('')
               if (!info) {
                 setLine('重试失败：没有返回结果')
                 return
               }
-              if (info.error && !info.phase) {
+              if (info.error) {
+                if (info.phase) setLive(info)
                 setLine('重试失败：' + info.error)
                 return
               }
               setLive(info)
-              if (info.qr) openModal(info.mode || live.mode, info)
+              if (info.qr) openModal(info.mode || live.mode || modal.mode, info)
               if (info.phase === 'reconnecting') {
                 setLine('重连中：第 ' + (info.reconnectAttempt || 1) + ' 次')
               } else if (info.phase === 'disconnected') {
@@ -3037,6 +4709,7 @@ const titleStyle = {
               refresh()
             })
             .catch((error) => {
+              if (!alive.current) return
               setBusy('')
               setLine('重试失败：' + String((error && error.message) || error))
             })
@@ -3046,8 +4719,8 @@ const titleStyle = {
         }
       }
 
-      // The old IPv6 panel owned this control; it stays reachable here so the
-      // one-time UAC grant can still be undone without a second panel.
+      // Legacy IPv6 route: the one-time UAC grant still has an undo action when
+      // a previous session is resumed in that mode.
       const revokeFirewall = () => {
         if (busy) return
         setBusy('firewall')
@@ -3056,11 +4729,13 @@ const titleStyle = {
           bridge
             .enqueue({ op: 'ipv6-firewall-revoke' }, 300000)
             .then((info) => {
+              if (!alive.current) return
               setBusy('')
               if (info && info.ok) setLine('已撤销「AuraFolio IPv6」防火墙规则；下次启用会重新添加。')
               else setLine('撤销失败：' + ((info && (info.message || info.error)) || '未知错误'))
             })
             .catch((error) => {
+              if (!alive.current) return
               setBusy('')
               setLine('撤销失败：' + String((error && error.message) || error))
             })
@@ -3071,51 +4746,31 @@ const titleStyle = {
       }
 
       const phase = live.phase || 'idle'
-      const isWindowsClient =
-        (typeof navigator !== 'undefined' && /Win/i.test(navigator.platform || '')) || live.platform === 'win32'
       const connected = Boolean(live.active) && (phase === 'connected' || phase === 'waiting')
       const reconnecting = phase === 'reconnecting'
       const disconnected = phase === 'disconnected'
+      const isWindowsClient =
+        (typeof navigator !== 'undefined' && /Win/i.test(navigator.platform || '')) || live.platform === 'win32'
       const statusText = connected
         ? phase === 'waiting'
           ? '已连接 · 等待手机首次扫码'
-          : '已连接'
+          : live.lanOnly
+            ? '已连接 · 仅局域网可用（公网隧道暂时不可用）'
+            : '已连接'
         : reconnecting
           ? '重连中（第 ' + (live.reconnectAttempt || 1) + ' / 3 次）'
           : disconnected
             ? '已断开' + (live.lastError ? '：' + live.lastError : '')
-            : '未开启'
-      const statusColor = connected
-        ? '#5bbf7a'
-        : reconnecting
-          ? '#e0a83c'
-          : disconnected
-            ? '#e0703c'
-            : 'var(--dsw-alias-label-secondary)'
-      // The one-QR mode needs the shell process that serves /__aura/smart.
-      const smartReady = Boolean(live && live.capabilities && live.capabilities.auto)
-      const modeText =
-        live.mode === 'lan'
-          ? '局域网'
-          : live.mode === 'relay'
-            ? '自建中继'
-            : live.mode === 'direct6'
-          ? 'IPv6 直连'
-          : live.mode === 'auto'
-            ? '自动（局域网 + 隧道）'
-            : live.mode === 'tunnel'
-              ? 'Cloudflare 隧道'
-              : '—'
-      const duration = live.startedAt ? durationText(clock - live.startedAt) : ''
-      const activity = live.lastRequestAt ? agoText(clock - live.lastRequestAt) : '暂无'
-      const addressLine =
-        live.mode === 'direct6' && live.address
-          ? '使用稳定地址 ' +
-            live.address +
-            (live.addressReason ? '（' + live.addressReason + '）' : '') +
-            (live.addressTemporary ? ' · 临时地址，可能过期' : '')
-          : ''
-      const prompt =
+            : ''
+      const lanWarningText = live.lanWarning
+        ? live.lanWarning +
+          (connected
+            ? '（断开手机远程后重新开启可重试）'
+            : disconnected
+              ? '（点击重试会重新开启并再次申请防火墙）'
+              : '')
+        : ''
+      const statusLine =
         line ||
         (live.addressChanged
           ? 'IPv6 地址已变化，请重新扫码' +
@@ -3126,7 +4781,7 @@ const titleStyle = {
         live.addressWarning ||
         (live.urlChanged ? '隧道已重连，地址已更新，请重新扫码' : '') ||
         (live.resumeError ? '自动恢复失败：' + live.resumeError : '') ||
-        (disconnected || reconnecting ? live.lastError || '' : '')
+        [statusText, lanWarningText].filter(Boolean).join(' · ')
 
       const modeCard = (mode, title, subtitle, locked) =>
         h(
@@ -3193,7 +4848,6 @@ const titleStyle = {
                 onMouseLeave: () => setHelp(''),
                 onFocus: () => setHelp(mode),
                 onBlur: () => setHelp(''),
-                // 触屏没有 hover：点一下就展开说明（再点一次收起）。
                 onClick: () => setHelp((current) => (current === mode ? '' : mode)),
                 style: {
                   width: '18px',
@@ -3250,127 +4904,560 @@ const titleStyle = {
           ),
         )
 
+      const legacyCards = [
+        modeCard('lan', '局域网', '同一 Wi-Fi · 零中间人'),
+        modeCard('direct6', 'IPv6 直连', '公网 IPv6 · 任意网络'),
+        modeCard('tunnel', 'Cloudflare 隧道', '任意网络 · 免费 quick tunnel'),
+        modeCard('relay', '自建中继 + 域名', '需要自备中继服务器', true),
+      ]
+      const smartReady = Boolean(live && live.capabilities && live.capabilities.auto)
+      const advanced = smartReady
+        ? h(
+            'details',
+            {
+              'data-auraf-remote-advanced': true,
+              style: { marginTop: '4px', color: 'var(--dsw-alias-label-secondary)', fontSize: '12px', alignSelf: 'stretch' },
+            },
+            h('summary', { style: { cursor: 'pointer', color: 'var(--dsw-alias-label-primary)', textAlign: 'center' } }, '高级：固定单条线路（排查用）'),
+            h(
+              'p',
+              { style: { margin: '8px 0', lineHeight: '1.6' } },
+              '这些线路只使用一个固定地址，不建议作为手机切换 Wi-Fi 与蜂窝网络时的日常入口。',
+            ),
+            h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '12px' } }, legacyCards),
+          )
+        : null
+      const actions = []
+      if (connected || reconnecting) {
+        actions.push(
+          h(
+            'button',
+            {
+              key: 'stop',
+              type: 'button',
+              'data-auraf-remote-stop': true,
+              className: 'auraf-ghost',
+              onClick: stop,
+              disabled: Boolean(busy),
+              style: { fontSize: '13px' },
+            },
+            busy === 'stop' ? '正在断开…' : '断开连接',
+          ),
+        )
+      }
+      if (modal && (modal.failed || disconnected || reconnecting || live.lanOnly)) {
+        actions.push(
+          h(
+            'button',
+            {
+              key: 'retry',
+              type: 'button',
+              'data-auraf-remote-retry': true,
+              className: 'auraf-ghost',
+              onClick: () => {
+                if (busy) return
+                // A direct6 timeout stops its one-shot session on the backend,
+                // so remote-retry would answer "no recoverable connection";
+                // start a fresh IPv6 test instead.
+                if (modal.mode === 'direct6') chooseMode('direct6')
+                else if (disconnected || reconnecting || live.lanOnly || live.retryExhausted) retry()
+                else chooseMode('auto')
+              },
+              disabled: Boolean(busy),
+              style: { fontSize: '13px' },
+            },
+            busy === 'retry' ? '正在重试…' : live.lanOnly && connected ? '重试公网隧道' : '重试',
+          ),
+        )
+      }
+      if (isWindowsClient && (live.mode === 'direct6' || live.savedMode === 'direct6')) {
+        actions.push(
+          h(
+            'button',
+            {
+              key: 'firewall',
+              type: 'button',
+              className: 'auraf-ghost',
+              onClick: revokeFirewall,
+              disabled: Boolean(busy),
+              style: { fontSize: '13px' },
+            },
+            busy === 'firewall' ? '正在撤销…' : '撤销 IPv6 防火墙放行',
+          ),
+        )
+      }
+
+      return modal
+        ? h(PhoneModal, {
+            key: 'modal',
+            modal,
+            line: statusLine,
+            live,
+            actions,
+            advanced,
+            onClose: closeDialog,
+          })
+        : null
+    }
+
+    /**
+     * Frame-wide overlay host for the phone QR dialog. It is mounted even while
+     * the phone modal is closed, so every route (the sidebar row, its More-menu
+     * entry, keyboard activation) can open the same dialog without changing the
+     * main panel or unmounting the conversation behind it.
+     */
+    function RemotePopupHost() {
+      const [open, setOpen] = React.useState(remotePopup.open)
+      React.useEffect(() => {
+        let alive = true
+        const sync = () => {
+          if (alive) setOpen(remotePopup.open)
+        }
+        sync()
+        const unsubscribe = remotePopup.subscribe(sync)
+        return () => {
+          alive = false
+          unsubscribe()
+        }
+      }, [])
+      if (!open) return null
+      const dialog = h(RemotePanel, { key: 'remote-popup', onClose: closeRemotePopup })
+      if (ReactDOM && typeof ReactDOM.createPortal === 'function' && document.body) {
+        return ReactDOM.createPortal(dialog, document.body)
+      }
+      return dialog
+    }
+
+    // One notice for the last successful archive. It carries the archived id
+    // explicitly: a second archive replaces the first notice (and its timer), and
+    // an old click can never unarchive whichever session happens to be newest.
+    function archiveUndoMessage(notice) {
+      if (!notice) return ''
+      const title = notice.title || notice.id
+      if (notice.state === 'archived') return '已归档「' + title + '」'
+      if (notice.state === 'undoing') return '正在恢复「' + title + '」…'
+      if (notice.state === 'undone') return '已恢复「' + title + '」'
+      if (notice.state === 'failed') return '恢复「' + title + '」失败：' + (notice.error || '未知错误')
+      return ''
+    }
+
+    function archiveUndoActionLabel(notice) {
+      if (!notice) return ''
+      if (notice.state === 'archived') return '撤销'
+      if (notice.state === 'failed') return '重试'
+      if (notice.state === 'undoing') return '撤销中…'
+      return ''
+    }
+
+    function archiveUndoDelay(notice) {
+      if (!notice) return 0
+      if (notice.state === 'archived' || notice.state === 'failed') return ARCHIVE_UNDO_MS
+      if (notice.state === 'undone') return ARCHIVE_UNDONE_MS
+      return 0
+    }
+
+    // Non-modal, fixed to the lower-right corner instead of covering the page or
+    // stealing focus. The theme aliases keep it readable in light, dark and skin
+    // themes; hovering or focusing the notice pauses its dismissal timer.
+    function ArchiveUndoToast(props) {
+      const notice = props.notice
+      if (!notice) return null
+      const message = archiveUndoMessage(notice)
+      const label = archiveUndoActionLabel(notice)
+      const undoing = notice.state === 'undoing'
       return h(
         'div',
         {
-          'data-auraf-remote': phase,
-          'data-auraf-remote-mode': live.mode || '',
-          'data-auraf-remote-status': statusText,
-          'data-auraf-remote-started': String(live.startedAt || 0),
-          'data-auraf-remote-url': live.url || '',
-          style: { padding: '28px 32px', maxWidth: '860px', color: 'var(--dsw-alias-label-primary)' },
+          'data-auraf-archive-undo': notice.state,
+          role: 'status',
+          'aria-live': 'polite',
+          'aria-atomic': 'true',
+          style: {
+            position: 'fixed',
+            right: '18px',
+            bottom: '18px',
+            zIndex: 955,
+            display: 'flex',
+            alignItems: 'center',
+            gap: '10px',
+            maxWidth: 'min(440px, calc(100vw - 36px))',
+            boxSizing: 'border-box',
+            padding: '8px 10px 8px 14px',
+            borderRadius: 'var(--auraf-r-card, 12px)',
+            border: '1px solid var(--dsw-alias-border-l1)',
+            background: 'var(--dsw-alias-bg-overlay, var(--dsw-alias-bg-layer-1))',
+            color: 'var(--dsw-alias-label-primary)',
+            boxShadow: 'var(--auraf-shadow-pop, 0 18px 40px -20px rgba(0,0,0,.35))',
+            font: '13px/1.45 ui-sans-serif, system-ui, "Segoe UI", sans-serif',
+          },
+          onMouseEnter: props.onHoverChange ? () => props.onHoverChange(true) : undefined,
+          onMouseLeave: props.onHoverChange ? () => props.onHoverChange(false) : undefined,
+          onFocus: props.onFocusChange ? () => props.onFocusChange(true) : undefined,
+          onBlur: props.onFocusChange ? () => props.onFocusChange(false) : undefined,
         },
-        h('h2', { style: { margin: '0 0 6px', fontSize: '18px', fontWeight: 600 } }, '手机远程'),
         h(
-          'p',
-          { style: { margin: '0 0 18px', color: 'var(--dsw-alias-label-secondary)', fontSize: '12px' } },
-          '四种连接方式各自独立；关闭二维码或离开本页都不会断开。',
-        ),
-        h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '12px' } },
-          modeCard('lan', '局域网', '同一 Wi-Fi · 零中间人'),
-          modeCard('direct6', 'IPv6 直连', '公网 IPv6 · 任意网络'),
-          modeCard('tunnel', 'Cloudflare 隧道', '任意网络 · 免费 quick tunnel'),
-          modeCard('relay', '自建中继 + 域名', '需要自备中继服务器', true),
-        ),
-        h(
-          'div',
+          'span',
           {
-            'data-auraf-remote-card': 'status',
+            title: message,
             style: {
-              marginTop: '18px',
-              padding: '14px 16px',
-              border: '1px solid var(--dsw-alias-border-l1)',
-              borderRadius: 'var(--auraf-r-card, 12px)',
-              background: 'var(--dsw-alias-bg-layer-1)',
-              fontSize: '12px',
-              lineHeight: '1.8',
+              flex: '1 1 auto',
+              minWidth: 0,
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
             },
           },
-          h(
-            'div',
-            { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } },
-            h('span', { style: { fontWeight: 600 } }, '状态：'),
-            h('span', { style: { color: statusColor } }, statusText),
-          ),
-          h(
-            'div',
-            { style: { color: 'var(--dsw-alias-label-secondary)' } },
-            '模式：' +
-              modeText +
-              (connected && duration ? ' · 已连接 ' + duration : '') +
-              ' · 最近活动 ' +
-              activity,
-          ),
-          addressLine
-            ? h('div', { style: { color: 'var(--dsw-alias-label-secondary)' } }, addressLine)
-            : null,
-          prompt
-            ? h(
-                'div',
-                {
-                  'data-auraf-remote-prompt': true,
-                  style: {
-                    color:
-                      reconnecting || disconnected || live.addressChanged || live.urlChanged
-                        ? '#e0703c'
-                        : 'var(--dsw-alias-label-secondary)',
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                  },
+          message,
+        ),
+        label
+          ? h(
+              'button',
+              {
+                type: 'button',
+                className: 'auraf-undo-btn',
+                'data-auraf-archive-undo-action': 'true',
+                disabled: undoing,
+                onClick: props.onUndo ? () => props.onUndo(notice.token) : undefined,
+                style: {
+                  flex: '0 0 auto',
+                  padding: '3px 10px',
+                  borderRadius: 'var(--auraf-r-pill, 999px)',
+                  border: '1px solid var(--dsw-alias-border-l1)',
+                  background: 'transparent',
+                  color: 'var(--dsw-alias-label-primary)',
+                  font: 'inherit',
+                  fontWeight: 600,
+                  cursor: undoing ? 'default' : 'pointer',
+                  opacity: undoing ? 0.6 : 1,
                 },
-                prompt,
+              },
+              label,
+            )
+          : null,
+      )
+    }
+
+    function useArchiveFlow(input) {
+      const archive = input.archive
+      const unarchive = typeof input.unarchive === 'function' ? input.unarchive : null
+      const byId = input.byId || {}
+      const notify = typeof input.notify === 'function' ? input.notify : null
+      const [archiveConfirm, setArchiveConfirm] = React.useState(null)
+      const [notice, setNotice] = React.useState(null)
+      const [hovered, setHovered] = React.useState(false)
+      const [focused, setFocused] = React.useState(false)
+      const noticeRef = React.useRef(null)
+      const seqRef = React.useRef(0)
+      const inFlightRef = React.useRef(0)
+      const aliveRef = React.useRef(true)
+      noticeRef.current = notice
+
+      React.useEffect(() => {
+        aliveRef.current = true
+        return () => {
+          aliveRef.current = false
+          inFlightRef.current = 0
+          noticeRef.current = null
+          seqRef.current += 1
+        }
+      }, [])
+
+      const showArchiveUndo = React.useCallback(
+        (id, title) => {
+          if (!unarchive) return
+          if (id === undefined || id === null || String(id) === '') return
+          const token = ++seqRef.current
+          const next = {
+            token,
+            id: String(id),
+            title: String(title === undefined || title === null || title === '' ? id : title),
+            state: 'archived',
+            error: '',
+          }
+          inFlightRef.current = 0
+          noticeRef.current = next
+          setHovered(false)
+          setFocused(false)
+          setNotice(next)
+        },
+        [unarchive],
+      )
+
+      const undoArchive = React.useCallback(
+        (token) => {
+          const current = noticeRef.current
+          if (!current || !unarchive) return
+          if (token !== undefined && current.token !== token) return
+          if (current.state !== 'archived' && current.state !== 'failed') return
+          if (inFlightRef.current !== 0) return
+          const activeToken = current.token
+          inFlightRef.current = activeToken
+          const pendingNotice = { ...current, state: 'undoing', error: '' }
+          noticeRef.current = pendingNotice
+          setNotice(pendingNotice)
+          let request
+          try {
+            request = Promise.resolve(unarchive(current.id))
+          } catch (error) {
+            request = Promise.reject(error)
+          }
+          return request.then(
+            () => {
+              if (inFlightRef.current === activeToken) inFlightRef.current = 0
+              if (!aliveRef.current) return
+              const visible = noticeRef.current
+              if (!visible || visible.token !== activeToken) return
+              // The action (and its focus) is gone once restored: let the short
+              // confirmation dismiss itself even if the browser kept no blur event.
+              setFocused(false)
+              const done = { ...visible, state: 'undone', error: '' }
+              noticeRef.current = done
+              setNotice(done)
+            },
+            (error) => {
+              if (inFlightRef.current === activeToken) inFlightRef.current = 0
+              if (aliveRef.current) {
+                const visible = noticeRef.current
+                if (visible && visible.token === activeToken) {
+                  const message = String((error && error.message) || error || '未知错误').slice(0, 160)
+                  const failed = { ...visible, state: 'failed', error: message }
+                  noticeRef.current = failed
+                  setNotice(failed)
+                }
+              }
+              try {
+                console.error('[aurafolio] unarchive failed:', error)
+              } catch (_noConsole) {}
+            },
+          )
+        },
+        [unarchive],
+      )
+
+      const noticeToken = notice ? notice.token : 0
+      const noticeState = notice ? notice.state : ''
+      const paused = hovered || focused
+      React.useEffect(() => {
+        if (!notice || paused) return undefined
+        const delay = archiveUndoDelay(notice)
+        if (!delay) return undefined
+        const token = notice.token
+        const timer = setTimeout(() => {
+          if (!aliveRef.current) return
+          const current = noticeRef.current
+          if (!current || current.token !== token) return
+          if (current.state === 'undoing') return
+          noticeRef.current = null
+          setNotice(null)
+        }, delay)
+        return () => clearTimeout(timer)
+      }, [noticeToken, noticeState, paused])
+
+      // Archiving a Session with running work is refused by DSH 0.3. Surface the
+      // refusal and ask before stopping that work; never turn the refusal into a
+      // silent no-op by dropping the rejected promise.
+      const requestArchive = React.useCallback(
+        (sessionId) => {
+          if (!sessionId || typeof archive !== 'function') return
+          const id = String(sessionId)
+          const session = byId && byId[id]
+          const title = session ? titleOf(session) : id
+          const report = (error) => {
+            const activity = archiveRefusalActivity(error)
+            if (activity !== null) {
+              setArchiveConfirm({ sessionId: id, title, activity })
+              return
+            }
+            console.error('[aurafolio] archive failed:', error)
+            try {
+              if (notify) notify('归档失败：' + String((error && error.message) || error))
+            } catch (_noToast) {}
+          }
+          const archived = () => {
+            try {
+              showArchiveUndo(id, title)
+            } catch (_noUndo) {}
+          }
+          try {
+            Promise.resolve(archive(id)).then(archived, report)
+          } catch (error) {
+            report(error)
+          }
+        },
+        [archive, byId, notify, showArchiveUndo],
+      )
+
+      const archiveAfterStop = React.useCallback(() => {
+        if (!archiveConfirm) return
+        const target = archiveConfirm
+        setArchiveConfirm(null)
+        const report = (error) => {
+          console.error('[aurafolio] archive after stop failed:', error)
+          try {
+            if (notify) notify('归档失败：' + String((error && error.message) || error))
+          } catch (_noToast) {}
+        }
+        const archived = () => {
+          try {
+            showArchiveUndo(target.sessionId, target.title || target.sessionId)
+          } catch (_noUndo) {}
+        }
+        try {
+          Promise.resolve(archive(target.sessionId, { stopActivity: true })).then(archived, report)
+        } catch (error) {
+          report(error)
+        }
+      }, [archive, archiveConfirm, notify, showArchiveUndo])
+
+      React.useEffect(() => {
+        if (!archiveConfirm) return undefined
+        const onKey = (event) => {
+          if (event.key !== 'Escape') return
+          event.preventDefault()
+          event.stopPropagation()
+          setArchiveConfirm(null)
+        }
+        document.addEventListener('keydown', onKey, true)
+        return () => document.removeEventListener('keydown', onKey, true)
+      }, [archiveConfirm])
+
+      return {
+        archiveConfirm,
+        setArchiveConfirm,
+        requestArchive,
+        archiveAfterStop,
+        undoNotice: unarchive ? notice : null,
+        undoArchive,
+        setUndoHovered: setHovered,
+        setUndoFocused: setFocused,
+      }
+    }
+
+    function HomeOverview(props) {
+      const rows = Array.isArray(props.rows) ? props.rows : []
+      const away = props.awayMs === null || props.awayMs === undefined
+        ? '第一次打开这里'
+        : '距上次打开：' + homeDurationText(props.awayMs)
+      const now = typeof props.now === 'number' ? props.now : Date.now()
+      const columns = props.narrow ? '1fr' : 'repeat(' + Math.min(rows.length, 3) + ', minmax(0, 1fr))'
+      return h(
+        'section',
+        {
+          className: 'auraf-home',
+          'data-auraf-home': 'true',
+          'aria-labelledby': 'auraf-home-title',
+        },
+        h(
+          'div',
+          { className: 'auraf-home-head' },
+          h(
+            'div',
+            { className: 'auraf-home-copy' },
+            h('div', { className: 'auraf-home-kicker' }, '回到工作台'),
+            h('h3', { id: 'auraf-home-title', className: 'auraf-home-title' }, rows.length ? '回来接着做' : '从这里开始'),
+            h(
+              'p',
+              { className: 'auraf-home-sub' },
+              h('span', { 'data-auraf-home-away': 'true' }, away),
+              rows.length ? ' · 下面是最近有动静的会话和它们的任务进度。' : ' · 还没有可继续的会话。',
+            ),
+          ),
+          rows.length === 0 && typeof props.onWelcome === 'function'
+            ? h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'auraf-ghost',
+                  'data-auraf-home-welcome': 'true',
+                  onClick: props.onWelcome,
+                },
+                '去官方首页开始',
               )
             : null,
-          h(
-            'div',
-            { style: { display: 'flex', gap: '10px', marginTop: '8px', flexWrap: 'wrap' } },
-            connected || reconnecting
-              ? h(
-                  'button',
-                  { type: 'button', className: 'auraf-ghost', onClick: stop, disabled: Boolean(busy) },
-                  busy === 'stop' ? '正在断开…' : '断开连接',
-                )
-              : null,
-            disconnected || reconnecting
-              ? h(
-                  'button',
-                  { type: 'button', className: 'auraf-ghost', onClick: retry, disabled: Boolean(busy) },
-                  busy === 'retry' ? '正在重试…' : '重试',
-                )
-              : null,
-            isWindowsClient && (live.mode === 'direct6' || live.savedMode === 'direct6')
-              ? h(
+        ),
+        rows.length
+          ? h(
+              'div',
+              { className: 'auraf-home-grid', style: { gridTemplateColumns: columns } },
+              rows.map((row) => {
+                const session = row.session
+                const title = titleOf(session)
+                const state = row.pending ? '等你回应' : row.running ? '正在运行' : ''
+                const lastOpened =
+                  row.lastOpenedAt > 0
+                    ? '上次打开 ' + homeDurationText(Math.max(0, now - row.lastOpenedAt)) + '前'
+                    : ''
+                const activity = fmtTime(session.updatedAt, props.formatRelative) || ''
+                const meta = [lastOpened, activity ? '最后活动 ' + activity : ''].filter(Boolean).join(' · ')
+                const timeline = row.timeline
+                const goal = row.goal
+                const nextPrefix = timeline && timeline.nextStatus === 'active' ? '进行中：' : '下一步：'
+                const nextLabel = timeline && timeline.next
+                  ? timeline.nextFromOtherTree
+                    ? timeline.nextTree + ' · ' + timeline.next
+                    : timeline.next
+                  : ''
+                return h(
                   'button',
                   {
+                    key: row.id,
                     type: 'button',
-                    className: 'auraf-ghost',
-                    onClick: revokeFirewall,
-                    disabled: Boolean(busy),
-                    style: { fontSize: '11px', marginLeft: 'auto' },
+                    className: 'auraf-home-card',
+                    'data-auraf-home-session': row.id,
+                    // No aria-label: the visible title, state, task progress and
+                    // next task must all remain part of the button's accessible name.
+                    title: '打开会话：' + title,
+                    onClick: (event) => props.onOpen(event, session),
                   },
-                  busy === 'firewall' ? '正在撤销…' : '撤销 IPv6 防火墙放行',
+                  h(
+                    'span',
+                    { className: 'auraf-home-card-top' },
+                    h('span', { className: 'auraf-home-project' }, row.project),
+                    state
+                      ? h('span', { className: 'auraf-home-now', 'data-auraf-home-state': state }, state)
+                      : null,
+                  ),
+                  h('span', { className: 'auraf-home-session-title' }, title),
+                  timeline
+                    ? h(
+                        'span',
+                        { className: 'auraf-home-task' },
+                        h(
+                          'span',
+                          { className: 'auraf-home-task-line' },
+                          h('span', { className: 'auraf-home-task-title' }, timeline.title),
+                          h(
+                            'span',
+                            { className: 'auraf-home-percent' },
+                            timeline.statusLabel + ' · ' + String(timeline.percent) + '%',
+                          ),
+                        ),
+                        h(
+                          'span',
+                          { className: 'auraf-home-track', 'aria-hidden': 'true' },
+                          h('span', { className: 'auraf-home-fill', style: { width: String(timeline.percent) + '%' } }),
+                        ),
+                        nextLabel
+                          ? h('span', { className: 'auraf-home-next' }, nextPrefix + nextLabel)
+                          : null,
+                      )
+                    : goal
+                      ? h(
+                          'span',
+                          { className: 'auraf-home-task' },
+                          h(
+                            'span',
+                            { className: 'auraf-home-task-line' },
+                            h('span', { className: 'auraf-home-task-title' }, '目标 · ' + goal.title),
+                            h('span', { className: 'auraf-home-percent' }, goal.statusLabel),
+                          ),
+                        )
+                      : null,
+                  h('span', { className: 'auraf-home-meta' }, meta || '时间未记录'),
+                  h('span', { className: 'auraf-home-cta' }, '打开会话 →'),
                 )
-              : null,
-          ),
-        ),
-        h(
-          'p',
-          { style: { margin: '18px 0 0' } },
-          h(
-            'button',
-            { type: 'button', className: 'auraf-ghost', onClick: props && props.openStack ? props.openStack : () => {} },
-            '返回项目栈',
-          ),
-        ),
-        modal
-          ? h(PhoneModal, {
-              key: 'modal',
-              modal,
-              line,
-              live,
-              onClose: () => setModal(null),
-            })
+              }),
+            )
           : null,
       )
     }
@@ -3381,6 +5468,9 @@ const titleStyle = {
       const remove = props.removeWorkspace
       const newSession = props.startSession
       const moveSession = props.moveSession
+      const notify = typeof props.notify === 'function' ? props.notify : null
+      const canStartSession =
+        typeof props.useRemoteAccess === 'function' ? props.useRemoteAccess('session/create') : true
       // Card material. `film` is a preview-only alternative the harness can select
       // with `?style=film`; the shipped default stays the slab.
       const variant = props.variant === 'film' ? 'film' : 'slab'
@@ -3389,6 +5479,9 @@ const titleStyle = {
       // thing the stack could not do, and hunting a session across slots by eye is
       // exactly the case where flipping does not work.
       const [globalQuery, setGlobalQuery] = React.useState('')
+      // Capture the previous visit once per page load, not once per render or
+      // panel switch: the ordinary 30s clock tick must not reset "刚刚".
+      const [homeAway] = React.useState(() => readHomeReturnGap(Date.now()))
       const searchRef = React.useRef(null)
       // `/` 与 Ctrl/Cmd+K 直接落到搜索框：键盘用户要去搜一个会话，眼下得先 Tab 过
       // 整串停靠点（每组 4 个）。正在输入时不抢键，避免把 `/` 从正文里偷走。
@@ -3441,6 +5534,16 @@ const titleStyle = {
       }, [projections, byId, statusMap])
       const [expandedId, setExpandedId] = React.useState(null)
       const [flips, setFlips] = React.useState({})
+      const {
+        archiveConfirm,
+        setArchiveConfirm,
+        requestArchive,
+        archiveAfterStop,
+        undoNotice,
+        undoArchive,
+        setUndoHovered,
+        setUndoFocused,
+      } = useArchiveFlow({ archive, unarchive: props.unarchiveSession, byId, notify })
       const layers = prefs && typeof prefs.get === 'function' ? prefs.get().railLayers : MAX_LAYERS
       const [, forceTick] = React.useState(0)
       const lastFlip = React.useRef(0)
@@ -3453,8 +5556,17 @@ const titleStyle = {
 
       // Display preferences live in the core service; re-render when they change.
       React.useEffect(() => {
+        const applyMotionAttribute = () => {
+          try {
+            document.body.dataset.aurafMotion = motionEnabled(prefs) ? 'on' : 'off'
+          } catch (_noBody) {}
+        }
+        applyMotionAttribute()
         if (!prefs || typeof prefs.subscribe !== 'function') return undefined
-        return prefs.subscribe(() => forceTick((value) => value + 1))
+        return prefs.subscribe(() => {
+          applyMotionAttribute()
+          forceTick((value) => value + 1)
+        })
       }, [prefs])
 
       // Opening is immediate: the 250ms disambiguation delay only existed to
@@ -3476,6 +5588,11 @@ const titleStyle = {
                 window.__aurafLog = window.__aurafLog || []
                 window.__aurafLog.push({ at: Date.now(), ev: eventName })
               } catch (_noWindow) {}
+            }
+            if (!motionEnabled(prefs)) {
+              log('open:motion-off')
+              openSession(id)
+              return
             }
             try {
               const target = _event && _event.currentTarget
@@ -3621,6 +5738,25 @@ const titleStyle = {
         })
       }, [])
 
+      const rename = React.useCallback(
+        (workspaceId, title) => {
+          if (typeof props.renameWorkspace !== 'function') return
+          const report = (error) => {
+            console.error('[aurafolio] workspace rename failed:', error)
+            try {
+              if (notify) notify('重命名失败：' + String((error && error.message) || error))
+            } catch (_noToast) {}
+          }
+          try {
+            const pending = props.renameWorkspace(workspaceId, title)
+            if (pending && typeof pending.catch === 'function') pending.catch(report)
+          } catch (error) {
+            report(error)
+          }
+        },
+        [notify, props.renameWorkspace],
+      )
+
       // Read-only probe for clients with no devtools (the phone): `?probe=aur`
       // renders exactly the numbers this panel just computed, so one screenshot can
       // answer "is this the new bundle, and where did the sessions go".
@@ -3637,7 +5773,7 @@ const titleStyle = {
               sessions: group.sessions.length,
               titled: group.sessions.filter((s) => s && (s.title || s.displayTitle)).length,
               front: group.sessions[0]
-                ? { t: shortTitle(group.sessions[0]).slice(0, 10), at: group.sessions[0].updatedAt || 0, keys: Object.keys(group.sessions[0]).length }
+                ? { t: titleOf(group.sessions[0]).slice(0, 10), at: group.sessions[0].updatedAt || 0, keys: Object.keys(group.sessions[0]).length }
                 : null,
             })),
             running: Object.values(byId).filter((s) => s && s.running === true).length,
@@ -3722,7 +5858,7 @@ const titleStyle = {
               const runningSubagents = children.filter((child) => child.running).length
               return Object.assign({}, session, { runningSubagents, subagentPeek: children })
             })
-            .filter((session) => session.blank !== true && shortTitle(session) !== '新会话' && shortTitle(session) !== ''),
+            .filter((session) => session.blank !== true && titleOf(session) !== '新会话' && titleOf(session) !== ''),
         }))
         .map((group) => {
           // A small index the header chip can read: which project a session belongs to.
@@ -3731,7 +5867,7 @@ const titleStyle = {
             const label = projectLabel(group.workspace)
             for (const session of group.sessions) {
               const sessionId = sessionIdOf(session)
-              if (sessionId) window.__aurafMeta[sessionId] = { workspace: label, title: shortTitle(session) }
+              if (sessionId) window.__aurafMeta[sessionId] = { workspace: label, title: titleOf(session) }
             }
           } catch (_noWindow) {}
           return group
@@ -3755,6 +5891,28 @@ const titleStyle = {
       if (workspaceOrder.current === null) {
         workspaceOrder.current = groups.map((group) => group.workspace.workspaceId)
       }
+      const homeNow = Date.now()
+      const homeRows = homeSpotlightRows(groups, statusMap, readOpenedSessions(), 3, projections)
+      // Timeline is not part of the list summary on current DSH. Load the
+      // official projection only for the three rows the overview may show;
+      // absence of that projection still means no percentage, never 0%.
+      // The refresher owns timers so a failed read can retry without changing
+      // this component's render dependencies or duplicating an in-flight read.
+      const homeRefresher = React.useRef(null)
+      React.useEffect(() => {
+        if (!homeRefresher.current && typeof props.refreshProjections === 'function') {
+          homeRefresher.current = createHomeProjectionRefresher(props.refreshProjections)
+        }
+        if (homeRefresher.current) homeRefresher.current.sync(globalNeedle ? [] : homeRows, projections)
+      }, [homeRows, projections, globalNeedle, props.refreshProjections])
+      React.useEffect(() => {
+        return () => {
+          if (homeRefresher.current) {
+            homeRefresher.current.dispose()
+            homeRefresher.current = null
+          }
+        }
+      }, [])
 
       // Each workspace marks its *own* newest file. That is the unit that answers
       // "what is the latest in this project": comparing projects against each other
@@ -3783,7 +5941,7 @@ const titleStyle = {
             const at = updatedAtMs(session)
             if (pending && ASK_KINDS[pending.kind] === true) {
               askCount += 1
-              ask = keepNewest(ask, { id, title: shortTitle(session), at })
+              ask = keepNewest(ask, { id, title: titleOf(session), at })
             }
             if (session.running === true) running += 1
           }
@@ -3940,21 +6098,6 @@ const titleStyle = {
           label,
         )
 
-      if (groups.length === 0) {
-        return h(
-          'div',
-          { style: panelStyle, 'data-auraf-panel': 'stack' },
-          h('div', { style: narrow ? { ...contentStyle, padding: '0 16px 40px' } : contentStyle },
-          h('h2', { style: titleStyle }, '项目栈'),
-          h(
-            'div',
-            { style: { color: 'var(--dsw-alias-label-secondary)', fontSize: '13px' } },
-            '还没有工作区。',
-          ),
-          ),
-        )
-      }
-
       return h(
         'div',
         { style: panelStyle, 'data-auraf-panel': 'stack' },
@@ -3972,6 +6115,7 @@ const titleStyle = {
           h('h2', { style: { ...titleStyle, marginBottom: '0' } }, '项目栈'),
           h('input', {
             type: 'search',
+            className: 'auraf-search',
             value: globalQuery,
             placeholder: '搜索所有项目的会话…',
             'aria-label': '搜索所有项目的会话',
@@ -3986,7 +6130,6 @@ const titleStyle = {
               border: '1px solid var(--dsw-alias-border-l1)',
               background: 'var(--dsw-alias-bg-layer-2)',
               color: 'var(--dsw-alias-label-primary)',
-              outline: 'none',
             },
           }),
           props.createWorkspace
@@ -4003,6 +6146,17 @@ const titleStyle = {
               )
             : null,
         ),
+        !globalNeedle
+          ? h(HomeOverview, {
+              rows: homeRows,
+              awayMs: homeAway,
+              now: homeNow,
+              narrow,
+              formatRelative,
+              onOpen: open,
+              onWelcome: props.openWelcome,
+            })
+          : null,
         inboxTotal > 0
           ? h(
               'div',
@@ -4030,6 +6184,8 @@ const titleStyle = {
                     '待决策 ' + inbox.askCount + ' · ' + String(inbox.ask.title).slice(0, 16),
                     'var(--auraf-state-ask, #f2c94c)',
                     inbox.ask.id,
+                    '待决策 ' + inbox.askCount + ' · ' + String(inbox.ask.title),
+                    { 'aria-label': '待决策 ' + inbox.askCount + ' · ' + String(inbox.ask.title) },
                   )
                 : null,
               inbox.unread
@@ -4044,8 +6200,11 @@ const titleStyle = {
                       '未读：' + inbox.unreadTitles.join('、')
                         + (inbox.unreadCount > 3 ? ' 等 ' + inbox.unreadCount + ' 条' : ''),
                       {
-                        'aria-haspopup': 'menu',
-                        'aria-expanded': inboxOpen ? 'true' : 'false',
+                      'aria-haspopup': 'menu',
+                      'aria-expanded': inboxOpen ? 'true' : 'false',
+                      'aria-label':
+                        '待查看 ' + inbox.unreadCount + ' · ' + inbox.unreadTitles.join('、') +
+                        (inbox.unreadCount > 3 ? ' 等 ' + inbox.unreadCount + ' 条' : ''),
                         onClick: (event) => {
                           event.preventDefault()
                           event.stopPropagation()
@@ -4061,52 +6220,6 @@ const titleStyle = {
                 : null,
             )
           : null,
-        // 循环条：有任务才出现；读的就是 Host 的任务表，UI 不改调度。
-        loopTasks.length > 0
-          ? h(
-              'div',
-              {
-                'data-auraf-loop-band': 'true',
-                style: { display: 'flex', alignItems: 'center', gap: '8px', marginTop: '10px' },
-              },
-              h(
-                'span',
-                { style: { fontSize: '12px', color: 'var(--dsw-alias-label-secondary)' } },
-                '循环',
-              ),
-              h(
-                'span',
-                {
-                  className: 'auraf-inbox-wrap',
-                  title: loopTasks
-                    .map(
-                      (task) =>
-                        task.id +
-                        ' · ' +
-                        (task.dynamic ? '动态' : formatIntervalForUi(task.intervalMs)) +
-                        ' · 下次 ' +
-                        (fmtTime(task.nextRunAt, formatRelative) || '—') +
-                        (task.lastDelayReason ? ' · ' + task.lastDelayReason : ''),
-                    )
-                    .join('\n'),
-                  style: {
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    padding: '4px 10px',
-                    borderRadius: 'var(--auraf-r-pill, 999px)',
-                    border: '1px solid var(--dsw-alias-border-l1)',
-                    color: 'var(--auraf-state-run, #7cb8ff)',
-                    fontSize: '12px',
-                  },
-                },
-                '◔ ' +
-                  loopTasks.length +
-                  ' 个' +
-                  (loopTasks.some((task) => task.awaitingDelay) ? ' · 等延迟' : ''),
-              ),
-            )
-          : null,
         h('div', { style: { height: '24px' } }),
         // A wall of cabinet drawers: each project block is as wide as its slab, so
         // the grid reads as furniture instead of a wide empty tray per row.
@@ -4118,7 +6231,7 @@ const titleStyle = {
                 const found = []
                 for (const group of groups) {
                   for (const session of group.sessions) {
-                    if (shortTitle(session).toLowerCase().includes(globalNeedle)) {
+                    if (titleMatches(session, globalNeedle)) {
                       found.push({ session, group })
                     }
                   }
@@ -4131,42 +6244,13 @@ const titleStyle = {
                   )
                 }
                 return found.map(({ session, group }) =>
-                  h(
-                    'button',
-                    {
-                      key: sessionIdOf(session) + '@' + group.workspace.workspaceId,
-                      type: 'button',
-                      onClick: (event) => open(event, session),
-                      style: {
-                        display: 'flex',
-                        alignItems: 'baseline',
-                        gap: '12px',
-                        padding: '6px 4px',
-                        background: 'transparent',
-                        border: 'none',
-                        borderBottom: '1px solid var(--dsw-alias-border-l1)',
-                        color: 'var(--dsw-alias-label-primary)',
-                        fontSize: '13px',
-                        textAlign: 'left',
-                        cursor: 'pointer',
-                      },
-                    },
-                    h(
-                      'span',
-                      { style: { flex: '0 0 auto', width: '150px', color: 'var(--dsw-alias-label-secondary)', fontSize: '12px' } },
-                      projectLabel(group.workspace),
-                    ),
-                    h(
-                      'span',
-                      { style: { flex: '1 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
-                      shortTitle(session),
-                    ),
-                    h(
-                      'span',
-                      { style: { flex: '0 0 auto', color: 'var(--dsw-alias-label-secondary)', fontSize: '11px' } },
-                      fmtTime(session.updatedAt, formatRelative) || '',
-                    ),
-                  ),
+                  h(GlobalSearchResultRow, {
+                    key: sessionIdOf(session) + '@' + group.workspace.workspaceId,
+                    label: projectLabel(group.workspace),
+                    title: titleOf(session),
+                    time: fmtTime(session.updatedAt, formatRelative) || '—',
+                    onOpen: (event) => open(event, session),
+                  }),
                 )
               })(),
             )
@@ -4182,6 +6266,13 @@ const titleStyle = {
             width: '100%',
           },
         },
+          groups.length === 0
+            ? h(
+                'div',
+                { style: { color: 'var(--dsw-alias-label-secondary)', fontSize: '13px' } },
+                items.length === 0 ? '还没有工作区。' : '还没有可继续的会话。',
+              )
+            : null,
           groups.map((group) =>
             h(StackGroup, {
               key: group.workspace.workspaceId,
@@ -4194,40 +6285,364 @@ const titleStyle = {
               onToggleGroup: toggleGroup,
               onFlip: flip,
               onReset: resetFlip,
-              onArchive: archive,
+              onArchive: requestArchive,
               onRemove: remove,
               onNewSession: newSession,
               onMove: moveSession,
+              onRename: rename,
+              canStartSession,
               otherWorkspaces: (items || []).filter((item) => item.workspaceId !== group.workspace.workspaceId),
               variant,
               layers,
               unreadIds: unseen,
-              motion: prefs && typeof prefs.get === 'function' ? prefs.get().motion !== false : true,
+              motion: motionEnabled(prefs),
+              // A completed load can still have nothing to show here: a blank
+              // session is not history. Only a summary that has not arrived is
+              // "loading".
+              unresolved: (group.workspace.sessionIds || []).some((id) => byId[String(id)] === undefined),
             }),
           ),
         ),
         ),
+        archiveConfirm
+          ? h(
+              'div',
+              {
+                role: 'dialog',
+                'aria-modal': 'true',
+                'aria-label': '确认停止并归档会话',
+                style: {
+                  position: 'fixed',
+                  inset: 0,
+                  zIndex: 960,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: '16px',
+                  background: 'rgba(0,0,0,0.32)',
+                },
+                onClick: (event) => {
+                  if (event.target === event.currentTarget) setArchiveConfirm(null)
+                },
+              },
+              h(
+                'div',
+                {
+                  style: {
+                    width: 'min(420px, 100%)',
+                    boxSizing: 'border-box',
+                    padding: '16px',
+                    borderRadius: 'var(--auraf-r-card, 12px)',
+                    border: '1px solid var(--dsw-alias-border-l1)',
+                    background: 'var(--dsw-alias-bg-layer-1)',
+                    color: 'var(--dsw-alias-label-primary)',
+                    boxShadow: 'var(--auraf-shadow-pop, 0 18px 40px -20px rgba(0,0,0,.35))',
+                    font: '13px/1.5 ui-sans-serif, system-ui, "Segoe UI", sans-serif',
+                  },
+                },
+                h('h3', { style: { margin: '0 0 8px', fontSize: '14px' } }, '停止并归档会话？'),
+                h(
+                  'div',
+                  { style: { color: 'var(--dsw-alias-label-secondary)' } },
+                  '“' + String(archiveConfirm.title || archiveConfirm.sessionId) + '” 正在运行，归档前必须先停止它。',
+                ),
+                h(
+                  'div',
+                  { style: { marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '2px' } },
+                  describeArchiveActivity(archiveConfirm.activity).map((line, index) =>
+                    h('div', { key: index, style: { fontSize: '12px' } }, line),
+                  ),
+                ),
+                h(
+                  'div',
+                  { style: { display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '14px' } },
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      autoFocus: true,
+                      onClick: () => setArchiveConfirm(null),
+                      style: {
+                        padding: '5px 12px',
+                        borderRadius: 'var(--auraf-r-pill, 999px)',
+                        border: '1px solid var(--dsw-alias-border-l1)',
+                        background: 'transparent',
+                        color: 'var(--dsw-alias-label-primary)',
+                        font: 'inherit',
+                        cursor: 'pointer',
+                      },
+                    },
+                    '取消',
+                  ),
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      onClick: archiveAfterStop,
+                      style: {
+                        padding: '5px 12px',
+                        borderRadius: 'var(--auraf-r-pill, 999px)',
+                        border: '1px solid transparent',
+                        background: 'var(--dsw-alias-state-error-primary, #d70015)',
+                        color: 'var(--auraf-on-error, #fff4df)',
+                        font: 'inherit',
+                        cursor: 'pointer',
+                      },
+                    },
+                    '停止并归档',
+                  ),
+                ),
+              ),
+            )
+          : null,
+        undoNotice
+          ? h(ArchiveUndoToast, {
+              key: 'archive-undo-' + undoNotice.token,
+              notice: undoNotice,
+              onUndo: undoArchive,
+              onHoverChange: setUndoHovered,
+              onFocusChange: setUndoFocused,
+            })
+          : null,
       )
+    }
+
+    function remoteOriginOf(raw) {
+      try {
+        const parsed = new URL(String(raw || ''), location.href)
+        return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.origin : ''
+      } catch (_) {
+        return ''
+      }
+    }
+
+    // A tunnel or stable IPv6 origin can survive a phone changing from Wi-Fi to
+    // cellular. A LAN-only origin cannot: once the phone leaves that LAN the old
+    // page cannot even be loaded again to ask for a fallback. Keep the stable
+    // tier first, then prefer the current origin inside the same tier, then the
+    // measured latency.
+    function remoteContinuityPriority(item) {
+      if (!item) return -1
+      if (item.kind === 'tunnel') return 2
+      if (item.kind === 'ipv6') return 1
+      return 0
+    }
+
+    function chooseRemoteCandidate(results, currentOrigin) {
+      const reachable = (Array.isArray(results) ? results : []).filter(
+        (entry) => entry && entry.item && entry.item.url && entry.ms !== null,
+      )
+      reachable.sort((a, b) => {
+        const continuity = remoteContinuityPriority(b.item) - remoteContinuityPriority(a.item)
+        if (continuity !== 0) return continuity
+        const aHere = remoteOriginOf(a.item.url) === currentOrigin
+        const bHere = remoteOriginOf(b.item.url) === currentOrigin
+        if (aHere !== bHere) return aHere ? -1 : 1
+        if (a.ms !== b.ms) return a.ms - b.ms
+        return (b.item.priority || 0) - (a.item.priority || 0)
+      })
+      return reachable[0] || null
+    }
+
+    /**
+     * Phone-only transport watchdog. The QR entry probes once; after that this
+     * keeps the selected route honest when the phone changes networks, reloads
+     * from the BF cache, or wakes from the background. It uses the official
+     * reusable login link (owner API) to move an existing session to another
+     * origin. No custom cross-origin credential is involved.
+     */
+    function installTransportFailover(api) {
+      if (typeof window === 'undefined' || isDesktopPage()) return () => {}
+      if (!api || typeof api.loginUrl !== 'function') return () => {}
+      let disposed = false
+      let candidates = []
+      let token = ''
+      let failures = 0
+      let checking = false
+      let lastSwitch = 0
+      let lastRefresh = 0
+      let networkState = 'starting'
+      const currentOrigin = () => remoteOriginOf(location.href)
+      const probe = (url) =>
+        new Promise((resolve) => {
+          if (!url) { resolve(null); return }
+          const started = Date.now()
+          const controller = new AbortController()
+          const timer = setTimeout(() => { controller.abort(); resolve(null) }, 1400)
+          fetch(String(url).replace(/\/+$/, '') + '/__aura/ping?t=' + Date.now(), {
+            mode: 'no-cors',
+            cache: 'no-store',
+            signal: controller.signal,
+          })
+            .then(() => { clearTimeout(timer); resolve(Date.now() - started) })
+            .catch(() => { clearTimeout(timer); resolve(null) })
+        })
+
+      async function refreshToken() {
+        if (token) return true
+        try {
+          const result = await api.loginUrl()
+          if (result && result.ok === true) {
+            const link = String(result.value || '')
+            token = new URL(link).searchParams.get('token') || ''
+          }
+        } catch (_noLoginUrl) {}
+        return Boolean(token)
+      }
+
+      async function load() {
+        try {
+          const controller = new AbortController()
+          const timer = setTimeout(() => { controller.abort() }, 1600)
+          let res
+          try {
+            res = await fetch('/__aura/candidates?t=' + Date.now(), {
+              credentials: 'same-origin',
+              cache: 'no-store',
+              signal: controller.signal,
+            })
+          } finally {
+            clearTimeout(timer)
+          }
+          if (!res || !res.ok) return false
+          const data = await res.json()
+          const list = Array.isArray(data && data.candidates) ? data.candidates : []
+          const usable = list.filter(
+            (item) => item && typeof item.url === 'string' && remoteOriginOf(item.url) !== '',
+          )
+          if (usable.length > 0) candidates = usable
+          lastRefresh = Date.now()
+          // Do not read the owner login link for a single-route page. The
+          // existing failover needed it only when there was another candidate
+          // origin to move to, and that narrow condition stays in effect.
+          if (candidates.length > 1) await refreshToken()
+          return usable.length > 0
+        } catch (_noCandidates) {
+          return false
+        }
+      }
+
+      async function switchBest() {
+        if (disposed || candidates.length === 0 || !token) return false
+        const now = Date.now()
+        if (now - lastSwitch < 8000) return false
+        const results = await Promise.all(
+          candidates.map(async (item) => ({ item, ms: await probe(item.url) })),
+        )
+        const best = chooseRemoteCandidate(results, currentOrigin())
+        if (!best) return false
+        const target = remoteOriginOf(best.item.url)
+        if (!target || target === currentOrigin()) return false
+        lastSwitch = Date.now()
+        networkState = 'recovering'
+        location.replace(target + '/?token=' + encodeURIComponent(token))
+        return true
+      }
+
+      async function check(trigger) {
+        if (disposed || checking) return
+        if (trigger === 'interval' && pageHidden()) return
+        checking = true
+        try {
+          let loaded = false
+          if (candidates.length === 0) {
+            await load()
+            loaded = true
+          }
+          const current = await probe(currentOrigin())
+          if (current !== null) {
+            failures = 0
+            networkState = 'online'
+            if (trigger !== 'interval' && !loaded) await load()
+            if (!token && candidates.length > 1) await refreshToken()
+            const now = Date.now()
+            const currentItem = candidates.find((item) => remoteOriginOf(item.url) === currentOrigin())
+            const top = candidates.reduce(
+              (best, item) => Math.max(best, remoteContinuityPriority(item)),
+              -1,
+            )
+            // Do not leave a healthy stable origin for a faster LAN endpoint.
+            // The only voluntary move is the reverse: if an earlier fallback is
+            // still on a LAN-only origin, move back once a stable route is reachable.
+            const wantsStable = top > 0 && remoteContinuityPriority(currentItem) < top
+            const staleWithoutStable = top <= 0 && now - lastRefresh > 60000
+            if (wantsStable || staleWithoutStable) {
+              if (now - lastRefresh > 60000) await load()
+              const refreshedItem = candidates.find((item) => remoteOriginOf(item.url) === currentOrigin())
+              const refreshedTop = candidates.reduce(
+                (best, item) => Math.max(best, remoteContinuityPriority(item)),
+                -1,
+              )
+              if (refreshedTop > 0 && remoteContinuityPriority(refreshedItem) < refreshedTop) await switchBest()
+            }
+            return
+          }
+          failures += 1
+          networkState = 'unreachable'
+          if (trigger === 'interval' && failures < 2) return
+          failures = 0
+          // The current origin failing is exactly when a fresh request to it is
+          // impossible. Use the candidate list cached while it was still alive.
+          if (candidates.length === 0) await load()
+          if (!token && candidates.length > 1) await refreshToken()
+          await switchBest()
+        } finally {
+          checking = false
+        }
+      }
+
+      const timer = setInterval(() => { check('interval').catch(() => {}) }, 5000)
+      const onOnline = () => { failures = 0; check('online').catch(() => {}) }
+      const onPageShow = () => { check('pageshow').catch(() => {}) }
+      const onVisible = () => {
+        if (document.visibilityState === 'visible') check('visibility').catch(() => {})
+      }
+      const connection = typeof navigator !== 'undefined' ? navigator.connection : null
+      const onConnection = () => { check('connection').catch(() => {}) }
+      window.addEventListener('online', onOnline)
+      window.addEventListener('pageshow', onPageShow)
+      document.addEventListener('visibilitychange', onVisible)
+      if (connection && typeof connection.addEventListener === 'function') {
+        connection.addEventListener('change', onConnection)
+      }
+      check('load').catch(() => {})
+      const cleanup = () => {
+        disposed = true
+        clearInterval(timer)
+        window.removeEventListener('online', onOnline)
+        window.removeEventListener('pageshow', onPageShow)
+        document.removeEventListener('visibilitychange', onVisible)
+        if (connection && typeof connection.removeEventListener === 'function') {
+          connection.removeEventListener('change', onConnection)
+        }
+      }
+      cleanup.state = () => ({
+        phase: networkState,
+        origin: currentOrigin(),
+        failures,
+        candidates: candidates.map((item) => ({ kind: item.kind, url: item.url })),
+        hasToken: Boolean(token),
+      })
+      cleanup.check = (trigger) => check(trigger)
+      return cleanup
     }
 
     return {
       // `layout` is what switches the main panel back; without it in the inject
       // list the service is simply absent from `ctx` and the click did nothing.
-      inject: ['aurafolio', 'slots', 'uiWorkspace', 'workspaces', 'layout', 'remote'],
+      inject: ['aurafolio', 'slots', 'uiWorkspace', 'workspaces', 'layout', 'remote', 'sessions', 'uiSession'],
       apply(ctx) {
-        // Declare the display features the settings page offers. The registry keeps
-        // one entry per id, so an HMR re-run refreshes a definition instead of
-        // stacking a second row; a missing registry (older core) is not fatal.
-        const featureRegistry = ctx.aurafolio && ctx.aurafolio.features
-        if (featureRegistry && typeof featureRegistry.register === 'function') {
-          for (const def of FEATURE_DEFS) {
-            try {
-              featureRegistry.register(def)
-            } catch (err) {
-              console.error('[aurafolio] feature registration failed: ' + def.id, err)
-            }
-          }
+        // The sidebar is a modal drawer below 768px (except when the Windows
+        // titlebar owns it), and its mask sits above shell.overlay. Opening the
+        // phone dialog therefore dismisses the open drawer via the same layout
+        // action the official drawer mask uses; no main-panel selection occurs.
+        closeRemoteDrawer = () => {
+          try {
+            const drawer = document.querySelector('[data-sidebar-drawer]:not([data-sidebar-collapsed])')
+            if (drawer) ctx.layout.toggleSidebar()
+          } catch (_noDrawer) {}
         }
+
         // Optional: the right sidebar is how a subagent is read without leaving the
         // desk. Older compositions do not mount it; the caller falls back to a page.
         try {
@@ -4271,7 +6686,7 @@ const titleStyle = {
               // The shell polls this queue and answers each operation by id; sharing
               // `enqueue` keeps one file-access channel instead of teaching the
               // launcher a second protocol.
-              enqueue: (op, timeoutMs) => bridge.enqueue(op, timeoutMs),
+              enqueue: (op, timeoutMs, signal) => bridge.enqueue(op, timeoutMs, signal),
             }
             // Verification hooks: trigger the window-level attention ops on demand so a
             // desktop capture can prove the taskbar mark actually appears.
@@ -4280,15 +6695,25 @@ const titleStyle = {
           } catch (_noWindow) {}
         }
 
-        // The review badge polls the launcher's review store while at least one badge
-        // is mounted. The interval belongs to this plugin scope, so an HMR re-apply
-        // clears the old timer instead of stacking another one every rebuild.
-        ctx.effect(() => {
-          const timer = setInterval(() => {
-            if (REVIEW_STORE.hasListeners()) REVIEW_STORE.refresh()
-          }, 20000)
-          return () => clearInterval(timer)
-        }, 'aurafolio: 审查徽标轮询')
+        // Phone pages keep their own transport honest. The official Remote
+        // namespace supplies the login link for a candidate origin; the helper
+        // route supplies the candidate list and ping endpoint.
+        if (!isDesktopPage()) {
+          try {
+            ctx.inject(['remote:remoteConnection'], (scoped) => {
+              try {
+                scoped.effect(
+                  () => installTransportFailover(scoped.remote.remoteConnection),
+                  'aurafolio: phone transport failover',
+                )
+              } catch (error) {
+                console.error('[aurafolio] phone transport failover failed', error)
+              }
+            })
+          } catch (_noRemoteFailover) {
+            /* older settings: no official remote namespace, no failover */
+          }
+        }
 
         /**
          * Double-click a local path in the transcript to open it with the OS default
@@ -4393,6 +6818,14 @@ const titleStyle = {
         // from above (previous), then settles — one short, physical move. Gated by
         // the 动效 preference, which also covers prefers-reduced-motion users who
         // switch it off.
+        motionPreferenceAllows = () => {
+          try {
+            const prefs = ctx.aurafolio && ctx.aurafolio.prefs
+            return !(prefs && typeof prefs.get === 'function' && prefs.get().motion === false)
+          } catch (_noPrefs) {
+            return true
+          }
+        }
         const STYLE_ID = 'auraf-rail-motion'
         if (!document.getElementById(STYLE_ID)) {
           const style = document.createElement('style')
@@ -4409,6 +6842,27 @@ const titleStyle = {
             '  60% { opacity: 1 }',
             '  to { transform: none; opacity: 1 }',
             '}',
+            // A clipped session name rests with its ellipsis. While hovered, the
+            // inner run carries it to the measured far edge, then holds there.
+            // Both ends fade while text still hides; the trailing fade lifts on
+            // arrival so the last character reads at full strength.
+            '@keyframes auraf-marquee-arrive { to { mask-image: linear-gradient(to right, transparent, #000 12px) } }',
+            '@keyframes auraf-marquee-travel { to { transform: translateX(calc(-1 * var(--auraf-marquee-range))) } }',
+            '.auraf-marquee { display:block; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }',
+            '.auraf-marquee[data-auraf-marquee="active"] { text-overflow:clip; -webkit-mask-image:linear-gradient(to right, transparent, #000 12px, #000 calc(100% - 12px), transparent); mask-image:linear-gradient(to right, transparent, #000 12px, #000 calc(100% - 12px), transparent); animation:auraf-marquee-arrive 0s var(--auraf-marquee-duration) forwards }',
+            '.auraf-marquee[data-auraf-marquee="active"] > .auraf-marquee-travel { display:inline-block; animation:auraf-marquee-travel var(--auraf-marquee-duration) linear forwards }',
+            '.auraf-card-marquee { display:block; min-width:0; height:36px; overflow:hidden }',
+            '.auraf-card-marquee > .auraf-marquee-travel { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; white-space:normal; overflow-wrap:anywhere }',
+            '.auraf-card-marquee[data-auraf-marquee="measure"] > .auraf-marquee-travel, .auraf-card-marquee[data-auraf-marquee="active"] > .auraf-marquee-travel { display:inline-block; overflow:visible; white-space:nowrap; -webkit-line-clamp:unset }',
+            '.auraf-card-marquee[data-auraf-marquee="measure"] { white-space:nowrap }',
+            '.auraf-card-marquee[data-auraf-marquee="active"] { text-overflow:clip; -webkit-mask-image:linear-gradient(to right, transparent, #000 12px, #000 calc(100% - 12px), transparent); mask-image:linear-gradient(to right, transparent, #000 12px, #000 calc(100% - 12px), transparent); animation:auraf-marquee-arrive 0s var(--auraf-marquee-duration) forwards }',
+            '.auraf-card-marquee[data-auraf-marquee="active"] > .auraf-marquee-travel { animation:auraf-marquee-travel var(--auraf-marquee-duration) linear forwards }',
+            '@media (prefers-reduced-motion: reduce) { .auraf-marquee[data-auraf-marquee="active"] { -webkit-mask-image:linear-gradient(to right, transparent, #000 12px); mask-image:linear-gradient(to right, transparent, #000 12px); animation:none } .auraf-marquee[data-auraf-marquee="active"] > .auraf-marquee-travel { animation:none; transform:translateX(calc(-1 * var(--auraf-marquee-range))) } }',
+            'html[data-auraf-theme-motion="off"] .auraf-marquee[data-auraf-marquee="active"] { -webkit-mask-image:linear-gradient(to right, transparent, #000 12px); mask-image:linear-gradient(to right, transparent, #000 12px); animation:none }',
+            'html[data-auraf-theme-motion="off"] .auraf-marquee[data-auraf-marquee="active"] > .auraf-marquee-travel { animation:none; transform:translateX(calc(-1 * var(--auraf-marquee-range))) }',
+            '@media (prefers-reduced-motion: reduce) { .auraf-card-marquee[data-auraf-marquee="active"] { -webkit-mask-image:linear-gradient(to right, transparent, #000 12px); mask-image:linear-gradient(to right, transparent, #000 12px); animation:none } .auraf-card-marquee[data-auraf-marquee="active"] > .auraf-marquee-travel { animation:none; transform:translateX(calc(-1 * var(--auraf-marquee-range))) } }',
+            'html[data-auraf-theme-motion="off"] .auraf-card-marquee[data-auraf-marquee="active"] { -webkit-mask-image:linear-gradient(to right, transparent, #000 12px); mask-image:linear-gradient(to right, transparent, #000 12px); animation:none }',
+            'html[data-auraf-theme-motion="off"] .auraf-card-marquee[data-auraf-marquee="active"] > .auraf-marquee-travel { animation:none; transform:translateX(calc(-1 * var(--auraf-marquee-range))) }',
             // Objects, not divs: a file lifts when the pointer is over it, and the
             // drawer shows a dashed grab-handle when it has keyboard focus.
             '.auraf-card { transition: transform var(--auraf-dur-1,120ms) cubic-bezier(0.2,0,0,1), box-shadow var(--auraf-dur-1,120ms) }',
@@ -4426,9 +6880,16 @@ const titleStyle = {
             '.auraf-thread[data-armed="true"] { opacity:1 }',
             '.auraf-thread[data-armed="true"] .auraf-thread-bar { height:40px; background: #f4f9ff }',
 	'.auraf-thread[data-armed="true"] .auraf-thread-glow { height:40px; opacity:.8 }',
-            '.auraf-thread:focus-visible { outline:none }',
-            '.auraf-thread:focus-visible .auraf-thread-bar { height:40px; background:#f4f9ff }',
+            '.auraf-search:focus-visible { outline:2px solid var(--dsw-alias-brand-primary); outline-offset:1px }',
+            '.auraf-thread:focus-visible { opacity:1; outline:2px solid ' + PAPER.accentText + '; outline-offset:2px; border-radius:4px }',
+            '.auraf-thread:focus-visible .auraf-thread-bar { height:40px; background:' + PAPER.accentText + ' }',
             '@keyframes auraf-thread-breathe { 0%,100% { opacity:.2; transform: translateY(-2px) } 50% { opacity:.6; transform: translateY(2px) } }',
+            // Quiet motion is not merely a slower animation. Pointer lifts, the
+            // breathing thread and running-title letter waves stop entirely; the
+            // static outlined dot and current-colour title still carry state.
+            'body[data-auraf-motion="off"] .auraf-card, body[data-auraf-motion="off"] .auraf-thread, body[data-auraf-motion="off"] .auraf-thread-bar, body[data-auraf-motion="off"] .auraf-menu-btn, body[data-auraf-motion="off"] .auraf-new-btn, body[data-auraf-motion="off"] .auraf-mini { transition:none !important }',
+            'body[data-auraf-motion="off"] .auraf-card:hover, body[data-auraf-motion="off"] .auraf-card:active, body[data-auraf-motion="off"] .auraf-mini:hover, body[data-auraf-motion="off"] .auraf-mini:active { transform:none !important }',
+            'body[data-auraf-motion="off"] .auraf-card, body[data-auraf-motion="off"] .auraf-thread-glow, body[data-auraf-motion="off"] .auraf-run-title i { animation:none !important }',
 // Manage-workspace is a discovery entry, not a secret: a hover-only 20px dot was
             // invisible in practice. It rests faintly visible and brightens on hover.
             '.auraf-menu-btn { position:absolute; top:8px; right:8px; width:20px; height:20px; padding:0; border:none; border-radius:6px; background:transparent; color: var(--dsw-alias-label-secondary); font-size:14px; line-height:18px; cursor:pointer; opacity:.45; transition: opacity var(--auraf-dur-1,120ms) }',
@@ -4464,11 +6925,13 @@ const titleStyle = {
             '.auraf-inbox-more { padding:4px 8px; color: var(--dsw-alias-label-secondary); font-size:11px }',
             '.auraf-ghost { font: inherit; font-size: 13px; line-height: 20px; padding: 2px 8px; border-radius: var(--auraf-r-pill, 999px); border: 1px dashed var(--dsw-alias-border-l2); background: transparent; color: var(--dsw-alias-label-secondary); cursor: pointer }',
             '.auraf-ghost:hover { color: var(--dsw-alias-label-primary); background: var(--auraf-layer-hover, rgba(0,0,0,0.04)) }',
+            '.auraf-undo-btn:hover:not(:disabled) { background: var(--auraf-layer-hover, rgba(0,0,0,0.04)) }',
+            '.auraf-undo-btn:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px }',
             '.auraf-chip { font: 10px/1.4 "Sarasa Term SC", ui-monospace, Consolas, monospace; letter-spacing: .6px; color: var(--dsw-alias-label-secondary); background: var(--dsw-alias-bg-layer-2); border: 1px solid var(--dsw-alias-border-l1); border-radius: 999px; padding: 2px 8px; cursor: pointer }',
             '.auraf-chip:hover { color: var(--dsw-alias-label-primary) }',
 '.auraf-status { margin-left: 2px; display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; border-radius: 999px; font-size: 10px; line-height: 16px; border: 1px solid transparent; flex: 0 0 auto; white-space: nowrap }',
             '.auraf-status-dot { width: 5px; height: 5px; border-radius: 999px; background: currentColor }',
-            '.auraf-status-running { color: #7cb8ff; border-color: color-mix(in srgb, #7cb8ff 35%, transparent) }',
+            '.auraf-status-running { color: var(--auraf-state-run, #1e5b78); border-color: color-mix(in srgb, var(--auraf-state-run, #1e5b78) 35%, transparent) }',
             '.auraf-status-new { color: var(--dsw-alias-brand-primary); border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 30%, transparent) }',
             '.auraf-prev { display:inline-flex; align-items:center; gap:6px; max-width:260px; padding:2px 8px; border-radius:999px; border:1px solid var(--dsw-alias-border-l1); background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size:12px; line-height:18px; cursor:pointer; white-space:nowrap; overflow:hidden }',
             '.auraf-prev:hover { color: var(--dsw-alias-label-primary); background: var(--auraf-layer-hover, rgba(0,0,0,0.04)) }',
@@ -4486,7 +6949,7 @@ const titleStyle = {
             '.auraf-mini:hover { transform: translateY(-1px); background: var(--auraf-surface-3, rgba(255,255,255,0.12)) }',
             // 蓝色只表示“在跑”：之前这抹蓝还兼着“当前会话”，于是没在跑的当前会话也在说
             // “运行中”，而在跑的其它项目却是灰的。当前用边框表达，状态用颜色表达。
-            '.auraf-mini[data-current="true"] { border-color: #9dcaff; font-weight: 600; background: var(--auraf-surface-2, rgba(255,255,255,0.06)) }',
+            '.auraf-mini[data-current="true"] { border-color: var(--auraf-state-run, #1e5b78); font-weight: 600; background: var(--auraf-surface-2, rgba(255,255,255,0.06)) }',
             '.auraf-mini[data-state="running"] { color: var(--auraf-state-run, #7cb8ff) }',
             '.auraf-mini[data-state="ask"] { color: var(--auraf-state-ask, #f2c94c) }',
             '.auraf-mini[data-state="new"] { color: var(--auraf-state-new, #34c759) }',
@@ -4504,22 +6967,18 @@ const titleStyle = {
 	// and the two meanings were competing on the same pill.
 	'.auraf-ind[data-kind="running"] { color: var(--auraf-state-run, #7cb8ff); animation: auraf-ind-pulse 1.8s ease-in-out infinite }',
 	// Running titles copy the compressed-process label: each character jumps in
-	// sequence with a warm-white halo. Pulse is a beat, not a fade — the dot keeps
-	// its own (smaller) pulse and nothing else about it changes.
+	// sequence with a warm halo. The title keeps the theme's own running ink;
+	// forcing white made it vanish on light paper and fight reduced motion.
 	'.auraf-run-title i { display:inline-block; white-space:pre; font-style:inherit; animation: auraf-run-char 2.3s ease-in-out infinite }',
-// Warm white, not blue: the crest is #fff3e2 with an amber halo. The blue in the
-// fold's own labels was inherited from a running-tint experiment and reads cold.
-'@keyframes auraf-run-char { 0%,100% { opacity:.6; transform:translateY(0); text-shadow:0 0 0 rgba(255,214,150,0) } 28% { opacity:1; color:#fff3e2; transform:translateY(-1.5px); text-shadow:0 0 10px rgba(255,214,150,.9) } 52% { opacity:.92; transform:translateY(0); text-shadow:0 0 0 rgba(255,214,150,0) } }',
+'@keyframes auraf-run-char { 0%,100% { opacity:.6; transform:translateY(0); text-shadow:0 0 0 rgba(255,214,150,0) } 28% { opacity:1; transform:translateY(-1.5px); text-shadow:0 0 10px rgba(255,214,150,.9) } 52% { opacity:.92; transform:translateY(0); text-shadow:0 0 0 rgba(255,214,150,0) } }',
             '.auraf-ind[data-kind="new"] { color: var(--auraf-state-new, #34c759) }',
             '.auraf-ind[data-kind="ask"] { color: var(--auraf-state-ask, #f2c94c) }',
             // The shape, not the motion, has to carry the state for these users.
-// Reduced motion drops the scale pulse but keeps the warm-white glow: the glow is
-// light, not movement, and without it a running session looks identical to idle.
-// The dot respects reduced motion (it becomes a hollow ring); the title keeps the
-// jump. The user asked for this exact gesture and it is the deck's only signal that
-// a row is running, so the motion stays even when the OS asks for less.
-'@media (prefers-reduced-motion: reduce) { .auraf-ind[data-kind="running"] { animation:none; background:transparent; box-shadow: inset 0 0 0 1.5px currentColor } }',
+// Reduced motion drops the pulse and leaves the outlined dot plus the state
+// title. It is a preference, not an invitation to keep animating the title.
+            '@media (prefers-reduced-motion: reduce) { .auraf-card, .auraf-thread, .auraf-thread-bar, .auraf-menu-btn, .auraf-new-btn, .auraf-mini { transition:none !important } .auraf-card:hover, .auraf-card:active, .auraf-mini:hover, .auraf-mini:active { transform:none !important } .auraf-card, .auraf-thread-glow, .auraf-run-title i { animation:none !important } .auraf-ind[data-kind="running"] { animation:none; background:transparent; box-shadow: inset 0 0 0 1.5px currentColor } }',
             '.auraf-ind[data-kind="running"][data-motion="off"] { animation:none; background:transparent; box-shadow: inset 0 0 0 1.5px currentColor }',
+            '.auraf-run-title[data-motion="off"] i { animation:none !important }',
             // Only rows that carry an indicator lose 16px of label width; idle rows
             // keep the old footprint so the deck does not visibly shift per state.
 '.auraf-mini-n { margin:0 4px 0 1px; font-size:10px; line-height:1; color:var(--auraf-state-run,#7cb8ff); font-variant-numeric:tabular-nums; opacity:.95 }',
@@ -4571,6 +7030,31 @@ const titleStyle = {
             '  .auraf-ghost { min-height: 34px; padding: 6px 14px }',
             '  [data-auraf-help] { width: 30px !important; height: 30px !important; font-size: 14px !important }',
             '}',
+            '.auraf-home { margin:16px 0 0; padding:16px 18px 17px; border:1px solid var(--dsw-alias-border-l1); border-radius:var(--auraf-r-card,12px); background:var(--dsw-alias-bg-layer-1) }',
+            '.auraf-home-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap }',
+            '.auraf-home-copy { flex:1 1 240px; min-width:0 }',
+            '.auraf-home-kicker { color:var(--dsw-alias-label-secondary); font-size:10px; font-weight:700; letter-spacing:.09em }',
+            '.auraf-home-title { margin:4px 0 3px; color:var(--dsw-alias-label-primary); font-size:21px; line-height:1.3; font-weight:650 }',
+            '.auraf-home-sub { margin:0; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:1.65 }',
+            '.auraf-home-sub [data-auraf-home-away="true"] { color:var(--dsw-alias-label-primary); font-weight:600 }',
+            '.auraf-home-grid { display:grid; gap:10px; margin-top:14px }',
+            '.auraf-home-card { display:flex; flex-direction:column; align-items:stretch; gap:7px; min-width:0; width:100%; margin:0; padding:13px 14px; text-align:left; font:inherit; color:inherit; cursor:pointer; border:1px solid var(--dsw-alias-border-l1); border-radius:var(--auraf-r-card,12px); background:var(--dsw-alias-bg-base,var(--dsw-alias-bg-layer-1)); transition:border-color .16s ease, background-color .16s ease }',
+            '.auraf-home-card:hover { border-color:var(--auraf-accent,currentColor); background:var(--dsw-alias-bg-layer-2) }',
+            '.auraf-home-card:focus-visible { outline:2px solid var(--auraf-accent,currentColor); outline-offset:2px }',
+            '.auraf-home-card-top { display:flex; align-items:center; justify-content:space-between; gap:8px; min-width:0 }',
+            '.auraf-home-project { color:var(--dsw-alias-label-secondary); font-size:10px; font-weight:650; letter-spacing:.04em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }',
+            '.auraf-home-now { flex:none; color:var(--auraf-accent-text,var(--dsw-alias-label-primary)); font-size:10px; line-height:1.4 }',
+            '.auraf-home-session-title { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; color:var(--dsw-alias-label-primary); font-size:14px; font-weight:650; line-height:1.5; overflow-wrap:anywhere }',
+            '.auraf-home-task { display:flex; flex-direction:column; gap:5px; min-width:0 }',
+            '.auraf-home-task-line { display:flex; align-items:baseline; justify-content:space-between; gap:8px; min-width:0 }',
+            '.auraf-home-task-title { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--dsw-alias-label-secondary); font-size:11.5px }',
+            '.auraf-home-percent { flex:none; color:var(--dsw-alias-label-primary); font-size:11px; font-variant-numeric:tabular-nums }',
+            '.auraf-home-track { display:block; height:4px; overflow:hidden; border-radius:99px; background:var(--dsw-alias-bg-layer-3,var(--dsw-alias-bg-layer-2)) }',
+            '.auraf-home-fill { display:block; height:100%; border-radius:inherit; background:var(--auraf-accent,#c0491f) }',
+            '.auraf-home-next { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--dsw-alias-label-secondary); font-size:11px; line-height:1.55 }',
+            '.auraf-home-meta { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--dsw-alias-label-secondary); font-size:10.5px; line-height:1.5 }',
+            '.auraf-home-cta { margin-top:auto; color:var(--auraf-accent-text,var(--dsw-alias-label-primary)); font-size:11.5px; font-weight:600; line-height:1.5 }',
+            '@media (max-width:720px) { .auraf-home { padding:14px 14px 15px } .auraf-home-title { font-size:19px } }',
           ].join('\n')
           document.head.appendChild(style)
           ctx.effect(() => () => style.remove())
@@ -4579,6 +7063,7 @@ const titleStyle = {
         const openSession = (sessionId) => {
           // Opening a session is the acknowledgement; focus alone keeps the dot lit.
           if (attentionPending) notifyAttention('clear', 0)
+          rememberSessionOpened(sessionId)
           return ctx.uiWorkspace.openSession(sessionId)
         }
 
@@ -4650,6 +7135,23 @@ const titleStyle = {
           }
         }, 'aurafolio: 崩溃记录')
 
+        // The official sidebar, restore and our cards all change this same
+        // current binding. Keep the local "last opened" fact independent of
+        // which door the user entered through.
+        if (ctx.uiSession && ctx.uiSession.adapter && ctx.uiSession.adapter.current) {
+          const currentBinding = ctx.uiSession.adapter.current
+          const rememberCurrentSession = () => {
+            try {
+              const key = currentBinding.getSnapshot().key
+              if (typeof key === 'string' && key) rememberSessionOpened(key)
+            } catch (_noBinding) {}
+          }
+          ctx.effect(() => {
+            rememberCurrentSession()
+            return currentBinding.subscribe(rememberCurrentSession)
+          }, 'aurafolio: 记录实际打开的会话')
+        }
+
         ctx.slots.inject('main', () => {
           const disposers = []
           window.__aurafSlots = { stack: 'pending', remote: 'pending', ipv6: 'pending' }
@@ -4659,20 +7161,40 @@ const titleStyle = {
                 {
                   name: 'main',
                   key: PANEL_ID,
-                inject: () => ({
-                  openSession,
-                  formatRelative,
-                  prefs: ctx.aurafolio.prefs,
-                  archiveSession: (sessionId) => ctx.uiWorkspace.archiveSession(sessionId),
-                  removeWorkspace: (workspaceId) => ctx.workspaces.delete(workspaceId),
-                  startSession: (workspaceId) => startBlankSession(workspaceId, ctx.uiWorkspace),
-                  moveSession: (sessionId, targetWorkspaceId) => ctx.workspaces.insertSessionBefore(targetWorkspaceId, sessionId),
-                  createWorkspace: async () => {
-                    const dir = await ctx.uiWorkspace.pickDirectory()
-                    if (dir) await ctx.workspaces.create({ path: dir })
-                  },
-                }),
-              },
+                  inject: () => ({
+                    openSession,
+                    openWelcome: () => ctx.layout.selectPanel(null),
+                    refreshProjections:
+                      ctx.sessions && typeof ctx.sessions.refreshProjections === 'function'
+                        ? (sessionId) => ctx.sessions.refreshProjections(sessionId)
+                        : undefined,
+                    formatRelative,
+                    prefs: ctx.aurafolio.prefs,
+                    archiveSession: (sessionId, options) => ctx.uiWorkspace.archiveSession(sessionId, options),
+                    unarchiveSession:
+                      typeof ctx.uiWorkspace.unarchiveSession === 'function'
+                        ? (sessionId) => ctx.uiWorkspace.unarchiveSession(sessionId)
+                        : undefined,
+                    renameWorkspace: async (workspaceId, title) => {
+                      try {
+                        await ctx.workspaces.rename(workspaceId, title)
+                        return true
+                      } catch (error) {
+                        console.error('[aurafolio] workspace rename failed:', error)
+                        showPathToast('重命名失败：' + String((error && error.message) || error))
+                        return false
+                      }
+                    },
+                    removeWorkspace: (workspaceId) => ctx.workspaces.delete(workspaceId),
+                    startSession: (workspaceId) => startBlankSession(workspaceId, ctx.uiWorkspace),
+                    moveSession: (sessionId, targetWorkspaceId) => ctx.workspaces.insertSessionBefore(targetWorkspaceId, sessionId),
+                    createWorkspace: async () => {
+                      const dir = await ctx.uiWorkspace.pickDirectory()
+                      if (dir) await ctx.workspaces.create({ path: dir })
+                    },
+                    notify: showPathToast,
+                  }),
+                },
                 StackPanel,
               ),
             )
@@ -4680,18 +7202,6 @@ const titleStyle = {
           } catch (err) {
             window.__aurafSlots.stack = String((err && err.message) || err)
             console.error('[aurafolio] stack panel registration failed', err)
-          }
-          try {
-            disposers.push(
-              ctx.slots.register(
-                { name: 'main', key: REMOTE_PANEL_ID, inject: () => ({ openStack: () => ctx.layout.selectPanel(PANEL_ID) }) },
-                RemotePanel,
-              ),
-            )
-            window.__aurafSlots.remote = 'ok'
-          } catch (err) {
-            window.__aurafSlots.remote = String((err && err.message) || err)
-            console.error('[aurafolio] remote panel registration failed', err)
           }
           return () => {
             for (const dispose of disposers) {
@@ -4764,6 +7274,15 @@ const titleStyle = {
                 window.__aurafLog = window.__aurafLog || []
                 window.__aurafLog.push({ at: Date.now(), ev: eventName })
               } catch (_noWindow) {}
+            }
+            if (!motionEnabled()) {
+              try {
+                ctx.layout.selectPanel(PANEL_ID)
+              } catch (err) {
+                console.error('[aurafolio] selectPanel failed', err)
+              }
+              log('close:motion-off')
+              return
             }
             const pane = conversationPane()
             const stored = (() => {
@@ -5110,9 +7629,30 @@ const titleStyle = {
         // even when the stack panel and the conversation are both off-screen.
         ctx.slots.inject('shell.overlay', () => {
           try {
-            return ctx.slots.register({ name: 'shell.overlay', id: 'aurafolio-attn', order: 1000 }, AttentionWatcher)
+            return ctx.slots.register({
+              name: 'shell.overlay', id: 'aurafolio-attn', order: 1000,
+              inject: () => ({ sounds: ctx.aurafolio && ctx.aurafolio.sounds }),
+            }, AttentionWatcher)
           } catch (err) {
             console.error('[aurafolio] attention watcher registration failed', err)
+            return () => {}
+          }
+        })
+
+        // The phone dialog is not a route. Keep its host at frame level so the
+        // selected main panel (conversation, project stack, anything else)
+        // remains mounted, with its scroll position and local state intact.
+        ctx.slots.inject('shell.overlay', () => {
+          try {
+            const dispose = ctx.slots.register(
+              { name: 'shell.overlay', id: 'aurafolio-remote', order: 900 },
+              RemotePopupHost,
+            )
+            window.__aurafSlots.remote = 'ok'
+            return dispose
+          } catch (err) {
+            window.__aurafSlots.remote = String((err && err.message) || err)
+            console.error('[aurafolio] remote popup host registration failed', err)
             return () => {}
           }
         })
@@ -5139,6 +7679,15 @@ const titleStyle = {
         const MiniWorkspaceSwitch = (props) => {
         const [open, setOpen] = React.useState(false)
         const deckRef = React.useRef(null)
+          // The deck menu is a real body-portal menu. Keyboard focus has to be
+          // able to enter it, move inside it, and return to the pill that opened it.
+          const deckMenuRef = React.useRef(null)
+          const deckMenuOpenerRef = React.useRef(null)
+          const deckMenuFocusRef = React.useRef(0)
+          const deckMenuFocusAfterRenderRef = React.useRef(null)
+          const suppressDeckFocusOpenRef = React.useRef(false)
+          const deckMenuOpenRef = React.useRef(open)
+          deckMenuOpenRef.current = open
           const closeTimer = React.useRef(null)
           // The ask card is a body-level fixed overlay (the header clips in-flow
           // children), so its lifetime is managed by hand.
@@ -5179,7 +7728,7 @@ const titleStyle = {
               if (node && node.parentNode) node.parentNode.removeChild(node)
             }
           }, [prefs])
-          const motionOn = !prefs || typeof prefs.get !== 'function' || prefs.get().motion !== false
+          const motionOn = motionEnabled(prefs)
           let current = ''
           try {
             // Only a real slot prop counts. A cached "last opened" id marks the wrong
@@ -5212,7 +7761,7 @@ const titleStyle = {
             for (const workspace of items) {
               for (const sessionId of workspace.sessionIds || []) {
                 const session = byId[sessionId]
-                if (session && session.running === true) return true
+                if (session && (session.running === true || Number(session.runningSubagents) > 0)) return true
               }
             }
             return false
@@ -5226,7 +7775,7 @@ const titleStyle = {
                 if (!session) continue
                 // Blank rows say only "新会话": useless in a switcher, so skip them.
                 if (session.blank === true) continue
-                const title = shortTitle(session)
+                const title = titleOf(session)
                 if (title === '新会话' || title === '') continue
                 const at = updatedAtMs(session)
                 if (latest === null || at > latest.at) latest = { id: sessionId, at, session, title }
@@ -5244,6 +7793,7 @@ const titleStyle = {
                 const isAsk = !!(pending && ASK_KINDS[pending.kind] === true)
                 const isRunning =
                   (session.running === true) ||
+                  Number(session.runningSubagents) > 0 ||
                   (status && status.running === true)
                 const sessionAt = updatedAtMs(session)
                 const isCurrent = sessionId === current
@@ -5255,7 +7805,7 @@ const titleStyle = {
                 if (isAsk) state = 'ask'
                 else if (isRunning) state = 'running'
                 else if (unread) state = 'new'
-                const title = shortTitle(session)
+                const title = titleOf(session)
                 const isLatest = latest !== null && latest.id === sessionId
                 // Blank sessions and "新会话" titles are noise in a switcher, but a
                 // running one still belongs here.
@@ -5418,7 +7968,7 @@ const titleStyle = {
               'font:12px/1.5 ui-sans-serif,system-ui,"Segoe UI",sans-serif;text-align:left'
             const head = document.createElement('div')
             head.style.cssText =
-              'display:flex;align-items:center;gap:6px;margin-bottom:6px;font-weight:600;color:#f2c94c'
+        'display:flex;align-items:center;gap:6px;margin-bottom:6px;font-weight:600;color:var(--auraf-state-ask, #75540f)'
             const headDot = document.createElement('span')
             headDot.className = 'auraf-ind'
             headDot.dataset.kind = 'ask'
@@ -5525,12 +8075,14 @@ const titleStyle = {
           // its overflow, so an in-flow dropdown is cut in half (that is exactly what
           // the first attempt did).
           React.useEffect(() => {
+            deckMenuRef.current = null
             if (!open) return undefined
             const anchor = deckRef.current
             if (!anchor) return undefined
             const rect = anchor.getBoundingClientRect()
             const menu = document.createElement('div')
             menu.setAttribute('data-auraf-deck-menu', 'true')
+            menu.id = 'auraf-deck-menu'
             // 一个浮层菜单要有名字和角色，读屏才不是"一组匿名按钮"。
             menu.setAttribute('role', 'menu')
             menu.setAttribute('aria-label', '按项目切换最近会话')
@@ -5555,6 +8107,8 @@ const titleStyle = {
             const addRow = (label, state, current, onClick, level) => {
               const row = document.createElement('button')
               row.type = 'button'
+              row.setAttribute('role', 'menuitem')
+              row.tabIndex = -1
               // The parent must read as the parent. Level 1 is the strong row
               // (12px, 600, primary); the sessions hang under it with a guide line,
               // lighter type and an indent, so the shape says which is which.
@@ -5574,20 +8128,24 @@ const titleStyle = {
               dot.dataset.motion = motionOn ? 'on' : 'off'
               dot.setAttribute('aria-hidden', 'true')
               if (state !== 'ask' && state !== 'running' && state !== 'new') dot.style.visibility = 'hidden'
-              const text = document.createElement('span')
+              const titleWrap = document.createElement('span')
+              titleWrap.className = 'auraf-marquee'
               // A running title owns its own colour through the animation; letting the
               // "current session" tint through made the crest interpolate from blue to
               // warm white — which is why it still looked blue.
-              text.style.cssText =
-                'flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' +
-                (current && state !== 'running' ? ';color:#9dcaff' : '')
+              titleWrap.style.cssText =
+                'flex:1 1 auto;min-width:0' +
+                (current && state !== 'running' ? ';color:var(--auraf-state-run, #1e5b78)' : '')
+              const text = document.createElement('span')
+              text.className = 'auraf-marquee-travel'
+              text.dataset.motion = motionOn ? 'on' : 'off'
               // Only the SESSION row pulses: the workspace row is the container, and
               // its state is an aggregate (it says "this project has work", not "this
               // row is working"). Animating both made the whole list look alive.
               if (state === 'running' && level === 1) {
                 // Same gesture as the fold's category labels: characters pressed in
                 // sequence, warm-white halo at the crest.
-                text.className = 'auraf-run-title'
+                text.classList.add('auraf-run-title')
                 const chars = Array.from(String(label))
                 chars.forEach((character, index) => {
                   const glyph = document.createElement('i')
@@ -5598,7 +8156,12 @@ const titleStyle = {
               } else {
                 text.textContent = label
               }
-              row.append(dot, text)
+              titleWrap.append(text)
+              if (level === 1) {
+                titleWrap.addEventListener('pointerenter', marqueePointerEnter)
+                titleWrap.addEventListener('pointerleave', marqueePointerLeave)
+              }
+              row.append(dot, titleWrap)
               row.addEventListener('mouseenter', () => {
                 row.style.background = 'var(--dsw-alias-bg-layer-2)'
               })
@@ -5664,6 +8227,30 @@ menu.addEventListener('mouseenter', () => {
               if (closeTimer.current) clearTimeout(closeTimer.current)
               closeTimer.current = setTimeout(() => setOpen(false), 220)
             })
+            const menuItems = () => Array.from(menu.querySelectorAll('[role="menuitem"]'))
+            const setRoving = (items, index) => {
+              deckMenuFocusRef.current = index
+              items.forEach((item, itemIndex) => { item.tabIndex = itemIndex === index ? 0 : -1 })
+            }
+            const itemList = menuItems()
+            itemList.forEach((item, index) => {
+              item.addEventListener('focus', () => setRoving(itemList, index))
+            })
+            menu.addEventListener('keydown', (event) => {
+              const items = menuItems()
+              const index = items.indexOf(document.activeElement)
+              if (index < 0) return
+              let next = -1
+              if (event.key === 'ArrowDown') next = (index + 1) % items.length
+              else if (event.key === 'ArrowUp') next = (index - 1 + items.length) % items.length
+              else if (event.key === 'Home') next = 0
+              else if (event.key === 'End') next = items.length - 1
+              if (next < 0) return
+              event.preventDefault()
+              event.stopPropagation()
+              setRoving(items, next)
+              items[next].focus()
+            })
             // 触屏没有 mouseleave：点在菜单外的地方必须收起，否则菜单会一直停在屏幕上。
             const onOutsidePointerDown = (event) => {
               const target = event.target
@@ -5676,18 +8263,49 @@ menu.addEventListener('mouseenter', () => {
             // 键盘也要能收起：这组菜单只认"指针离开"和"点外部"，用键盘走到这里的人
             // 之前只能靠移动鼠标才能关闭它。Esc 是这类浮层的通行约定。
             const onMenuKeyDown = (event) => {
-              if (event.key !== 'Escape') return
-              event.preventDefault()
-              event.stopPropagation()
-              closeAskCard()
-              setOpen(false)
+              if (event.key === 'Escape') {
+                event.preventDefault()
+                event.stopPropagation()
+                closeAskCard()
+                setOpen(false)
+                return
+              }
+              if (event.key === 'Tab' && menu.contains(document.activeElement)) {
+                // A menu is not a modal. Tab leaves it and returns the reader to
+                // the control that opened it; a second Tab continues from there.
+                event.preventDefault()
+                event.stopPropagation()
+                setOpen(false)
+              }
             }
             document.addEventListener('keydown', onMenuKeyDown, true)
             document.body.appendChild(menu)
+            deckMenuRef.current = menu
+            const wanted = deckMenuFocusAfterRenderRef.current
+            if (wanted !== null) {
+              deckMenuFocusAfterRenderRef.current = null
+              const index = wanted === 'first' ? 0 : wanted === 'last' ? itemList.length - 1 : Math.max(0, Math.min(wanted, itemList.length - 1))
+              if (itemList[index]) {
+                setRoving(itemList, index)
+                itemList[index].focus()
+              }
+            }
             return () => {
               document.removeEventListener('pointerdown', onOutsidePointerDown, true)
               document.removeEventListener('keydown', onMenuKeyDown, true)
               if (closeTimer.current) clearTimeout(closeTimer.current)
+              const activeIndex = itemList.indexOf(document.activeElement)
+              if (activeIndex >= 0) {
+                if (deckMenuOpenRef.current) deckMenuFocusAfterRenderRef.current = activeIndex
+                else {
+                  const opener = deckMenuOpenerRef.current
+                  if (opener && opener.isConnected) {
+                    suppressDeckFocusOpenRef.current = true
+                    opener.focus()
+                  }
+                }
+              }
+              if (deckMenuRef.current === menu) deckMenuRef.current = null
               if (menu.parentNode) menu.parentNode.removeChild(menu)
             }
           }, [open, signature])
@@ -5723,9 +8341,16 @@ menu.addEventListener('mouseenter', () => {
                 closeTimer.current = setTimeout(() => setOpen(false), 220)
               },
               onFocus: () => {
+                if (suppressDeckFocusOpenRef.current) {
+                  suppressDeckFocusOpenRef.current = false
+                  return
+                }
                 if (!hoverAsk.current) setOpen(true)
               },
-              onBlur: () => {
+              onBlur: (event) => {
+                const next = event.relatedTarget
+                if (next && ((deckRef.current && deckRef.current.contains(next)) ||
+                    (deckMenuRef.current && deckMenuRef.current.contains(next)))) return
                 setOpen(false)
                 closeAskCard()
               },
@@ -5749,7 +8374,7 @@ menu.addEventListener('mouseenter', () => {
               // 同一张底：只有这一轮是本次页面看着开跑的，秒表才出场。
               const pillClocked = (row.running || []).some((entry) => runningClocked(entry.id))
               const title =
-                projectLabel(row.workspace) + ' · ' + (row.latest.title || shortTitle(row.latest.session)) +
+                projectLabel(row.workspace) + ' · ' + (row.latest.title || titleOf(row.latest.session)) +
                 (stateText ? ' · ' + stateText : '')
               const visible = indicator.kind === 'ask' || indicator.kind === 'running' || indicator.kind === 'new'
               return h(
@@ -5763,9 +8388,13 @@ menu.addEventListener('mouseenter', () => {
                   style: { zIndex: String(40 - index) },
                   title,
                   'aria-label':
-                    projectLabel(row.workspace) + '：' + (row.latest.title || shortTitle(row.latest.session)) +
+                    projectLabel(row.workspace) + '：' + (row.latest.title || titleOf(row.latest.session)) +
                     (stateText ? '，' + stateText : ''),
+                  'aria-haspopup': 'menu',
+                  'aria-expanded': open ? 'true' : 'false',
+                  'aria-controls': open ? 'auraf-deck-menu' : undefined,
                   onMouseEnter: (event) => {
+                    deckMenuOpenerRef.current = event.currentTarget
                     if (indicator.kind === 'ask') openAsk(indicator, event.currentTarget)
                     else {
                       hoverAsk.current = false
@@ -5776,10 +8405,36 @@ menu.addEventListener('mouseenter', () => {
                     if (indicator.kind === 'ask') leaveAsk()
                   },
                   onFocus: (event) => {
+                    if (suppressDeckFocusOpenRef.current) return
+                    deckMenuOpenerRef.current = event.currentTarget
                     if (indicator.kind === 'ask') openAsk(indicator, event.currentTarget)
                   },
-                  onBlur: () => {
+                  onBlur: (event) => {
+                    const next = event.relatedTarget
+                    if (next && ((deckRef.current && deckRef.current.contains(next)) ||
+                        (deckMenuRef.current && deckMenuRef.current.contains(next)))) return
                     if (indicator.kind === 'ask') leaveAsk()
+                  },
+                  onKeyDown: (event) => {
+                    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+                    event.preventDefault()
+                    event.stopPropagation()
+                    deckMenuOpenerRef.current = event.currentTarget
+                    if (indicator.kind === 'ask') {
+                      hoverAsk.current = false
+                      closeAskCard()
+                    }
+                    const menu = deckMenuRef.current
+                    const items = menu ? Array.from(menu.querySelectorAll('[role="menuitem"]')) : []
+                    if (items.length > 0) {
+                      const index = event.key === 'ArrowDown' ? 0 : items.length - 1
+                      items.forEach((item, itemIndex) => { item.tabIndex = itemIndex === index ? 0 : -1 })
+                      deckMenuFocusRef.current = index
+                      items[index].focus()
+                    } else {
+                      deckMenuFocusAfterRenderRef.current = event.key === 'ArrowDown' ? 'first' : 'last'
+                      setOpen(true)
+                    }
                   },
                   // 触屏没有 hover：点一枚「在等你回答」的胶囊，第一下必须打开决策卡
                   // （否则 iPhone 上那张卡永远不出现、Android 上刚出现就被跳转掐掉），
@@ -5882,105 +8537,35 @@ menu.addEventListener('mouseenter', () => {
           /* non-browser harness */
         }
 
-        // 手机首屏：DSH 的空白页只有一个空输入框，而「项目栈」入口在收起的侧栏里 ——
-        // 手机用户第一眼是一间没有桌子的房间（真机实测：Galaxy S25 打开远程页只看到
-        // 「探索未至之境 / 选择一个工作区开始」）。没有会话在屏幕上时直接落到项目栈；
-        // 桌面宽窗保持官方行为不变，有会话时也不抢。
-        ctx.effect(() => {
-          // 手机的定位是桌面的远程视图，不是独立客户端：远程页是一个**新**客户端，
-          // 它没有"当前会话"，官方就给一间空房间（真机 S25 实测：只有「探索未至之境」
-          // 和一个空输入框）。第一次打开时先给桌子，每标签页只做一次——之后的导航归用户，
-          // HMR 重跑 apply 也不会再把正在看会话的人拽回面板。
-          //
-          // 不再用 DOM 猜"有没有会话"：空状态本身也渲染在会话容器里，DOM 判不出来。
-          const NARROW_QUERY = '(max-width: 720px)'
-          const DESK_FLAG = 'auraf.desk.auto'
-          const openDeskOnce = () => {
-            try {
-              if (!window.matchMedia || !window.matchMedia(NARROW_QUERY).matches) return
-              if (window.sessionStorage.getItem(DESK_FLAG) === '1') return
-              if (typeof ctx.layout.selectPanel !== 'function') return
-              ctx.layout.selectPanel(PANEL_ID)
-              window.sessionStorage.setItem(DESK_FLAG, '1')
-            } catch (error) {
-              console.warn('[aurafolio] 手机首屏未能打开项目栈:', (error && error.message) || error)
-            }
-          }
-          // Owned by this plugin scope: disposing before the 600ms elapses cancels
-          // the auto-open instead of firing it against a re-applied rail.
-          const timer = setTimeout(openDeskOnce, 600)
-          return () => clearTimeout(timer)
-        }, 'aurafolio: 手机首屏自动打开项目栈')
+        // 默认首页：官方首屏在桌面是一间只有输入框的空房间，在手机连入口都收在侧栏。
+        // 每次真实页面加载/刷新（新的 window）给「项目栈」一次机会；同一文档内
+        // HMR 重跑不再抢，用户先有输入或已选其它主面板时让位。文档级状态由
+        // armHomeAuto 持有，清理发生在定时器未触发时会释放本次认领。
+        ctx.effect(
+          () => armHomeAuto(
+            window,
+            ctx.layout,
+            PANEL_ID,
+            undefined,
+            ctx.uiSession && ctx.uiSession.adapter ? ctx.uiSession.adapter.current : null,
+          ),
+          'aurafolio: 每次页面加载自动打开项目栈首页',
+        )
 
         // 侧栏项目色点已下线（用户：太丑）。侧栏回到官方布局：标题直接占满行，
         // “这条属于哪个项目”改由项目栈面板表达，不再用人盯一排小圆点。
 
-        // Phone access lives where features are looked for: the left rail, right
-        // under 项目栈 — not in a tray menu. It is one entry: both connection
-        // modes are a choice inside the panel. The `remotePanel` gate disposes and
-        // reinjects the row at most once, so a prefs echo cannot duplicate it.
-        let phoneEntriesDispose = null
-        let phoneEntriesMounted = false
-        const phoneEntries = [{ id: REMOTE_PANEL_ID, order: 31, label: '手机远程', icon: PhoneIcon }]
-        const mountPhoneEntries = () => {
-          if (phoneEntriesMounted) return
-          phoneEntriesMounted = true
-          try {
-            phoneEntriesDispose = ctx.slots.inject('sidebar.panellist', () => {
-              const registered = []
-              for (const entry of phoneEntries) {
-                try {
-                  registered.push(
-                    ctx.slots.register(
-                      { name: 'sidebar.panellist', id: entry.id, order: entry.order, label: () => entry.label },
-                      entry.icon,
-                    ),
-                  )
-                } catch (err) {
-                  console.error('[aurafolio] ' + entry.label + ' sidebar entry failed', err)
-                }
-              }
-              return () => {
-                for (const dispose of registered) {
-                  try {
-                    dispose()
-                  } catch (_disposed) {}
-                }
-              }
-            })
-          } catch (err) {
-            phoneEntriesDispose = null
-            phoneEntriesMounted = false
-            console.error('[aurafolio] phone sidebar entries inject failed', err)
-          }
-        }
-        const unmountPhoneEntries = () => {
-          if (!phoneEntriesMounted) return
-          phoneEntriesMounted = false
-          const dispose = phoneEntriesDispose
-          phoneEntriesDispose = null
-          if (typeof dispose !== 'function') return
-          try {
-            dispose()
-          } catch (err) {
-            console.error('[aurafolio] phone sidebar entries dispose failed', err)
-          }
-        }
-        // Without a preference store there is no gate: keep the entries as they were.
-        const featurePrefs = ctx.aurafolio && ctx.aurafolio.prefs
-        const remotePanelOn = (snapshot) => !snapshot || snapshot.remotePanel !== false
-        if (!featurePrefs || typeof featurePrefs.get !== 'function' || remotePanelOn(featurePrefs.get())) {
-          mountPhoneEntries()
-        }
-        if (featurePrefs && typeof featurePrefs.subscribe === 'function') {
-          ctx.effect(
-            () =>
-              featurePrefs.subscribe((snapshot) => {
-                if (remotePanelOn(snapshot)) mountPhoneEntries()
-                else unmountPhoneEntries()
-              }),
-            'aurafolio: 手机远程 sidebar gate',
+        // Phone access is a real entry, not a cosmetic visibility preference.
+        // Its former display switch was removed with the generic feature registry.
+        try {
+          ctx.slots.inject('sidebar.panellist', () =>
+            ctx.slots.register(
+              { name: 'sidebar.panellist', id: REMOTE_PANEL_ID, order: 31, label: () => '手机远程' },
+              PhoneIcon,
+            ),
           )
+        } catch (err) {
+          console.error('[aurafolio] phone sidebar entry failed', err)
         }
       },
     }

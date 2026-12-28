@@ -11,26 +11,24 @@
 //   C5.3  single instance
 //   C5.4  restart with backoff; local reconnect page while dsh is away
 //   C5.5  tray, autostart toggle, window-state memory
-//   C5.6  version gate against launcher/known-good.json
-//   D1    first-run bootstrap: create the profile, install the bundle packages
+//   C5.6  version gate against the shipped engines.dsh range (known-good is advice)
+//   D1    bootstrap the shared web profile (plugin add initializes it) and install the bundle packages
 const { app, BrowserWindow, Menu, Tray, dialog, nativeImage, session, nativeTheme, shell } = require('electron')
 const platform = require('./platform')
 const { createRemote, shouldAutoResume } = require('./remote')
 const { createUnreadStore } = require('./unread-store')
 const ipv6 = require('./ipv6')
+const { createUpdater, isNsisInstall } = require('./update')
+const { parseVersion, satisfiesDsh, readSupportRange } = require('./dsh-compat')
+const { resolveHome } = require('./dsh-home')
 const fs = require('node:fs')
 const net = require('node:net')
 const path = require('node:path')
-// Loaded per call, not once at startup: bridge.js and workspace-scope.js are the
-// parts that will change most often, and a cached require would make every
-// change need another restart.
+// Loaded per call, not once at startup so a page reload picks up bridge edits.
 const BRIDGE_PATH = require.resolve('./bridge')
 const SCOPE_PATH = require.resolve('./workspace-scope')
 function loadBridge() {
   try {
-    // bridge.js requires workspace-scope.js; drop both so a page reload picks up
-    // scope edits too, not just bridge edits.
-    delete require.cache[SCOPE_PATH]
     delete require.cache[BRIDGE_PATH]
     return require(BRIDGE_PATH)
   } catch (error) {
@@ -44,60 +42,36 @@ function loadScope() {
   return require(SCOPE_PATH)
 }
 
-const PROFILE = process.env.AURAFOLIO_PROFILE || 'aurafolio'
-// Share the user's existing DSH home when there is one: that is what makes the
-// launcher a replacement for the browser rather than a second, empty world
-// (same sessions, same credentials). A machine without dsh gets an app-owned one.
-const HOME =
+// Default to the browser's shipped `web` profile, so the browser and desktop share
+// one set of sessions, credentials, pstack/model settings and plugin selections.
+// AURAFOLIO_PROFILE stays as an explicit override for development or a custom profile.
+const PROFILE = process.env.AURAFOLIO_PROFILE || 'web'
+// DSH reserves these shipped profile names: --from-default-profile refuses them as a
+// target. Keep this in sync with @deepseek-ai/dsh-official-bundles PROFILE_TEMPLATES.
+// Only the explicit custom-profile path below consults it; the default `web` path
+// lets `dsh plugin add` initialize the user layer from the shipped template.
+const SHIPPED_PROFILES = new Set(['acp', 'web', 'headless', 'sdk', 'sdk-preset', 'sdk-minimal'])
+// Share the browser's ~/.dsh. An older launcher-owned home is adopted into it
+// after the exclusive-Host check in tryStart, when no live Host owns that home.
+const SHARED_DSH_HOME = path.join(platform.homeDir(), '.dsh')
+const FOLO_DSH_HOME = path.join(platform.appDataDir(), 'AuraFolio', 'dsh-home')
+let HOME =
   process.env.AURAFOLIO_HOME ||
-  (fs.existsSync(path.join(platform.homeDir(), '.dsh'))
-    ? path.join(platform.homeDir(), '.dsh')
-    : path.join(platform.appDataDir(), 'AuraFolio', 'dsh-home'))
-// AuraFolio's own state (review switch, loop tasks) must live under the SAME home
-// the Host reads: the review plugin reads <DSH_HOME>/aurafolio/review.json. The old
-// constant was built from ~/.dsh regardless of HOME, so the switch was written where
-// nothing reads it — and its mkdir created ~/.dsh, silently changing the home a
-// later launch would pick.
-const AURAFOLIO_HOME = path.join(HOME, 'aurafolio')
-
-// 独立审查的读写面（与宿主插件同一份文件）：徽标只读结论，设置页只写开关。
-function reviewRead() {
-  const out = { enabled: true, auto: true, minIntervalMs: 60000, reviews: [] }
-  try {
-    const cfg = JSON.parse(fs.readFileSync(path.join(AURAFOLIO_HOME, 'review.json'), 'utf8'))
-    out.enabled = cfg.enabled !== false
-    out.auto = cfg.auto !== false
-    out.minIntervalMs = Number(cfg.minIntervalMs) > 0 ? Number(cfg.minIntervalMs) : 60000
-  } catch (_noSwitch) {}
-  try {
-    const lines = fs.readFileSync(path.join(AURAFOLIO_HOME, 'reviews.jsonl'), 'utf8').trim().split('\n').filter(Boolean).slice(-20)
-    for (const line of lines) {
-      try { out.reviews.push(JSON.parse(line)) } catch (_badLine) {}
-    }
-  } catch (_noReviews) {}
-  return out
-}
-function reviewSet(enabled) {
-  const current = reviewRead()
-  try {
-    fs.mkdirSync(AURAFOLIO_HOME, { recursive: true })
-    fs.writeFileSync(
-      path.join(AURAFOLIO_HOME, 'review.json'),
-      JSON.stringify({ enabled: Boolean(enabled), auto: current.auto, minIntervalMs: current.minIntervalMs }, null, 2),
-    )
-  } catch (error) {
-    return { ...reviewRead(), error: String((error && error.message) || error) }
-  }
-  return reviewRead()
-}
-
+  process.env.DSH_HOME ||
+  (fs.existsSync(SHARED_DSH_HOME) ? SHARED_DSH_HOME : FOLO_DSH_HOME)
 // Sharing HOME carries the session history over, which is the whole point of
 // replacing the browser. Two Hosts on one machine still collide
 // (session/create answers 403), so the exclusive-host guard below refuses to
 // start while another dsh is running.
 // dsh persists its workspace registry as the `workspace` storage-json unit under
-// this home. It is the file bridge's only trusted source of writable roots.
-const WORKSPACE_STORE = path.join(HOME, 'storages', 'workspace.json')
+// this home. It is the only trusted source of registered roots for file-open checks.
+let WORKSPACE_STORE = path.join(HOME, 'storages', 'workspace.json')
+
+function applyHome(next) {
+  if (next === HOME) return
+  HOME = next
+  WORKSPACE_STORE = path.join(HOME, 'storages', 'workspace.json')
+}
 
 // Packaged builds carry the packages as resources; the portable dist keeps them
 // beside app/; the env var wins for a hand-wired install.
@@ -108,7 +82,7 @@ const PACKAGES =
     : path.join(process.resourcesPath || __dirname, 'packages'))
 // Derived from the directory, not hand-maintained: this list and package.ps1's used
 // to drift, and a package that exists in source but not here is never linked into the
-// profile (the bundle row then fails to load). `context` is the retired memory tool.
+// profile (the bundle row then fails to load). Only active packages are included.
 const PACKAGE_NAMES = (() => {
   try {
     return fs
@@ -118,7 +92,7 @@ const PACKAGE_NAMES = (() => {
       .map((entry) => entry.name)
       .sort()
   } catch (_unreadablePackages) {
-    return ['bundle', 'cardea', 'core', 'loop', 'rail', 'settings', 'theme', 'tools']
+    return ['bundle', 'cardea', 'core', 'handoff', 'rail', 'settings', 'terminologize', 'theme', 'tools']
   }
 })()
 
@@ -150,7 +124,7 @@ let remote = null
 // it never appears in the QR code.
 let hostUrl = ''
 // Workspace roots cached from dsh's persisted registry; null means no trusted
-// list has been read yet, which refuses every bridge write (fail-closed).
+// list has been read yet, which refuses opening workspace files (fail-closed).
 let workspaceRoots = null
 let workspaceRootsMtime = 0
 let workspaceRootsFailure = ''
@@ -173,6 +147,7 @@ let phoneResuming = false
 // The user-facing reason the last package bootstrap failed, when dsh itself
 // printed a cause (exit 127 = pnpm missing). Cleared at the start of every attempt.
 let bootstrapFailure = ''
+let updater = null
 
 // Launcher output used to go to stderr only, which `start` swallows — leaving no
 // record of whether a launch cleared the cache, which URL it loaded, or which
@@ -334,7 +309,7 @@ function clearHostState() {
  * Reap the dsh a previous launcher run left behind.
  *
  * Only the pid we recorded last time is considered. Matching every node process
- * by `--profile aurafolio` used to sweep a *running* AuraFolio's host — which is
+ * on its profile string used to sweep a *running* AuraFolio's host — which is
  * exactly what a second launch from another directory would do.
  */
 function cleanupStale() {
@@ -347,35 +322,84 @@ function cleanupStale() {
 }
 
 async function checkVersion() {
-  const result = await runDsh(['--version'])
-  const actual = (result.out || '').trim().split(/\r?\n/).pop() || ''
+  let range
+  try {
+    range = readSupportRange(PACKAGES)
+  } catch (error) {
+    log('version check: cannot read the supported range: ' + error.message)
+    dialog.showErrorBox(
+      'AuraFolio：无法检查 DSH 兼容性',
+      '读取随包的兼容区间失败：' +
+        error.message +
+        '\n\n请重新安装 AuraFolio 后再试。',
+    )
+    return false
+  }
   let known = null
   try {
     known = JSON.parse(fs.readFileSync(path.join(__dirname, 'known-good.json'), 'utf8'))
-  } catch (_missing) {
-    /* no gate file: skip */
+  } catch (error) {
+    log('version check: cannot read known-good.json: ' + error.message)
   }
-  if (!actual) {
-    log('version check: dsh --version produced nothing')
-    return
-  }
-  if (known && known.dsh && actual !== known.dsh) {
-    log('version mismatch: running ' + actual + ', known good ' + known.dsh)
-    // A log line was invisible in a packaged app: the user saw a Host that came up
-    // and had every plugin disabled, with nothing to act on.
+  const recommendedText =
+    known && typeof known.dsh === 'string' ? known.dsh.trim() : ''
+  const result = await runDsh(['--version'], { DSH_HOME: HOME })
+  const version = parseVersion(result.out || '')
+  if (!version) {
+    const detail = String(result.err || result.out || '').trim().slice(-800)
+    log('version check: no parsable dsh version (code ' + result.code + '): ' + detail)
     dialog.showErrorBox(
-      'AuraFolio 版本不匹配',
-      '当前 dsh 版本：' + actual + '\n期望版本：' + known.dsh + '\n\n' +
-        'AuraFolio 的插件是按期望版本构建的。版本不符时插件会被禁用（功能缺失、' +
-        '设置页空白），或 Host 直接启动失败，启动器停在重连页。\n\n' +
-        '这是一条提示，不是拦截：本次仍会继续启动。\n\n' +
-        '怎么改回：\n' +
-        '  npm install -g @deepseek-ai/dsh@' + known.dsh + '\n' +
-        '确实要用当前版本，就更新 launcher/known-good.json（以及 docs/compat.md 的基线）后重启 AuraFolio。',
+      'AuraFolio：无法读取 DSH 版本',
+      'dsh --version 没有返回可识别的版本号，AuraFolio 已停止启动。\n\n' +
+        'AuraFolio 不随包 Node 或 DSH，需要你先安装 Node 和官方 DSH，并且可以联网。' +
+        '请确认终端里 dsh --version 可用。\n\n' +
+        '安装 Node 后，先运行 npm prefix -g 查看 npm 全局前缀，再在终端安装官方 DSH：\n' +
+        '  npm install -g --prefix "<npm 全局前缀>" @deepseek-ai/dsh@' +
+        (recommendedText || '<版本>') +
+        '\n如果 npm 警告依赖安装脚本被跳过（npm 11.19+），按提示加上 --allow-scripts=... 重试。\n\n' +
+        (detail ? '输出：\n' + detail + '\n\n' : '') +
+        '修复后从托盘菜单选择「重新检测并启动」。',
     )
-  } else {
-    log('version ok: ' + actual)
+    return false
   }
+  if (satisfiesDsh(version, range)) {
+    if (recommendedText && version.version !== recommendedText) {
+      log(
+        'dsh ' + version.version + ' is supported by ' + range +
+          '; keeping it (recommended baseline ' + recommendedText + ')',
+      )
+    } else {
+      log('version ok: ' + version.version + ' (' + range + ')')
+    }
+    return true
+  }
+  const baseline = recommendedText ? parseVersion(recommendedText) : null
+  const canRecommend =
+    baseline && baseline.version !== version.version && satisfiesDsh(baseline, range)
+  const message = [
+    '当前 dsh 版本：' + version.version,
+    '支持范围：' + range + '（来自随包的 engines.dsh）',
+    ...(canRecommend ? ['推荐基线：' + baseline.version] : []),
+    '',
+    '这个版本不在支持范围内，AuraFolio 已停止启动。继续启动可能导致插件被禁用，或 Host 启动失败。',
+    '支持区间内的其他版本会照常启动，不会再弹出版本提示。',
+    '',
+    ...(canRecommend
+      ? [
+          '修复方式（npm prefix -g 可查看 npm 全局前缀；在终端里用安装 dsh 时的同一个前缀重装）：',
+          '  npm install -g --prefix "<npm 全局前缀>" @deepseek-ai/dsh@' + baseline.version,
+          '如果 npm 警告有依赖安装脚本被跳过（npm 11.19+），再执行它给出的 --allow-scripts=... 命令，' +
+            '并同样加上 --prefix "<npm 全局前缀>"（或用于 npm rebuild --global --prefix "<npm 全局前缀>" --allow-scripts=<列表>）。',
+          'Windows 上 dsh.cmd 所在目录就是该前缀。安装后从托盘菜单选择「重新检测并启动」。',
+        ]
+      : ['随包的推荐基线不可用或不在支持范围内，请重新安装 AuraFolio 或修正随包元数据。']),
+  ].join('\n')
+  log(
+    'version unsupported: running ' + version.version + ', supported ' + range +
+      ', recommended ' + (canRecommend ? baseline.version : 'unknown'),
+  )
+  dialog.showErrorBox('AuraFolio：DSH 版本不兼容', message)
+  return false
 }
 
 /**
@@ -421,19 +445,25 @@ function packageLinkProblem(spec, targetDir, profileDir) {
   return same ? '' : 'stale'
 }
 
-/** First run: create the profile and install the bundle packages. */
+/** First run: ensure the profile exists and install/link the bundle packages. */
 async function bootstrap() {
   bootstrapFailure = ''
   fs.mkdirSync(HOME, { recursive: true })
   const profileDir = path.join(HOME, 'profiles', PROFILE)
-  if (!fs.existsSync(profileDir)) {
-    log('first run: creating profile ' + PROFILE)
+  const profileManifest = path.join(profileDir, 'package.json')
+  // `--from-default-profile` only replaces a *custom* profile. For a shipped profile
+  // such as web, DSH 0.3 rejects the command when the target name is also shipped.
+  // Let the plugin install below initialize the shipped/user layer from its own
+  // template; an existing layer (pstack, model settings, UI settings) is preserved.
+  // A custom AURAFOLIO_PROFILE keeps the explicit creation path.
+  if (!SHIPPED_PROFILES.has(PROFILE.toLowerCase()) && !fs.existsSync(profileManifest)) {
+    log('first run: creating custom profile ' + PROFILE + ' from the web template')
     const created = await runDsh(
       ['--profile', PROFILE, '--from-default-profile', 'web', '--dump-config'],
       { DSH_HOME: HOME },
     )
     if (created.code !== 0) {
-      log('profile bootstrap failed: ' + (created.err || created.out).slice(0, 400))
+      log('profile bootstrap failed: ' + (created.err || created.out || '').slice(0, 400))
       return false
     }
   }
@@ -489,16 +519,28 @@ async function bootstrap() {
     }
   }
   let dependencies = {}
+  let selectedBundles = []
   try {
     const manifest = JSON.parse(fs.readFileSync(path.join(profileDir, 'package.json'), 'utf8'))
     dependencies = (manifest && manifest.dependencies) || {}
+    selectedBundles =
+      manifest && manifest.dsh && manifest.dsh.profile && Array.isArray(manifest.dsh.profile.bundles)
+        ? manifest.dsh.profile.bundles
+        : []
   } catch (_unreadable) {
     /* first run: the install below creates the profile manifest */
   }
+  const bundle = expected.find((item) => item.name === '@aurafolio/bundle')
+  if (bundle === undefined) {
+    log('AuraFolio bundle package missing from ' + PACKAGES)
+    bootstrapFailure = 'AuraFolio 安装包内缺少 @aurafolio/bundle，无法加载界面。'
+    return false
+  }
+  const bundleSelected = selectedBundles.includes('@aurafolio/bundle')
   const stale = expected
     .map((item) => ({ ...item, problem: packageLinkProblem(dependencies[item.name], item.dir, profileDir) }))
     .filter((item) => item.problem !== '')
-  if (stale.length === 0) {
+  if (stale.length === 0 && bundleSelected) {
     log('packages already linked (' + expected.length + ')')
     return true
   }
@@ -509,8 +551,11 @@ async function bootstrap() {
         ': ' + item.name + ' (' + (dependencies[item.name] || 'absent') + ' -> ' + item.dir + ')',
     )
   }
+  if (!bundleSelected) log('AuraFolio bundle is linked but not selected; selecting @aurafolio/bundle')
+  const installDirs = stale.map((item) => item.dir)
+  if (!bundleSelected && !installDirs.includes(bundle.dir)) installDirs.push(bundle.dir)
   const installed = await runDsh(
-    ['plugin', '--profile', PROFILE, 'add', ...stale.map((item) => item.dir)],
+    ['plugin', '--profile', PROFILE, 'add', ...installDirs],
     { DSH_HOME: HOME },
   )
   if (installed.code !== 0) {
@@ -532,7 +577,24 @@ async function bootstrap() {
     log('package install failed: ' + detail)
     return false
   }
-  log('packages ready (' + stale.length + ' relinked, ' + expected.length + ' total)')
+  // `dsh plugin add` selects the bundle it installs, but the bundle selection is
+  // the one thing that decides whether any AuraFolio UI loads at all. Verify it
+  // instead of trusting a successful pnpm run (a user can unselect the bundle in
+  // the plugin manager while every dependency stays correctly linked).
+  try {
+    const manifest = JSON.parse(fs.readFileSync(path.join(profileDir, 'package.json'), 'utf8'))
+    const selected = manifest && manifest.dsh && manifest.dsh.profile && manifest.dsh.profile.bundles
+    if (!Array.isArray(selected) || !selected.includes('@aurafolio/bundle')) {
+      log('package install succeeded but @aurafolio/bundle is still not selected')
+      bootstrapFailure = 'AuraFolio 插件已安装，但未在 DSH profile 中启用 @aurafolio/bundle。'
+      return false
+    }
+  } catch (_unreadableManifest) {
+    log('package install succeeded but the profile manifest could not be read')
+    bootstrapFailure = 'AuraFolio 插件已安装，但无法读取 DSH profile 清单。'
+    return false
+  }
+  log('packages ready (' + installDirs.length + ' linked/selected, ' + expected.length + ' total)')
   return true
 }
 
@@ -663,11 +725,10 @@ function createWindow() {
 }
 
 /**
- * Workspace roots for the file bridge. dsh persists its registry as the
+ * Registered workspace roots for the file-open guard. dsh persists its registry as the
  * `workspace` storage-json unit at <DSH_HOME>/storages/workspace.json; that is
- * the trusted list of projects whose `.aurafolio/` sidecars may be written. The
- * page never supplies a root: it only names a path, and bridge.js checks it
- * against this list. If the list cannot be read, every write is refused.
+ * the trusted list of projects from which existing artifacts may be opened. If
+ * the list cannot be read, opening is refused.
  * @param {boolean} [force] read even when the cache and store mtime agree
  */
 function ensureWorkspaceRoots(force) {
@@ -704,7 +765,7 @@ function failWorkspaceRoots(error) {
   const message = String((error && error.message) || error)
   if (message === workspaceRootsFailure) return
   workspaceRootsFailure = message
-  log('workspace roots unavailable (' + message + '); bridge writes refused (fail-closed)')
+  log('workspace roots unavailable (' + message + '); opening workspace files refused (fail-closed)')
 }
 
 // Extensions that launch code rather than display content: `shell.openPath` hands
@@ -720,7 +781,7 @@ const EXECUTABLE_EXTENSIONS = new Set([
  *
  * The renderer is untrusted: it may hand over an existing path inside a registered
  * workspace only, and never something the OS would execute. The allowlist itself is
- * workspace-scope.js's `withinRoot`, the same rule the file bridge already uses.
+ * workspace-scope.js's `withinRoot`, the same registered-root rule used here.
  * @param {string} target
  * @returns {string}
  */
@@ -792,36 +853,6 @@ function rememberPairing(state) {
   if (!/^[a-f0-9]{36}$/.test(value)) return
   const saved = readState()
   if (saved.remotePairing !== value) writeState({ ...saved, remotePairing: value })
-}
-
-/**
- * The loop plugin's state (`<DSH_HOME>/aurafolio/`), read-only for the clients:
- * the desk asks through the file bridge, the phone through the LAN proxy. Tasks
- * are created and stopped by the `/loop` command, never by a click here — the
- * Host owns scheduling, the UI only reports it.
- */
-function loopState() {
-  const dir = path.join(HOME, 'aurafolio')
-  const readJson = (file, fallback) => {
-    try {
-      return JSON.parse(fs.readFileSync(file, 'utf8'))
-    } catch (_missingOrBroken) {
-      return fallback
-    }
-  }
-  const raw = readJson(path.join(dir, 'loop-tasks.json'), [])
-  const tasks = (Array.isArray(raw) ? raw : []).slice(0, 200).map((task) => ({
-    id: String(task.id || ''),
-    sessionId: String(task.sessionId || ''),
-    dynamic: task.dynamic === true,
-    intervalMs: Number(task.intervalMs) || 0,
-    nextRunAt: Number(task.nextRunAt) || 0,
-    runs: Number(task.runs) || 0,
-    awaitingDelay: task.awaitingDelay === true,
-    prompt: String(task.prompt || '').slice(0, 120),
-    lastDelayReason: String(task.lastDelayReason || '').slice(0, 120),
-  }))
-  return { tasks }
 }
 
 /**
@@ -1252,9 +1283,14 @@ async function drainBridgeQueue() {
               } else if (op === 'remote-revoke') {
                 // Changing machines, or a phone went missing: drop the credential so
                 // the next start mints a new one, and take the proxy down now.
+                const revoked = remote && typeof remote.revokeDevices === 'function'
+                  ? await remote.revokeDevices()
+                  : null
                 forgetPairing()
                 stopPhoneAccess('revoke')
-                phoneAccessError = '配对已吊销，下次启动会生成新二维码'
+                phoneAccessError = revoked && revoked.ok === false
+                  ? '配对已重置；部分官方设备未能退出，请在设置 → 远程连接中确认'
+                  : '配对已吊销，下次启动会生成新二维码'
                 payload = remoteStatusPayload()
               } else if (op === 'remote-ack') {
                 if (remote) remote.acknowledgeAddressChange()
@@ -1283,24 +1319,6 @@ async function drainBridgeQueue() {
             } catch (unreadError) {
               log('unread ' + op + ' failed: ' + unreadError.message)
               payload = { unread: [], updatedAt: 0, error: unreadError.message }
-            }
-            await settleBridge(item.id, payload)
-          } else if (op === 'loop-read') {
-            let payload = null
-            try {
-              payload = loopState()
-            } catch (loopError) {
-              log('loop read failed: ' + loopError.message)
-              payload = { tasks: [], error: loopError.message }
-            }
-            await settleBridge(item.id, payload)
-          } else if (op === 'review-read' || op === 'review-set') {
-            let payload = null
-            try {
-              payload = op === 'review-set' ? reviewSet(item && item.enabled !== false) : reviewRead()
-            } catch (reviewError) {
-              log('review ' + op + ' failed: ' + reviewError.message)
-              payload = { enabled: true, reviews: [], error: reviewError.message }
             }
             await settleBridge(item.id, payload)
           } else if (op === 'ipv6-detect') {
@@ -1381,12 +1399,7 @@ async function drainBridgeQueue() {
             fsOps.push(item)
           }
         }
-        // Refreshing on a write is what lets a workspace created after launch
-        // become writable without a restart; a read-only batch needs none.
-        if (fsOps.some((item) => item && item.op === 'write')) {
-          ensureWorkspaceRoots(false)
-        }
-        for (const result of loadBridge().drain(fsOps, { roots: workspaceRoots || [] })) {
+        for (const result of loadBridge().drain(fsOps)) {
           await win.webContents.executeJavaScript(
             'window.__aurafBridge.settle(' + JSON.stringify(result.id) + ', ' + (result.ok ? 'true' : 'false') + ', ' + JSON.stringify(result.ok ? result.data : result.error) + ')',
             true,
@@ -1433,7 +1446,7 @@ function watchReloadRequests() {
   let lastControlSeen = Date.now()
   let skipTick = 0
   setInterval(async () => {
-    // Drain the bridge queue first: it carries attention/remote/unread/review/loop/
+    // Drain the bridge queue first: it carries attention/remote/unread/review/
     // open ops, which are ordinary use. The idle back-off below only skips the file
     // channels — it used to return before this drain, and only input/probe refreshed
     // lastControlSeen, so the launcher stayed idle while the page was being used.
@@ -1640,40 +1653,178 @@ function applyAutoStart(enabled) {
 
 function refreshTrayMenu() {
   if (!tray) return
-  tray.setContextMenu(
-    Menu.buildFromTemplate([
-      { label: '显示 AuraFolio', click: () => focusWindow() },
-      {
-        label: '重新检测并启动',
-        // A host is running, or a backoff timer owns the next launch: starting now
-        // would race it into two hosts on the same DSH_HOME.
-        enabled: !child && !restartTimer,
-        click: () => {
-          showStarting()
-          tryStart()
-        },
+  const template = [
+    { label: '显示 AuraFolio', click: () => focusWindow() },
+    {
+      label: '重新检测并启动',
+      // A host is running, or a backoff timer owns the next launch: starting now
+      // would race it into two hosts on the same DSH_HOME.
+      enabled: !child && !restartTimer,
+      click: () => {
+        showStarting()
+        tryStart()
       },
-      {
-        label: '手机远程…',
-        click: () => focusWindow(),
+    },
+    {
+      label: '手机远程…',
+      click: () => focusWindow(),
+    },
+  ]
+  const updateItem = updateTrayItem()
+  if (updateItem) template.push(updateItem)
+  template.push(
+    { type: 'separator' },
+    {
+      label: '开机自启',
+      type: 'checkbox',
+      checked: autoStart,
+      click: (item) => applyAutoStart(item.checked),
+    },
+    { type: 'separator' },
+    {
+      label: '退出',
+      click: () => {
+        quitting = true
+        app.quit()
       },
-      { type: 'separator' },
-      {
-        label: '开机自启',
-        type: 'checkbox',
-        checked: autoStart,
-        click: (item) => applyAutoStart(item.checked),
-      },
-      { type: 'separator' },
-      {
-        label: '退出',
-        click: () => {
-          quitting = true
-          app.quit()
-        },
-      },
-    ]),
+    },
   )
+  tray.setContextMenu(Menu.buildFromTemplate(template))
+}
+
+/** The update entry exists only for installed NSIS builds of the Windows app. */
+function updateTrayItem() {
+  if (!updater || !updater.enabled) return null
+  const state = updater.getState()
+  if (state.status === 'checking') return { label: '正在检查更新…', enabled: false }
+  if (state.status === 'available') {
+    return { label: '发现新版本 ' + (state.version || '') + '…', enabled: false }
+  }
+  if (state.status === 'downloading') {
+    return { label: '正在下载更新 ' + Math.round(Number(state.percent) || 0) + '%', enabled: false }
+  }
+  if (state.status === 'downloaded') {
+    return {
+      label: '安装更新 ' + (state.version || '') + ' 并重启…',
+      click: () => {
+        updater.promptInstall().catch((error) => {
+          log('update install: ' + String((error && error.message) || error))
+        })
+      },
+    }
+  }
+  if (state.status === 'installing') return { label: '正在安装更新…', enabled: false }
+  return {
+    label: '检查更新…',
+    click: () => {
+      updater.check().catch((error) => {
+        log('update check: ' + String((error && error.message) || error))
+      })
+    },
+  }
+}
+
+/** Reflect updater state in the tray and on the window's taskbar progress. */
+function updateStateChanged(state) {
+  if (win && !win.isDestroyed()) {
+    try {
+      const value = state.status === 'downloading' ? Math.max(0, Math.min(1, Number(state.percent) / 100)) : -1
+      win.setProgressBar(value)
+    } catch (_progressFailed) {
+      /* taskbar progress is cosmetic */
+    }
+  }
+  if (!tray) return
+  let tooltip = 'AuraFolio'
+  if (state.status === 'checking') tooltip = 'AuraFolio — 正在检查更新'
+  else if (state.status === 'downloading') {
+    tooltip = 'AuraFolio — 正在下载更新 ' + Math.round(Number(state.percent) || 0) + '%'
+  } else if (state.status === 'downloaded') tooltip = 'AuraFolio — 更新已下载，可从托盘安装'
+  else if (state.status === 'installing') tooltip = 'AuraFolio — 正在安装更新'
+  tray.setToolTip(tooltip)
+  refreshTrayMenu()
+}
+
+/**
+ * Wait for the cmd wrapper to exit after killTree. The updater must not start
+ * NSIS while dsh still holds files in the install tree, and waiting also lets the
+ * existing exit listener clear `child` before any failure recovery restarts it.
+ */
+function waitForChildExit(target, timeoutMs) {
+  return new Promise((resolve) => {
+    if (!target || target.exitCode !== null || target.signalCode !== null) {
+      resolve(true)
+      return
+    }
+    let settled = false
+    let timer = null
+    const finish = (exited) => {
+      if (settled) return
+      settled = true
+      if (timer) clearTimeout(timer)
+      target.removeListener('exit', onExit)
+      resolve(exited)
+    }
+    const onExit = () => finish(true)
+    timer = setTimeout(() => finish(false), timeoutMs)
+    target.once('exit', onExit)
+  })
+}
+
+/**
+ * Handoff invoked by update.js after the user confirms "restart and install".
+ * Stop every child before electron-updater spawns the NSIS installer, and leave
+ * the normal before-quit path in charge of quitting once the installer starts.
+ */
+async function installDownloadedUpdate() {
+  try {
+    quitting = true
+    stopPhoneAccess('quit')
+    if (restartTimer) {
+      clearTimeout(restartTimer)
+      restartTimer = null
+    }
+    if (waiting) {
+      clearTimeout(waiting)
+      waiting = null
+    }
+    if (splashTicker) {
+      clearInterval(splashTicker)
+      splashTicker = null
+    }
+    if (saveTimer) {
+      clearTimeout(saveTimer)
+      saveTimer = null
+    }
+    const target = child
+    if (target && target.pid) {
+      await killTree(target.pid)
+      const exited = await waitForChildExit(target, 5000)
+      if (!exited) throw new Error('dsh 仍在运行，已取消更新')
+      log('dsh tree stopped for update')
+    }
+    child = null
+    hostUrl = ''
+    clearHostState()
+    if (!updater || !updater.quitAndInstall()) {
+      throw new Error('更新安装器未被启动')
+    }
+  } catch (error) {
+    quitting = false
+    log('update install handoff failed: ' + String((error && error.message) || error))
+    // If the host had already stopped, bring it back after the old child's exit
+    // listener has settled. The downloaded installer stays cached for a retry.
+    if (!child) {
+      setTimeout(() => {
+        if (!quitting && !child) {
+          startAgent().catch((spawnError) => {
+            log('update recovery: ' + String((spawnError && spawnError.message) || spawnError))
+          })
+        }
+      }, 500)
+    }
+    throw error
+  }
 }
 
 /** Register the aurafolio:// scheme (idempotent). */
@@ -1902,7 +2053,6 @@ if (process.argv.includes('--self-check')) {
     // Which seam this build resolved: the one line that makes a mis-packaged
     // platform module visible in the log instead of inferred from behaviour.
     log('platform: ' + platform.name + ' · electron ' + process.versions.electron)
-    log('dsh home: ' + HOME)
     // The client bundle URLs stay the same between builds, so Chromium's HTTP
     // cache happily serves yesterday's plugin code after a restart — the window
     // looks unchanged even though the Host serves new files. Clearing it on every
@@ -1931,12 +2081,24 @@ if (process.argv.includes('--self-check')) {
     })
     // The phone's unread route and the desktop's bridge share this one store.
     remote.useUnreadStore(unreadStoreFile)
-    // Loop tasks: read-only for both clients (the Host owns scheduling).
-    remote.useLoopStore(loopState)
     watchReloadRequests()
     // Deep link scheme: aurafolio://open?cwd=...
     ensureProtocol()
     autoStart = readState().autoStart === true
+    try {
+      updater = createUpdater({
+        app,
+        dialog,
+        log,
+        installed: isNsisInstall(process.execPath),
+        getWindow: () => (win && !win.isDestroyed() ? win : null),
+        getVersion: () => app.getVersion(),
+        onStateChange: updateStateChanged,
+        install: installDownloadedUpdate,
+      })
+    } catch (error) {
+      log('updater setup failed: ' + String((error && error.message) || error))
+    }
     createTray()
     // Visible immediately: bootstrap can take a while and a silent app reads as
     // "nothing happened" (the failure the user hit with the packaged launcher).
@@ -1963,9 +2125,22 @@ if (process.argv.includes('--self-check')) {
       }
       return false
     }
+    applyHome(
+      resolveHome({
+        env: process.env,
+        sharedHome: SHARED_DSH_HOME,
+        appHome: FOLO_DSH_HOME,
+        allowAdopt: true,
+        log,
+      }),
+    )
+    log('dsh home: ' + HOME)
     splashStep('env', 'done')
     splashStep('version', 'active')
-    await checkVersion()
+    if (!(await checkVersion())) {
+      splashStep('version', 'error', 'DSH 版本不受支持')
+      return false
+    }
     splashStep('version', 'done')
     splashStep('packages', 'active')
     const ok = await bootstrap()
@@ -1990,6 +2165,12 @@ if (process.argv.includes('--self-check')) {
   })
 
   app.on('before-quit', (event) => {
+    // While the updater is stopping dsh before spawning NSIS, a quit must not
+    // take the app.exit(0) shortcut: that would discard the pending install.
+    if (updater && updater.isPreparingInstall()) {
+      event.preventDefault()
+      return
+    }
     quitting = true
     stopPhoneAccess('quit')
     if (restartTimer) {

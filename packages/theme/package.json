@@ -1,12 +1,12 @@
 {
   "name": "@aurafolio/theme",
-  "version": "0.1.2",
+  "version": "0.1.4",
   "engines": {
-    "dsh": ">=0.2.2-rc.5 <0.4.0"
+    "dsh": ">=0.4.0-rc.1 <0.4.0"
   },
   "private": true,
   "type": "module",
-  "description": "AuraFolio paper palette for the DSH Web UI, plus a composer badge proving the client half loaded.",
+  "description": "AuraFolio Constructivist, the single theme for DSH Web: industrial ink, bone type, a cinnabar main command, brass micro-labels, square geometry and condensed display type. Official light/dark only; no skin picker or theme preference.",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",

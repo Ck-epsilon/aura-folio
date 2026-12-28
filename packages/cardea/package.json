@@ -1,9 +1,9 @@
 {
   "name": "@aurafolio/cardea",
-  "version": "0.1.2",
+  "version": "0.1.4",
   "private": true,
   "displayName": "AuraCardea",
-  "description": "AuraCardea — folds one Turn's intermediate chat rows (tool calls, reasoning, context injections, retries) into one line per kind, with live status, success/failure counts, per-kind duration and inline details.",
+  "description": "AuraCardea — 过程台账与费用账本：聚合工具/推理/上下文，持久化实际模型调用并按官方价目计费，记录可导出的过程错误，支持会话费用汇总。",
   "type": "module",
   "main": "lib/index.js",
   "exports": {
@@ -14,12 +14,15 @@
   },
   "files": [
     "lib/index.js",
+    "lib/ledger.js",
+    "lib/pricing.js",
     "lib/client.js",
+    "config.example.json",
     "cordis.patch.yml",
     "README.md",
     "LICENSE"
   ],
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "author": "Ck-epsilon",
   "keywords": [
     "dsh",
@@ -32,7 +35,7 @@
   ],
   "engines": {
     "node": ">=20",
-    "dsh": ">=0.2.2-rc.5 <0.4.0"
+    "dsh": ">=0.4.0-rc.1 <0.4.0"
   },
   "dsh": {
     "client": {

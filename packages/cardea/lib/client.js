@@ -1,16 +1,25 @@
 /**
  * `aura-cardea` — browser half.
  *
- * Replaces the Chat `turn-process` node renderer with a per-kind fold of one
- * turn's intermediate rows: the summary line reports the running tool and the
- * turn totals, and every category row (one per tool name, plus 思考 / 上下文注入 /
- * 重试 …) expands its own items inline.
+ * Replaces the Chat `turn-process` node renderer with a per-kind ledger of one
+ * turn's intermediate rows. The header reports the official Turn duration,
+ * counts and the Cardea success/failure receipt; every category row (one per
+ * tool name, plus 思考 / 上下文注入 / 重试 …, with program subcalls walked into
+ * their own categories) expands its own items inline. The whole-turn fold is the
+ * owner's `turnProcess.open`, so the product's completion / next-input timing
+ * still decides when the ledger is closed.
+ *
+ * The renderer also reads DSH 0.3's `usePresentation`: verbose mode
+ * (`foldCompletedTurns: false` / `programCallsOpen: true`) yields every
+ * process row and program-call tree to the shipped views. In that pass-through the header remains as a read-only receipt and
+ * no hide rules are emitted.
  *
  * Everything the renderer needs comes from standard/owner slot props:
  * `useChat` for the ordered node set, `turnProcess` for the shipped fold state,
- * `loadImage` for durable image thumbnails. Folded rows are hidden by a
- * document-scoped stylesheet keyed on each row's stable `data-chat-anchor-key`,
- * so no shipped renderer is reimplemented and nothing is unmounted.
+ * `usePresentation` for work-details policy, `loadImage` for durable image
+ * thumbnails. Folded rows are hidden by a document-scoped stylesheet keyed on
+ * each row's stable `data-chat-anchor-key`; no shipped renderer is reimplemented
+ * and nothing is unmounted.
  *
  * The bundle is hand-written in the same factory format the shipped client
  * packages use; `react` resolves from the shell's platform module table.
@@ -30,97 +39,158 @@ window.__ModuleLoader__.load({
  * registration turns "did my change load?" into a single console line instead of
  * a guess: bump this whenever the bundle changes.
  */
-const BUILD = '2026-11-29T00:07'
+const BUILD = '2026-12-27T23:31'
 
 const BODY_LIMIT = 4000
 const ITEM_LIMIT = 25
 const ARG_KEYS = ['command', 'path', 'file_path', 'filePath', 'pattern', 'query', 'url', 'description', 'prompt', 'name', 'text']
 
+/**
+ * Mask credentials inherited from upstream process/error text before display.
+ * Mirrors the Host ledger's header/secret rules while preserving line breaks
+ * so command output and compaction summaries stay readable.
+ */
+function sanitizeDisplayText(value, max = BODY_LIMIT) {
+	if (value === undefined || value === null) return ''
+	const lines = String(value)
+		.replace(/\r\n?/g, '\n')
+		.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]+/g, ' ')
+		.split('\n')
+	const sensitiveHeader = /\b((?:proxy-)?authorization|set-cookie|cookie)["']?\s*[:=]/i
+	for (let index = 0; index < lines.length; index += 1) {
+		const match = sensitiveHeader.exec(lines[index])
+		if (match === null) continue
+		lines[index] = `${lines[index].slice(0, match.index)}${match[1]}: [已隐藏]`
+		let continuation = index + 1
+		while (continuation < lines.length && /^[ \t]+/.test(lines[continuation])) {
+			lines[continuation] = '[已隐藏]'
+			continuation += 1
+		}
+		index = continuation - 1
+	}
+	return lines.map((line) => line
+		.replace(/\b(Bearer)\s+[A-Za-z0-9._~+/-]+=*/gi, '$1 [已隐藏]')
+		.replace(/((?:api[_-]?key|access[_-]?key(?:[_-]?id)?|secret[_-]?key|aws[_-]?secret[_-]?access[_-]?key|client[_-]?secret|token|secret|password|passwd|session[_-]?id)["']?\s*[:=]\s*)("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^\s,;]+)/gi, '$1[已隐藏]')
+		.replace(/\bsk-[A-Za-z0-9_-]{6,}/g, '[已隐藏]'))
+		.join('\n')
+		.slice(0, max)
+}
+
 const CSS = [
-	'.dcg-chevron{flex:none;width:16px;height:16px;margin-left:6px;color:var(--dsw-alias-label-tertiary);transition:transform .1s;transform:rotate(0)}',
+	// Cardea owns the presentation, not the theme: every color, font and motion
+	// control below is a host token. The only literals left are image shadows.
+	'.dcg-chevron{flex:none;width:16px;height:16px;margin-left:6px;color:var(--dsw-alias-label-tertiary);transition:transform .12s ease;transform:rotate(0)}',
 	'.dcg-proc[data-open] .dcg-chevron,.dcg-cat[data-open] .dcg-chevron{transform:rotate(90deg)}',
-	'@media (prefers-reduced-motion:reduce){.dcg-chevron{transition:none}}',
-	'.dcg-proc{box-sizing:border-box;display:flex;align-items:center;width:100%;min-width:0;height:30px;margin:0;padding:0 0 6px;border:0;background:none;color:var(--dsw-alias-label-secondary);font-family:inherit;text-align:left;cursor:pointer}',
-	'.dcg-proc-dot{flex:none;width:7px;height:7px;margin-right:10px;border-radius:50%;background:var(--dsw-alias-brand-primary,rgba(90,140,255,.9))}',
-	'.dcg-proc[data-turn-status="running"] .dcg-proc-dot{animation:dcg-dot-pulse 1.1s ease-in-out infinite}',
-	'.dcg-proc[data-turn-status="idle"] .dcg-proc-dot{animation:dcg-dot-pulse 2s ease-in-out infinite}',
-	'.dcg-proc[data-turn-status="done"] .dcg-proc-dot{background:var(--dsw-alias-label-caption,rgba(127,127,127,.55))}',
-	'.dcg-proc-label{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--dsh-content-font-size,14px);line-height:calc(22px + var(--dsh-content-font-delta,0px))}',
-	'.dcg-proc:hover .dcg-proc-label{color:var(--dsw-alias-label-primary)}',
-	'.dcg-stats{flex:none;display:flex;align-items:center;margin-left:8px;font-size:var(--dsh-content-font-size-secondary,13px);font-variant-numeric:tabular-nums}',
+	'.dcg-proc[data-open] .dcg-chevron,.dcg-cat[data-open] .dcg-chevron{transition-duration:.12s}',
+	'.dcg-proc{box-sizing:border-box;display:flex;align-items:center;width:100%;min-width:0;height:calc(33px + var(--dsh-content-font-delta,0px));margin:0;padding:0 0 8px;border:0;border-bottom:.5px solid var(--dsw-alias-border-l2);background:none;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:var(--dsh-content-font-size,14px);line-height:calc(24px + var(--dsh-content-font-delta,0px));text-align:left}',
+	'button.dcg-proc{cursor:pointer}',
+	'button.dcg-proc:hover{color:var(--dsw-alias-label-secondary)}',
+	'button.dcg-proc:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px;border-radius:var(--dsw-radius-sm,6px)}',
+	'.dcg-proc-mark{flex:none;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;margin-right:8px;color:var(--dsw-alias-label-caption)}',
+	'.dcg-proc[data-turn-status="running"] .dcg-proc-mark{color:var(--dsw-alias-brand-primary)}',
+	'.dcg-proc-label{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:6px;overflow:hidden;white-space:nowrap}',
+	'.dcg-proc-headline{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+	'.dcg-proc-label[data-live] .dcg-proc-headline{font-weight:500}',
+	'.dcg-proc-counts{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-caption);font-size:var(--dsh-content-font-size-secondary,13px)}',
+	'.dcg-proc-duration{flex:none;font-family:var(--ds-font-family-code,ui-monospace,monospace);font-size:.92em;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-tertiary)}',
+	'.dcg-proc-stats{flex:none;display:flex;align-items:center;gap:6px;margin-left:10px;font-family:var(--ds-font-family-code,ui-monospace,monospace);font-size:var(--dsh-content-font-size-secondary,13px);font-variant-numeric:tabular-nums}',
+	'.dcg-bulk{display:flex;align-items:center;justify-content:flex-end;gap:2px;margin:4px 0 0;padding:0}',
+	'.dcg-bulk-btn{box-sizing:border-box;height:22px;margin:0;padding:0 7px;border:0;border-radius:var(--dsw-radius-sm,6px);background:none;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:var(--dsh-content-font-size-secondary,13px);line-height:22px;text-align:center;cursor:pointer}',
+	'.dcg-bulk-btn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}',
+	'.dcg-bulk-btn:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-2px}',
+	'.dcg-bulk-btn:disabled{opacity:.42;cursor:default}',
+	'.dcg-live-dot{display:inline-block;flex:none;width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-brand-primary);animation:dcg-breathe 1.8s ease-in-out infinite}',
+	'@keyframes dcg-breathe{0%,100%{opacity:.3}50%{opacity:1}}',
+	'.dcg-cats{display:flex;flex-direction:column;gap:1px;margin:6px 0 8px;padding:0 0 0 14px;position:relative}',
+	'.dcg-cats::before{content:"";position:absolute;left:4px;top:4px;bottom:4px;width:1px;background:var(--dsw-alias-border-l2)}',
+	'.dcg-cat{box-sizing:border-box;display:flex;align-items:center;gap:5px;width:100%;min-width:0;height:26px;margin:0;padding:0 6px;border:0;border-radius:var(--dsw-radius-sm,6px);background:none;color:var(--dsw-alias-label-secondary);font:inherit;font-size:var(--dsh-content-font-size-secondary,13px);line-height:26px;text-align:left;cursor:pointer;overflow:hidden}',
+	'.dcg-cat:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}',
+	'.dcg-cat:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-2px}',
+	'.dcg-cat[data-running]{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 6%,transparent)}',
+	'.dcg-cat .dcg-chevron{width:14px;height:14px;margin:0 1px 0 0}',
+	'.dcg-cat-label{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+	'.dcg-cat-count{flex:none;font-family:var(--ds-font-family-code,ui-monospace,monospace);font-size:calc(var(--dsh-content-font-size-secondary,13px) - 1px);font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-tertiary)}',
+	'.dcg-cat-order{flex:none;font-family:var(--ds-font-family-code,ui-monospace,monospace);font-size:calc(var(--dsh-content-font-size-secondary,13px) - 1px);font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-caption)}',
+	'.dcg-cat-error{flex:0 1 auto;min-width:0;max-width:30%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-state-error-primary);font-size:var(--dsh-content-font-size-secondary,13px);opacity:.9}',
+	'.dcg-cat-duration{flex:none;min-width:8ch;text-align:right;font-family:var(--ds-font-family-code,ui-monospace,monospace);font-size:calc(var(--dsh-content-font-size-secondary,13px) - 1px);font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-caption)}',
+	'.dcg-cat-duration[data-timing="running"]{color:var(--dsw-alias-label-tertiary)}',
+	'.dcg-stats{display:inline-flex;align-items:center;gap:4px;flex:none;font-family:var(--ds-font-family-code,ui-monospace,monospace);font-size:calc(var(--dsh-content-font-size-secondary,13px) - 1px);font-variant-numeric:tabular-nums}',
 	'.dcg-ok{color:var(--dsw-alias-state-success-primary)}',
 	'.dcg-fail{color:var(--dsw-alias-state-error-primary)}',
-	'.dcg-cats{display:flex;flex-direction:column;margin:0 0 8px;padding:0 0 2px 17px;border-bottom:.5px solid var(--dsw-alias-border-l2)}',
-	'.dcg-cat{box-sizing:border-box;display:flex;align-items:center;gap:6px;width:100%;min-width:0;height:24px;margin:0;padding:0 6px;border:0;background:none;font-family:inherit;font-size:var(--dsh-content-font-size-secondary,13px);line-height:24px;color:var(--dsw-alias-label-secondary);text-align:left;cursor:pointer;overflow:hidden}',
-	'.dcg-cat:hover .dcg-cat-label{color:var(--dsw-alias-label-primary)}',
-	'.dcg-cat .dcg-chevron{width:14px;height:14px;margin-left:0;margin-right:6px}',
-	// A running row is tinted, not just marked: in a long fold the reader scans for
-	// movement rather than for the word 正在运行. The tint deepens with age, and a
-	// left accent bar makes the row findable even where the tint is subtle.
-	'.dcg-cat[data-running]{background:rgba(90,140,255,.10);background:color-mix(in srgb, var(--dsw-alias-brand-primary, #5a8cff) 10%, transparent);box-shadow:inset 2px 0 0 rgba(90,140,255,.55);border-radius:5px}',
-	'.dcg-cat[data-running][data-age="mid"]{background:rgba(90,140,255,.18);background:color-mix(in srgb, var(--dsw-alias-brand-primary, #5a8cff) 18%, transparent);box-shadow:inset 2px 0 0 rgba(90,140,255,.8)}',
-	// Attention, not a semantic state: the long bucket stays in the brand hue and
-	// escalates by weight only. A warning/error colour here would read as "something
-	// failed", which a slow command has not done.
-	'.dcg-cat[data-running][data-age="long"]{background:rgba(90,140,255,.26);background:color-mix(in srgb, var(--dsw-alias-brand-primary, #5a8cff) 26%, transparent);box-shadow:inset 2px 0 0 rgba(90,140,255,1)}',
-	'.dcg-cat[data-running][data-age="long"] .dcg-cat-live{opacity:1}',
-	'.dcg-cat-label{flex:0 1 auto;min-width:0;max-width:38%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-	'.dcg-cat-count{flex:none;color:var(--dsw-alias-label-caption,rgba(127,127,127,.55));font-variant-numeric:tabular-nums}',
-	'.dcg-cat-error{flex:0 1 auto;min-width:0;max-width:26%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-state-error-primary);font-size:var(--dsh-content-font-size-secondary,13px);opacity:.85}',
-	'.dcg-cat-live-clock{flex:none;margin-left:2px;color:var(--dsw-alias-brand-primary,rgba(120,180,255,.9));font-variant-numeric:tabular-nums;font-size:var(--dsh-content-font-delta,11px)}',
-'.dcg-cat-duration{flex:none;color:var(--dsw-alias-label-caption,rgba(127,127,127,.55));font-variant-numeric:tabular-nums;font-size:var(--dsh-content-font-size-secondary,13px)}',
-	'.dcg-cat-live{flex:none;display:inline-flex;align-items:center;color:var(--dsw-alias-brand-primary,rgba(90,140,255,.9))}',
-	// Per-character press: the word is the activity indicator. Opacity carries the
-	// wave (a 1px lift keeps it from looking like a rendering glitch in a tight row).
-	// `overflow:hidden` on the label would clip the 1px lift, so the live variant
-	// lets the characters move and keeps the truncation for long names.
-	'.dcg-cat-label-live,.dcg-item-name-live{overflow:visible}',
-	'.dcg-cat-label-live i,.dcg-item-name-live i{display:inline-block;font-style:inherit;white-space:pre;animation:dcg-label-key 2.3s ease-in-out infinite}',
-	'@keyframes dcg-label-key{0%,100%{opacity:.55;transform:translateY(0);text-shadow:0 0 0 rgba(122,170,255,0)}28%{opacity:1;color:#8fb6ff;transform:translateY(-1.5px);text-shadow:0 0 9px rgba(122,170,255,.85)}52%{opacity:.95;transform:translateY(0);text-shadow:0 0 0 rgba(122,170,255,0)}}',
-	'.dcg-items{display:flex;flex-direction:column;margin:0 0 6px 20px}',
-	'.dcg-item{box-sizing:border-box;display:flex;align-items:center;gap:6px;width:100%;min-width:0;margin:0;padding:0 6px;border:0;background:none;font-family:inherit;font-size:var(--dsh-content-font-size-secondary,13px);line-height:22px;color:var(--dsw-alias-label-tertiary);text-align:left;cursor:pointer;overflow:hidden}',
+	'.dcg-items{display:flex;flex-direction:column;gap:1px;margin:1px 0 4px 14px;padding-left:8px;border-left:.5px solid var(--dsw-alias-border-l2)}',
+	'.dcg-item{box-sizing:border-box;display:flex;align-items:center;gap:6px;width:100%;min-width:0;height:24px;margin:0;padding:0 4px;border:0;border-radius:4px;background:none;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:var(--dsh-content-font-size-secondary,13px);line-height:24px;text-align:left;cursor:pointer;overflow:hidden}',
+	'.dcg-item:not([data-static]):hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-secondary)}',
+	'.dcg-item:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-2px}',
 	'.dcg-item[data-static]{cursor:default}',
-	'.dcg-item[data-running]{background:rgba(90,140,255,.12);background:color-mix(in srgb, var(--dsw-alias-brand-primary, #5a8cff) 12%, transparent);box-shadow:inset 2px 0 0 rgba(90,140,255,.6);border-radius:5px}',
-	'.dcg-item[data-running][data-age="mid"]{background:rgba(90,140,255,.20);background:color-mix(in srgb, var(--dsw-alias-brand-primary, #5a8cff) 20%, transparent);box-shadow:inset 2px 0 0 rgba(90,140,255,.9)}',
-	'.dcg-item[data-running][data-age="long"]{background:rgba(90,140,255,.24);background:color-mix(in srgb, var(--dsw-alias-brand-primary, #5a8cff) 24%, transparent);box-shadow:inset 2px 0 0 rgba(90,140,255,.95)}',
-	'.dcg-item:hover .dcg-item-name{color:var(--dsw-alias-label-primary)}',
-	'.dcg-item-mark{flex:none;width:14px;text-align:center;font-size:11px;color:var(--dsw-alias-label-caption)}',
-	// Three keys pressed in sequence: a piano hand moving left to right, at 10px tall
-	// and low opacity so it reads as activity rather than decoration.
-		'.dcg-item-mark[data-state="ok"]{color:var(--dsw-alias-state-success-primary)}',
+	'.dcg-item-mark{flex:none;display:inline-flex;align-items:center;justify-content:center;width:10px;height:10px;font-size:calc(var(--dsh-content-font-size-secondary,13px) - 2px);line-height:10px;color:var(--dsw-alias-label-caption)}',
+	'.dcg-item-mark[data-state="ok"]{color:var(--dsw-alias-state-success-primary)}',
 	'.dcg-item-mark[data-state="error"]{color:var(--dsw-alias-state-error-primary)}',
-	// The mark no longer pulses: the key cluster inside it carries the motion, and a
-	// wrapper pulse on top of it made the whole group blink.
-	'.dcg-item-mark[data-state="running"]{color:var(--dsw-alias-brand-primary,rgba(90,140,255,.9))}',
-	'.dcg-item-name{flex:0 1 auto;min-width:0;max-width:min(170px,32%);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-secondary)}',
-	'.dcg-item-text{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-	'.dcg-item-ord{flex:none;color:var(--dsw-alias-label-caption);font-size:11px;font-variant-numeric:tabular-nums}',
-	'.dcg-item-clock{flex:none;color:var(--dsw-alias-label-caption);font-variant-numeric:tabular-nums;font-size:11px}',
-	'.dcg-item-time{flex:none;color:var(--dsw-alias-label-caption);font-variant-numeric:tabular-nums}',
-	'.dcg-item-chevron{flex:none;color:var(--dsw-alias-label-caption);font-size:10px}',
-	'.dcg-item-exit{flex:none;padding:0 5px;border-radius:4px;background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 16%, transparent);color:var(--dsw-alias-state-error-primary);font-size:11px;line-height:16px;font-variant-numeric:tabular-nums}',
-	'.dcg-thumbs{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 6px 20px}',
-	'.dcg-thumb{display:block;max-width:220px;max-height:150px;border:.5px solid var(--dsw-alias-border-l2);border-radius:6px;background:var(--dsw-alias-bg-layer-2);object-fit:contain;cursor:zoom-in}',
-	'.dcg-thumb-pending{display:inline-flex;align-items:center;height:28px;padding:0 10px;border:.5px solid var(--dsw-alias-border-l2);border-radius:6px;color:var(--dsw-alias-label-caption);font-size:var(--dsh-content-font-size-secondary,13px)}',
-	'.dcg-zoom{position:fixed;inset:0;z-index:1200;display:flex;align-items:center;justify-content:center;padding:40px;background:rgba(0,0,0,.78);cursor:zoom-out}',
-	'.dcg-zoom-img{display:block;max-width:100%;max-height:100%;border-radius:8px;background:#fff;object-fit:contain;box-shadow:0 16px 56px rgba(0,0,0,.55);cursor:zoom-out}',
-	'.dcg-zoom-close{position:absolute;top:18px;right:22px;width:34px;height:34px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.16);color:#fff;font-size:18px;line-height:34px;text-align:center;cursor:pointer}',
-	'.dcg-zoom-close:hover{background:rgba(255,255,255,.28)}',
-	'.dcg-zoom-hint{position:absolute;bottom:18px;left:0;right:0;text-align:center;color:rgba(255,255,255,.65);font-size:12px}',
-	'.dcg-more{align-self:flex-start;margin:2px 0 4px;padding:0;border:0;background:none;color:var(--dsw-alias-label-tertiary);font-family:inherit;font-size:var(--dsh-content-font-size-secondary,13px);line-height:22px;cursor:pointer}',
-	'.dcg-more:hover{color:var(--dsw-alias-label-primary);text-decoration:underline}',
-	'.dcg-body{box-sizing:border-box;width:calc(100% - 22px - var(--dsh-content-font-delta,0px));max-height:180px;margin:4px 0 8px calc(22px + var(--dsh-content-font-delta,0px));padding:10px 16px 12px 12px;border:0;border-radius:8px;background:var(--dsw-alias-markdown-code-block,rgba(127,127,127,.08));color:var(--dsw-alias-label-tertiary);font:400 11px/16px var(--ds-font-family-code,ui-monospace,monospace);white-space:pre-wrap;word-break:break-word;overflow:auto}',
-	'@keyframes dcg-dot-pulse{0%,100%{opacity:.25}50%{opacity:1}}',
-	'@media (prefers-reduced-motion:reduce){.dcg-proc-dot,.dcg-item-mark{animation:none}}',,
+	'.dcg-item-mark[data-state="running"]{width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-brand-primary);animation:dcg-breathe 1.8s ease-in-out infinite}',
+	'.dcg-item-ord{flex:none;min-width:16px;color:var(--dsw-alias-label-caption);font-family:var(--ds-font-family-code,ui-monospace,monospace);font-size:calc(var(--dsh-content-font-size-secondary,13px) - 1px);font-variant-numeric:tabular-nums}',
+	'.dcg-item-depth{flex:none;color:var(--dsw-alias-label-caption);font-size:calc(var(--dsh-content-font-size-secondary,13px) - 2px)}',
+	'.dcg-item-name{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-secondary)}',
+	'.dcg-item[data-running] .dcg-item-name{color:var(--dsw-alias-brand-primary)}',
+	'.dcg-item-program{flex:none;color:var(--dsw-alias-label-caption);font-family:var(--ds-font-family-code,ui-monospace,monospace);font-size:calc(var(--dsh-content-font-size-secondary,13px) - 1px)}',
+	'.dcg-item-exit{flex:none;padding:0 4px;border-radius:3px;background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 10%,transparent);color:var(--dsw-alias-state-error-primary);font-size:calc(var(--dsh-content-font-size-secondary,13px) - 1px);line-height:16px;font-variant-numeric:tabular-nums}',
+	'.dcg-item-text{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+	'.dcg-item-clock,.dcg-item-time{flex:none;color:var(--dsw-alias-label-caption);font-family:var(--ds-font-family-code,ui-monospace,monospace);font-size:calc(var(--dsh-content-font-size-secondary,13px) - 1px);font-variant-numeric:tabular-nums}',
+	'.dcg-item-chevron{flex:none;color:var(--dsw-alias-label-caption);font-size:calc(var(--dsh-content-font-size-secondary,13px) - 2px)}',
+	'.dcg-thumbs{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 6px 22px}',
+	'.dcg-thumb{display:block;max-width:120px;max-height:90px;border-radius:var(--dsw-radius-sm,6px);object-fit:cover;cursor:zoom-in}',
+	'.dcg-thumb-pending{width:72px;height:54px;border-radius:var(--dsw-radius-sm,6px);background:var(--dsw-alias-bg-layer-3)}',
+	'.dcg-thumb-failed{display:inline-flex;width:auto;height:auto;align-items:center;gap:6px;padding:4px 7px;background:transparent;color:var(--dsw-alias-label-secondary);font-size:12px}',
+	'.dcg-thumb-retry,.dcg-thumb:focus-visible,.dcg-zoom-close:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#1e5b78);outline-offset:2px}',
+	'.dcg-thumb-retry{border:1px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-sm,6px);padding:2px 7px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);cursor:pointer}',
+	'.dcg-body{margin:2px 0 6px 22px;padding:8px 10px;border-radius:var(--dsw-radius-sm,6px);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);font-family:var(--ds-font-family-code,ui-monospace,monospace);font-size:var(--dsh-content-font-size-secondary,13px);line-height:1.55;white-space:pre-wrap;word-break:break-word;overflow:auto;max-height:320px}',
+	'.dcg-more{align-self:flex-start;margin:2px 0;padding:0;border:0;background:none;color:var(--dsw-alias-brand-primary);font:inherit;font-size:var(--dsh-content-font-size-secondary,13px);cursor:pointer}',
+	'.dcg-more:hover{text-decoration:underline}',
+	'.dcg-more:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px;border-radius:3px}',
+	'.dcg-zoom{position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;background:color-mix(in srgb,var(--dsw-alias-bg-base) 82%,transparent);backdrop-filter:blur(6px)}',
+	'.dcg-zoom-img{max-width:92vw;max-height:82vh;border-radius:var(--dsw-radius-sm,6px);box-shadow:0 12px 40px rgba(0,0,0,.28);cursor:zoom-out}',
+	'.dcg-zoom-close{position:absolute;top:16px;right:20px;width:32px;height:32px;border:0;border-radius:50%;background:var(--dsw-alias-bg-layer-3);color:var(--dsw-alias-label-primary);font-size:20px;line-height:1;cursor:pointer}',
+	'.dcg-zoom-close:hover{background:var(--dsw-alias-interactive-bg-hover)}',
+	'.dcg-zoom-hint{color:var(--dsw-alias-label-tertiary);font-size:var(--dsh-content-font-size-secondary,13px)}',
+	'[data-cardea-motion="off"] .dcg-live-dot,[data-cardea-motion="off"] .dcg-item-mark{animation:none;opacity:.85}',
+	'[data-cardea-motion="off"] .dcg-chevron{transition:none}',
+	'@media (prefers-reduced-motion:reduce){.dcg-live-dot,.dcg-item-mark{animation:none}.dcg-chevron{transition:none}}',
 	'[data-chat-flow-kind="turn-process"][data-turn-process-hidden]{display:block!important;content-visibility:visible!important}',
-	// P19 — assistant prose surfaces as whole blocks. One class, applied once;
-	// no fill mode, so when the animation ends the block returns to its own
-	// computed style (opacity 1, no transform) and keeps exactly the height it
-	// had. The reduced-motion rule wins even though the class stays: the block
-	// is visible from the first frame, only the rise is skipped.
-	'.auraf-block-in{animation:auraf-block-in 240ms cubic-bezier(.22,.8,.32,1)}',
-	'@keyframes auraf-block-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}',
-	'@media (prefers-reduced-motion:reduce){.auraf-block-in{animation:none}}',
+	// DSH 0.4 marks the live turn-process seat as an empty row and gives it
+	// height:0 because the shipped header waits for the Turn to close. Cardea
+	// still renders its live receipt there, so restore the row's content height
+	// and the spacing DSH normally gives a visible turn-process row.
+	'[data-chat-flow-kind="turn-process"][data-chat-empty]{height:auto!important}',
+	'[data-chat-flow-kind="turn-process"][data-chat-empty]:not(:first-child){margin-top:var(--dsh-chat-flow-gap,16px)!important}',
+	'[data-chat-history]+[data-slot="conversation.chat.flow"]>[data-chat-flow-kind="turn-process"][data-chat-empty]:first-child{margin-top:var(--dsh-chat-flow-gap,16px)!important}',
+	'[data-chat-flow-kind="turn-process"][data-chat-empty]+:is([data-chat-flow-key],[data-submission-echo],[data-pending-steering],[data-chat-running]){margin-top:var(--dsh-chat-flow-gap,4px)!important}',
+	'[data-chat-flow-kind="turn-process"][data-chat-empty]+:is([data-submission-echo],[data-pending-steering]){--dsh-chat-flow-gap:16px}',
+	'[data-chat-flow-kind="turn-process"][data-chat-empty]+[data-chat-running]>span[aria-hidden]{opacity:1}',
+	'.dcg-session-bar{box-sizing:border-box;display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;width:100%;min-width:0;margin:0;padding:6px 0 0 22px;color:var(--dsw-alias-label-tertiary);font-size:var(--dsh-content-font-size-secondary,13px);line-height:20px}',
+	'.dcg-session-cost{color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums;white-space:nowrap}',
+	'.dcg-session-warning{color:var(--dsw-alias-state-warn-primary,var(--dsw-alias-state-error-primary));overflow-wrap:anywhere}',
+	'.dcg-session-errors{margin-left:auto;padding:0 2px;border:0;border-radius:3px;background:none;color:var(--dsw-alias-brand-primary);font:inherit;font-size:inherit;line-height:20px;cursor:pointer}',
+	'.dcg-session-errors:hover{text-decoration:underline}',
+	'.dcg-session-errors:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}',
+	'.dcg-errors-panel{box-sizing:border-box;width:calc(100% - 22px);margin:6px 0 8px 22px;padding:10px 12px;border:.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-sm,6px);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);font-size:var(--dsh-content-font-size-secondary,13px);line-height:1.5}',
+	'.dcg-errors-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}',
+	'.dcg-errors-title{color:var(--dsw-alias-label-primary);font-weight:600}',
+	'.dcg-errors-close{padding:0 3px;border:0;border-radius:3px;background:none;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:16px;line-height:18px;cursor:pointer}',
+	'.dcg-errors-close:hover{color:var(--dsw-alias-label-primary)}',
+	'.dcg-errors-close:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}',
+	'.dcg-errors-filters{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin:6px 0 8px}',
+	'.dcg-errors-field{display:inline-flex;align-items:center;gap:4px;min-width:0;color:var(--dsw-alias-label-tertiary)}',
+	'.dcg-errors-input,.dcg-errors-select{box-sizing:border-box;height:24px;min-width:0;padding:0 6px;border:.5px solid var(--dsw-alias-border-l2);border-radius:4px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:var(--dsh-content-font-size-secondary,13px)}',
+	'.dcg-errors-input{width:92px}',
+	'.dcg-errors-input:focus-visible,.dcg-errors-select:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-2px}',
+	'.dcg-errors-list{display:flex;flex-direction:column;gap:4px;max-height:190px;margin:6px 0;padding:0;overflow:auto;list-style:none}',
+	'.dcg-error-row{padding:6px 7px;border-radius:4px;background:var(--dsw-alias-bg-layer-1);min-width:0}',
+	'.dcg-error-meta{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;color:var(--dsw-alias-label-tertiary);font-size:calc(var(--dsh-content-font-size-secondary,13px) - 1px)}',
+	'.dcg-error-code{color:var(--dsw-alias-state-error-primary);font-family:var(--ds-font-family-code,ui-monospace,monospace)}',
+	'.dcg-error-message{margin-top:2px;color:var(--dsw-alias-label-secondary);word-break:break-word;white-space:pre-wrap}',
+	'.dcg-errors-empty{padding:6px 0;color:var(--dsw-alias-label-tertiary)}',
+	'.dcg-errors-footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-top:6px;color:var(--dsw-alias-label-tertiary)}',
+	'.dcg-errors-export{display:inline-flex;align-items:center;height:24px;padding:0 9px;border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-sm,6px);background:none;color:var(--dsw-alias-brand-primary);font:inherit;font-size:var(--dsh-content-font-size-secondary,13px);line-height:22px;text-decoration:none;cursor:pointer}',
+	'.dcg-errors-export:hover{background:var(--dsw-alias-interactive-bg-hover)}',
+	'.dcg-errors-export:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}',
 ].join('\n')
 
 /**
@@ -190,6 +260,73 @@ const FALLBACK = {
 	subagents: '{count} 个 subagent',
 	thought: '已思考',
 	separator: ' · ',
+	worked: '已完成',
+	took: '已完成，用时 ',
+	failed: '处理失败',
+	stopped: '已停止',
+}
+
+/**
+ * The presentation shape Cardea reads when a caller cannot supply the shipped
+ * hook (for example an old bundle while the page is refreshing). Keep it aligned
+ * with the web default so the ledger degrades to the familiar detailed fold.
+ */
+const FALLBACK_PRESENTATION = {
+	mode: 'detailed',
+	foldCompletedTurns: true,
+	programCallsOpen: false,
+	liveProcessDetail: true,
+	settledReasoningPreview: true,
+	collapseTiming: 'completion',
+	foldedReplies: 'all',
+	stepGrouping: 'collapsed',
+}
+
+/** Normalize the work-details mode; anything unknown keeps the detailed fold. */
+function cardeaModeOf(policy) {
+	const mode = policy !== undefined && policy !== null ? policy.mode : undefined
+	return mode === 'compact' || mode === 'standard' || mode === 'detailed' || mode === 'verbose' ? mode : 'detailed'
+}
+
+/**
+ * Whether Cardea may own the process rows for this Turn.
+ *
+ * Both official fields matter: `foldCompletedTurns` closes the shipped Turn fold,
+ * while `programCallsOpen` (true only in verbose) means every nested program row
+ * must stay reachable. Either false open state makes Cardea yield. The
+ * official work-details policy is the sole gate: no Folio switch can disable it.
+ */
+function cardeaFolds(policy) {
+	const mode = cardeaModeOf(policy)
+	return mode !== 'verbose' && policy.foldCompletedTurns === true && policy.programCallsOpen !== true
+}
+
+/**
+ * The four modes' ledger semantics in one testable place.
+ *
+ * compact hides timings and structured failure prose but keeps the time ordinal
+ * on every timed item and category, along with each item's one-line preview
+ * (including reasoning). A retry preview in compact keeps only its attempt text,
+ * never the failure code or message. standard restores the timing and failure
+ * metadata; detailed additionally shows absolute clocks and category time ranges
+ * (the shipped `stepGrouping: history` behavior). verbose never reaches the row
+ * components: Cardea yields all rows and program calls to DSH.
+ */
+function cardeaDensityOf(policy) {
+	const mode = cardeaModeOf(policy)
+	const rows = mode !== 'compact' && mode !== 'verbose'
+	const detailed = mode === 'detailed' || (mode !== 'verbose' && policy.stepGrouping === 'history')
+	return {
+		mode,
+		showMeta: rows,
+		showText: mode !== 'verbose',
+		detailed,
+		showRanges: detailed,
+		showReasoningPreview: mode === 'compact' || policy.settledReasoningPreview === true,
+		showLiveDetail: policy.liveProcessDetail === true,
+		showOrdinal: mode !== 'verbose',
+		showClock: detailed,
+	}
 }
 
 /**
@@ -335,6 +472,18 @@ function turnClosedOf(node) {
 	return status === 'closed'
 }
 
+/** The highest Turn number present in the current Chat snapshot. */
+function latestTurnOf(order, store) {
+	if (!Array.isArray(order) || order.length === 0) return undefined
+	if (store === undefined || store === null || typeof store.get !== 'function') return undefined
+	let latest
+	for (const key of order) {
+		const turn = turnOfNode(store.get(key))
+		if (turn !== undefined && (latest === undefined || turn > latest)) latest = turn
+	}
+	return latest
+}
+
 /** Wire tool name of a tool row. */
 /**
  * The model-facing name of an MCP tool is `mcp__<server>__<rawName>` (the harness
@@ -352,17 +501,33 @@ function displayToolName(name) {
 	return tool.toLowerCase().startsWith(prefix) ? tool.slice(prefix.length) : server + ' · ' + tool
 }
 
+/**
+ * Whether a wire name is a subagent delegation rather than an ordinary tool.
+ *
+ * The Chat projection's Turn counts delegate the same way (a subagent is folded
+ * into `subagentCount`, not `toolCallCount`), so the recursive ledger must use
+ * the same split or the header and the categories would disagree.
+ */
+function isSubagentToolName(name) {
+	return typeof name === 'string' && (name === 'subagent' || name.startsWith('subagent_'))
+}
+
+/** Wire name of one ToolCallBlock, be it a preparing, streaming or settled node. */
+function toolBlockName(root) {
+	if (root === undefined || root === null) return ''
+	if (root.kind === 'tool-result') {
+		const call = root.call
+		return call !== undefined && call !== null && typeof call.name === 'string' ? call.name : ''
+	}
+	return typeof root.name === 'string' ? root.name : ''
+}
+
 function toolNameOf(node) {
 	const data = dataOf(node)
 	const root = data === null ? null : data.root
 	if (root === undefined || root === null) return FALLBACK.tool
-	if (root.kind === 'tool-result') {
-		const call = root.call
-		if (call !== undefined && call !== null && typeof call.name === 'string' && call.name !== '') return displayToolName(call.name)
-		return FALLBACK.tool
-	}
-	if (typeof root.name === 'string' && root.name !== '') return displayToolName(root.name)
-	return FALLBACK.tool
+	const name = toolBlockName(root)
+	return name === '' ? FALLBACK.tool : displayToolName(name)
 }
 
 /** Whether a tool root has not settled. */
@@ -398,54 +563,180 @@ function argsSummary(root) {
 		for (const key of ARG_KEYS) {
 			const value = parsed[key]
 			if (typeof value === 'string' && value.trim() !== '') {
-				parts.push(value.trim().replace(/\s+/g, ' ').slice(0, 70))
+				parts.push(sanitizeDisplayText(value.trim()).replace(/\s+/g, ' ').slice(0, 70))
 				if (parts.length >= 2) break
 			}
 		}
 		if (parts.length > 0) return parts.join(' · ')
 	}
-	return raw.replace(/\s+/g, ' ').trim().slice(0, 160)
+	return sanitizeDisplayText(raw).replace(/\s+/g, ' ').trim().slice(0, 160)
 }
 
-/** Display duration of one settled call. */
+/** Display duration of one settled call. Empty means DSH supplied no valid interval. */
 function durationOf(root) {
-	if (root === undefined || root === null) return ''
-	if (root.kind === 'tool-result') {
-		if (typeof root.callTime !== 'number' || typeof root.time !== 'number') return ''
-		return formatDuration(root.time - root.callTime)
-	}
-	return ''
-}
-
-/** Duration of one settled call in milliseconds. */
-function durationMsOf(root) {
-	if (root === undefined || root === null || root.kind !== 'tool-result') return 0
-	if (typeof root.callTime !== 'number' || typeof root.time !== 'number') return 0
-	const delta = root.time - root.callTime
-	return isFinite(delta) && delta > 0 ? delta : 0
+	const ms = durationMsOf(root)
+	return ms === undefined ? '' : formatDuration(ms)
 }
 
 /**
- * Ending wall-clock time of one record, or undefined.
- *
- * Only tool results used to carry a duration (`callTime` → `time`); reasoning and
- * context-injection rows showed no time at all. A reasoning node records `time`
- * when it lands, and the step before it gives the moment thinking began — enough
- * to report a span without the renderer owning a timer.
+ * Measured duration of one settled call, or undefined when the projection lacks
+ * a usable interval. A finite zero is a measurement; missing anchors are not.
  */
-function endedTimeOf(node) {
+function durationMsOf(root) {
+	if (root === undefined || root === null || root.kind !== 'tool-result') return undefined
+	const start = timeNumberOf(root.callTime)
+	const end = timeNumberOf(root.time)
+	if (start === undefined || end === undefined) return undefined
+	const delta = end - start
+	return delta >= 0 ? delta : undefined
+}
+
+// DSH event timestamps are non-negative epoch milliseconds. Keeping anchors in
+// the valid Date range prevents a finite negative value from being differenced
+// into a real-looking duration, or an oversized epoch from turning a clock
+// tooltip into `NaN:NaN:NaN`. Both bounds are exact integers within safe range.
+const MAX_TIME_MS = 8640000000000000
+const timeNumberOf = (value) => typeof value === 'number' && isFinite(value) && value >= 0 && value <= MAX_TIME_MS ? value : undefined
+
+/**
+ * `#` ordering anchor of an assistant-step's reasoning. This is separate from
+ * its duration boundary. The durable Step timing is approximate, not a claim
+ * that the first reasoning token was generated at exactly this instant.
+ */
+function reasoningStartOf(node) {
 	const data = dataOf(node)
-	if (data === null) return undefined
-	if (typeof data.time === 'number') return data.time
+	if (data === null || node.kind !== 'assistant-step') return undefined
+	const finalNode = data.finalNode === undefined || data.finalNode === null ? undefined : data.finalNode
+	const timing = finalNode === undefined ? undefined : finalNode.timing
+	if (timing !== undefined && timing !== null) {
+		// Prefer the step/start boundary. If it fell outside the loaded event window,
+		// use the first token-delta boundary, which may come from invisible whitespace.
+		const fromStep = timeNumberOf(timing.stepStartTime)
+		if (fromStep !== undefined) return fromStep
+		const fromToken = timeNumberOf(timing.firstTokenTime)
+		if (fromToken !== undefined) return fromToken
+	}
+	// A running projection's data.time is its first visible output, not a completion.
+	// A settled projection's time is the landing time and is never a start.
+	return data.status === 'running' ? timeNumberOf(data.time) : undefined
+}
+
+/**
+ * Boundary used to time reasoning. Both states use the same optional Step
+ * location's start event time, so the value cannot change anchor at landing.
+ * A model retry resets the same assistant-step and keeps its original
+ * step.start; its retry attempt.time is the scheduling boundary before backoff,
+ * not the replacement attempt's start. The retried step has no shared durable
+ * boundary, so only its running projection may use first-visible data.time and
+ * it is untimed after settling.
+ *
+ * Without a usable shared start, only a running projection has a boundary. The
+ * settled projection's firstTokenTime may come from an earlier invisible
+ * whitespace delta, and its stepStartTime may include Step setup that was not
+ * the running boundary used here. Neither is a shared replacement; data.time
+ * has become the landing time.
+ */
+function reasoningTimingStartOf(node, retriedStep) {
+	const data = dataOf(node)
+	if (data === null || node.kind !== 'assistant-step') return undefined
+	const location = node.location
+	if (retriedStep !== true && location !== undefined && location !== null && location.kind === 'step') {
+		const fromStepEvent = timeNumberOf(location.step === undefined || location.step === null || location.step.start === undefined || location.step.start === null ? undefined : location.step.start.time)
+		if (fromStepEvent !== undefined) return fromStepEvent
+	}
+	if (data.status === 'running') return timeNumberOf(data.time)
 	return undefined
 }
 
-/** Local wall-clock time of one record, or undefined. */
+/** Step identities reset by a model retry, read from the retry projections. */
+function retriedStepKeys(order, store) {
+	const keys = new Set()
+	for (const key of order) {
+		const node = store.get(key)
+		if (node === undefined || node === null || node.kind !== 'model-retry') continue
+		const data = dataOf(node)
+		const attempts = data !== null && Array.isArray(data.attempts) ? data.attempts : []
+		for (const attempt of attempts) {
+			if (attempt === undefined || attempt === null || typeof attempt !== 'object') continue
+			if (typeof attempt.turn !== 'number' || !isFinite(attempt.turn) || typeof attempt.step !== 'number' || !isFinite(attempt.step)) continue
+			keys.add(attempt.turn + ':' + attempt.step)
+		}
+	}
+	return keys
+}
+
+/** Whether the loaded retry projections show this assistant-step was reset. */
+function reasoningStepWasRetried(node, retriedSteps) {
+	const data = dataOf(node)
+	return data !== null && typeof data.turn === 'number' && isFinite(data.turn) && typeof data.step === 'number' && isFinite(data.step) && retriedSteps.has(data.turn + ':' + data.step)
+}
+
+/**
+ * Whether the assistant Step's whole content is still only reasoning.
+ *
+ * DSH has no per-block timestamp or a reasoning-only completion boundary. Its
+ * `completedTime` is when the final assistant message lands. That can bound
+ * reasoning only when no later text, tool-call, image or other block exists.
+ * Once another block appears, the reasoning end is not measurable; treating the
+ * message completion as that end would count answer/tool-argument generation as
+ * thinking. Empty text after reasoning is already a later block and matters.
+ */
+function reasoningIsOnlyOutput(node) {
+	const blocks = blocksOf(node)
+	if (blocks === null || blocks.length === 0) return false
+	let hasReasoning = false
+	for (const block of blocks) {
+		if (block === null || block === undefined) continue
+		const kind = block.kind !== undefined ? block.kind : block.type
+		if (kind !== 'reasoning') return false
+		hasReasoning = true
+	}
+	return hasReasoning
+}
+
+/** Landing time of a settled or interrupted assistant-step, not its start. */
+function reasoningEndOf(node) {
+	const data = dataOf(node)
+	if (data === null || node.kind !== 'assistant-step' || data.status === 'running') return undefined
+	const finalNode = data.finalNode === undefined || data.finalNode === null ? undefined : data.finalNode
+	const timing = finalNode === undefined ? undefined : finalNode.timing
+	const completed = timing === undefined || timing === null ? undefined : timeNumberOf(timing.completedTime)
+	return completed !== undefined ? completed : timeNumberOf(data.time)
+}
+
+/**
+ * Local wall-clock time carrying one ordinary process record, or undefined.
+ * Each kind is explicit: a payload's `time` is not a start for every kind.
+ */
 function startedAtOf(node) {
 	const data = dataOf(node)
 	if (data === null) return undefined
-	if (typeof data.time === 'number') return data.time
-	if (typeof data.callTime === 'number') return data.callTime
+	if (node.kind === 'context' || node.kind === 'turn-trigger' || node.kind === 'command-input') return timeNumberOf(data.time)
+	if (node.kind === 'model-retry') {
+		const attempts = Array.isArray(data.attempts) ? data.attempts : []
+		for (const attempt of attempts) {
+			const at = attempt === undefined || attempt === null ? undefined : timeNumberOf(attempt.time)
+			if (at !== undefined) return at
+		}
+		return data.current === undefined || data.current === null ? undefined : timeNumberOf(data.current.time)
+	}
+	if (node.kind === 'command' || node.kind === 'manual-compaction') {
+		const command = node.kind === 'manual-compaction' ? data.command : data
+		// Only a run-owned CommandNode has an unambiguous start. A completed command
+		// keeps `time` too, but when its run fell outside the window that is the done
+		// event's time. Likewise compaction's time is the checkpoint landing time.
+		if (command === undefined || command === null || command.outcome !== null) return undefined
+		const at = timeNumberOf(command.time)
+		const checkpoint = node.kind === 'manual-compaction' ? data.compaction : undefined
+		if (at === undefined) return undefined
+		// With neither command/run nor command/done loaded, DSH synthesizes a
+		// fallback command whose seq and time are copied from the compaction
+		// checkpoint and whose outcome is null. That is a landing time, not a start.
+		// A real observed run has its own earlier seq, even if compaction landed
+		// before command/done kept outcome null or both times share a millisecond.
+		if (checkpoint !== undefined && checkpoint !== null && command.seq === checkpoint.seq && at === timeNumberOf(checkpoint.time)) return undefined
+		return at
+	}
 	return undefined
 }
 
@@ -480,61 +771,38 @@ function reasonTitle(reasons) {
 	return entries.map(([label, count]) => label + '×' + count).join('\n')
 }
 
-function runningAge(since) {
-	if (typeof since !== 'number' || !isFinite(since)) return 'short'
-	const minutes = (Date.now() - since) / 60000
-	if (minutes >= 10) return 'long'
-	if (minutes >= 2) return 'mid'
-	return 'short'
-}
-
 /** Clock label `22:40:12` for one epoch millisecond value, else empty. */
 function formatClock(ms) {
-	if (typeof ms !== 'number' || !isFinite(ms)) return ''
-	const date = new Date(ms)
+	const usable = timeNumberOf(ms)
+	if (usable === undefined) return ''
+	const date = new Date(usable)
 	const pad = (value) => String(value).padStart(2, '0')
 	return pad(date.getHours()) + ':' + pad(date.getMinutes()) + ':' + pad(date.getSeconds())
 }
 
 /**
- * Compact duration: a settled ladder (s → m → h → d → mo) plus a live clock mode.
+ * Compact duration ladder (ms → s → min → h → d → mo).
  *
- * The live mode is deliberately millisecond-precise — it is the only number in the
- * fold that is supposed to move fast. The settled ladder never prints a millisecond
- * tail, so a category `Σ` is one clean total.
- * Examples: `<1s`, `4s`, `4m05s`, `3h12m`, `2d06h`; live: `517ms`, `4.177s`.
+ * Keep the two largest applicable units and truncate the rest: `999ms`,
+ * `1s234ms`, `3min05s`, `2h07min`. The smaller unit is padded so a live value
+ * does not jump sideways when it crosses a digit boundary. A non-finite or
+ * negative value has no duration; zero is a real, printable duration.
  */
-function formatDuration(ms, live) {
+function formatDuration(ms) {
 	if (typeof ms !== 'number' || !isFinite(ms) || ms < 0) return ''
 	const pad = (value) => String(value).padStart(2, '0')
-	// A live clock is the one place where the millisecond is the point: the number
-	// visibly moves so the reader can see the row is still working. Everything else
-	// (the Σ sums and settled rows) uses the ladder below, seconds and up.
-	if (live) {
-		if (ms < 1000) return Math.round(ms) + 'ms'
-		const liveSeconds = ms / 1000
-		if (liveSeconds < 60) return liveSeconds.toFixed(3) + 's'
-		const liveWhole = Math.floor(liveSeconds)
-		const liveMinutes = Math.floor(liveWhole / 60)
-		if (liveMinutes < 60) return liveMinutes + 'm' + pad(liveWhole % 60) + 's ' + Math.floor(ms % 1000) + 'ms'
-	}
-	// One ladder whose smallest unit is the second: no millisecond tail and no
-	// decimal on a total.
-	if (ms < 1000) return '<1s'
-	if (ms < 60000) return Math.floor(ms / 1000) + 's'
-	const whole = Math.floor(ms / 1000)
-	const minutes = Math.floor(whole / 60)
-	const seconds = whole % 60
-	if (minutes < 60) return minutes + 'm' + pad(seconds) + 's'
+	const wholeMs = Math.floor(ms)
+	if (wholeMs < 1000) return wholeMs + 'ms'
+	const wholeSeconds = Math.floor(wholeMs / 1000)
+	if (wholeSeconds < 60) return wholeSeconds + 's' + String(wholeMs % 1000).padStart(3, '0') + 'ms'
+	const minutes = Math.floor(wholeSeconds / 60)
+	if (minutes < 60) return minutes + 'min' + pad(wholeSeconds % 60) + 's'
 	const hours = Math.floor(minutes / 60)
-	const restMinutes = minutes % 60
-	if (hours < 24) return hours + 'h' + (restMinutes === 0 ? '' : pad(restMinutes) + 'm')
+	if (hours < 24) return hours + 'h' + pad(minutes % 60) + 'min'
 	const days = Math.floor(hours / 24)
-	const restHours = hours % 24
-	if (days < 30) return days + 'd' + (restHours === 0 ? '' : pad(restHours) + 'h')
+	if (days < 30) return days + 'd' + pad(hours % 24) + 'h'
 	const months = Math.floor(days / 30)
-	const restDays = days % 30
-	return months + 'mo' + (restDays === 0 ? '' : pad(restDays) + 'd')
+	return months + 'mo' + pad(days % 30) + 'd'
 }
 
 /**
@@ -592,6 +860,22 @@ function exitLabelOf(exit) {
 	return ''
 }
 
+/** Attempt text and structured failure detail of one projected retry node. */
+function modelRetryPartsOf(node) {
+	const data = dataOf(node)
+	if (data === null || typeof data !== 'object') return { attempt: '', reason: '' }
+	const attempts = Array.isArray(data.attempts) ? data.attempts : []
+	const current = data.current !== undefined && data.current !== null
+		? data.current
+		: attempts.length > 0 ? attempts[attempts.length - 1] : null
+	if (current === null || typeof current !== 'object') return { attempt: '', reason: '' }
+	const text = (value) => (typeof value === 'string' ? sanitizeDisplayText(value.trim()) : '')
+	const attempt = typeof current.retry === 'number' ? '第 ' + current.retry + ' 次重试' : ''
+	const failure = current.failure !== undefined && current.failure !== null ? current.failure : null
+	const reason = failure === null ? '' : [text(failure.code), text(failure.message)].filter((part) => part !== '').join(' · ')
+	return { attempt, reason }
+}
+
 /**
  * Expanded body of one folded process row, derived from the node's own payload.
  *
@@ -604,14 +888,14 @@ function exitLabelOf(exit) {
 function processBodyOf(node) {
 	const data = dataOf(node)
 	if (data === null || typeof data !== 'object') return ''
-	const text = (value) => (typeof value === 'string' ? value.trim() : '')
+	const text = (value) => (typeof value === 'string' ? sanitizeDisplayText(value.trim()) : '')
 	const line = (parts) => parts.filter((part) => part !== '').join(' · ')
 	switch (node.kind) {
 		case 'context':
-			return textFromBlocks(blocksOf(node), 'text').trim()
+			return sanitizeDisplayText(textFromBlocks(blocksOf(node), 'text').trim())
 		case 'turn-trigger': {
 			// A recorded notice that opened the Turn: its content, else its producer.
-			const body = textFromBlocks(blocksOf(node), 'text').trim()
+			const body = sanitizeDisplayText(textFromBlocks(blocksOf(node), 'text').trim())
 			if (body !== '') return body
 			const label = labelOf(node)
 			return label === null ? '' : label
@@ -639,15 +923,8 @@ function processBodyOf(node) {
 			return clip(line([head, compaction === null ? '' : text(compaction.summary)]))
 		}
 		case 'model-retry': {
-			const attempts = Array.isArray(data.attempts) ? data.attempts : []
-			const current = data.current !== undefined && data.current !== null
-				? data.current
-				: attempts.length > 0 ? attempts[attempts.length - 1] : null
-			if (current === null || typeof current !== 'object') return ''
-			const attempt = typeof current.retry === 'number' ? '第 ' + current.retry + ' 次重试' : ''
-			const failure = current.failure !== undefined && current.failure !== null ? current.failure : null
-			const reason = failure === null ? '' : line([text(failure.code), text(failure.message)])
-			return clip(line([attempt, reason]))
+			const retry = modelRetryPartsOf(node)
+			return clip(line([retry.attempt, retry.reason]))
 		}
 		case 'workflow-run': {
 			const members = []
@@ -665,7 +942,7 @@ function processBodyOf(node) {
 			let payload = ''
 			try {
 				const encoded = JSON.stringify(data.data)
-				payload = typeof encoded === 'string' ? encoded.slice(0, 160) : ''
+				payload = typeof encoded === 'string' ? sanitizeDisplayText(encoded.slice(0, 160)) : ''
 			} catch (_unserializable) {
 				payload = ''
 			}
@@ -681,10 +958,10 @@ function errorShortOf(root) {
 	if (root === undefined || root === null || root.kind !== 'tool-result') return ''
 	if (root.isError !== true) return ''
 	const error = root.error
-	if (error !== undefined && error !== null && typeof error.name === 'string' && error.name !== '') return error.name
+	if (error !== undefined && error !== null && typeof error.name === 'string' && error.name !== '') return sanitizeDisplayText(error.name)
 	const text = textFromBlocks(Array.isArray(root.content) ? root.content : null, 'any').trim()
 	if (text === '') return ''
-	return text.split('\n')[0].trim().slice(0, 60)
+	return sanitizeDisplayText(text.split('\n')[0].trim().slice(0, 60))
 }
 
 /** Expandable body of one tool item: its arguments then its output. */
@@ -702,12 +979,13 @@ function toolBodyOf(root) {
 	} else if (typeof root.argsRaw === 'string' && root.argsRaw !== '') {
 		parts.push(root.argsRaw)
 	}
-	return clip(parts.join('\n\n'))
+	return clip(sanitizeDisplayText(parts.join('\n\n')))
 }
 
 /** Disclosure chevron; rotates through the parent's data-open attribute. */
-function chevron(open) {
+function chevron(open, key) {
 	return React.createElement('svg', {
+		key,
 		className: 'dcg-chevron',
 		viewBox: '0 0 16 16',
 		width: 16,
@@ -741,15 +1019,76 @@ function chevron(open) {
  */
 /** Test hook: liveness rules are pure given a store; a probe can assert them. */
 if (typeof globalThis !== 'undefined') globalThis.__cardeaCollectProcess = (args) => collectProcess(args.spec, args.order, args.store, args.t, args.live, args.streamingReasoning)
+if (typeof globalThis !== 'undefined') globalThis.__cardeaItemRow = (props) => ItemRow(props)
+if (typeof globalThis !== 'undefined') globalThis.__cardeaProcessBody = (node) => processBodyOf(node)
+if (typeof globalThis !== 'undefined') globalThis.__cardeaSanitizeText = (value) => sanitizeDisplayText(value)
+/** Test hook: expanded-detail order and the cap are pure given the collected items. */
+if (typeof globalThis !== 'undefined') globalThis.__cardeaVisibleCategoryItems = (items, showAll) => visibleCategoryItems(items, showAll)
+if (typeof globalThis !== 'undefined') globalThis.__cardeaCategoryBody = (props) => CategoryBody(props)
+/** Test hook: the four work-details modes' fold / density decision is pure. */
+if (typeof globalThis !== 'undefined') {
+	globalThis.__cardeaPresentation = (args) => {
+		const policy = args !== undefined && args !== null && args.policy !== undefined && args.policy !== null ? args.policy : FALLBACK_PRESENTATION
+		return { ...cardeaDensityOf(policy), fold: cardeaFolds(policy) }
+	}
+}
+/** Test hooks: pure category expansion transitions, toolbar tree and static-render helper. */
+if (typeof globalThis !== 'undefined') {
+	globalThis.__cardeaCategoryExpansion = {
+		toggle: toggleCategoryExpansion,
+		expandAll: expandAllCategoryGroups,
+		collapseAll: collapseAllCategoryGroups,
+		summary: categoryExpansionSummary,
+		forTurn: expansionKeysForTurn,
+	}
+	globalThis.__cardeaCategoryToolbar = (props) => CategoryToolbar(props)
+	globalThis.__cardeaCategoryOrderLabel = categoryOrderLabel
+	globalThis.__cardeaCategoryRow = (props) => CategoryRow(props)
+	globalThis.__cardeaCategoryTiming = categoryTimingOf
+	globalThis.__cardeaFormatDuration = formatDuration
+	globalThis.__cardeaTurnStatusView = (props) => TurnStatusView(props)
+	globalThis.__cardeaSessionSummaryView = (props) => SessionSummaryBarView(props)
+	globalThis.__cardeaSessionCostLabel = sessionCostLabel
+	globalThis.__cardeaLatestTurnOf = latestTurnOf
+	globalThis.__cardeaIsCompletedWorkLabel = isCompletedWorkLabel
+}
+
+/** Whether a row has a finite timestamp that can order it on the timeline. */
+function hasTime(item) {
+	return typeof item.startedAt === 'number' && isFinite(item.startedAt)
+}
+
+/**
+ * Number rows by their timeline timestamp, not by where the tree walk found them.
+ * Equal times share a number (dense ranking); undated rows stay unnumbered
+ * rather than borrowing a neighbouring record's time.
+ */
+function assignTimeOrdinals(categories) {
+	const timed = []
+	for (const category of categories) {
+		for (const item of category.items) if (hasTime(item)) timed.push(item)
+	}
+	timed.sort((left, right) => left.startedAt - right.startedAt || left.arrival - right.arrival)
+	let ordinal = 0
+	let previous
+	for (const item of timed) {
+		if (previous === undefined || item.startedAt !== previous) {
+			ordinal += 1
+			previous = item.startedAt
+		}
+		item.ordinal = ordinal
+	}
+}
 
 function collectProcess(spec, order, store, t, live, streamingReasoning) {
 	const categories = []
 	const index = {}
-	// Position of each collected item in the Turn's own process order. Categories
-	// regroup the rows by kind, so this is what lets a reader see interleaving
-	// (`#12` in one category sits between `#11` and `#13` in another).
-	let ordinal = 0
-	const totals = { calls: 0, ok: 0, failed: 0, running: 0, runningNames: [] }
+	// The order in which the tree walk finds rows. It breaks ties below, but is
+	// not their timeline: an older program parent can reveal a later child after
+	// a newer sibling was already numbered. The visible ordinal is assigned from
+	// startedAt once every row has been collected.
+	let arrival = 0
+	const totals = { calls: 0, toolCalls: 0, subagentCalls: 0, ok: 0, failed: 0, running: 0, runningNames: [] }
 	const inlineThinkKeys = []
 	const partHidden = []
 	if (spec === null || spec === undefined) return { categories, totals, inlineThinkKeys, hidden: partHidden }
@@ -764,34 +1103,113 @@ function collectProcess(spec, order, store, t, live, streamingReasoning) {
 		}
 		return category
 	}
-
-	// Drives the inferred start of kinds that carry no start time of their own
-	// (reasoning, context injection): the previous record's timestamp is the best
-	// available boundary, and it keeps the clock continuous along the turn.
-	let prevAt = undefined
+	// Program calls are nested ToolCallBlocks. They produce a Turn summary row as
+	// well as their own durable events, so the shipped Turn counts include them;
+	// the ledger walks the whole tree, keeps one item per call, and leaves no
+	// program subcall behind. `path` becomes the React key; the top-level Node's
+	// anchor remains the only DOM row this category can hide.
+	const seenCallIds = new Set()
+	const seenBlocks = new Set()
+	const walkTool = (block, nodeKey, path, depth, parentName, topLevel) => {
+		const rawName = toolBlockName(block)
+		const name = rawName === '' ? FALLBACK.tool : displayToolName(rawName)
+		const category = ensure('tool:' + name, name, false)
+		if (topLevel === true) category.nodes.push(nodeKey)
+		if (block !== undefined && block !== null) {
+			if (seenBlocks.has(block)) return
+			seenBlocks.add(block)
+			if (typeof block.callId === 'string') {
+				if (seenCallIds.has(block.callId)) return
+				seenCallIds.add(block.callId)
+			}
+		}
+		const running = toolRunning(block)
+		// A shell failure is result DATA, not `isError`: the executor settles a non-zero
+		// exit as a completed call and leaves the status in the output marker. Without
+		// reading it, a failing command counts as a success here.
+		const exit = running ? null : exitStatusOf(rawName, block)
+		const exitFailed = exit !== null && (exit.signal !== undefined || (typeof exit.code === 'number' && exit.code !== 0))
+		// A marker without a number (`[exit code: null]`, `[shell exited]`, or a
+		// persistent-shell completion that closed without a code) is neither a
+		// success nor a failure: the status is unknown, and a green check would lie.
+		const exitUnknown = exit !== null && exit.unknown === true
+		const toolFailed = !running && block !== undefined && block !== null && block.isError === true
+		const failed = toolFailed || exitFailed
+		// A settled result's `time` is its completion; only callTime is its start.
+		// A running tool has no callTime yet: for an actually started phase, `time`
+		// is its start. Preparing is the model still emitting arguments and is not
+		// execution time; it keeps its rank timestamp but not a running clock.
+		const callTime = block === null || block === undefined ? undefined : timeNumberOf(block.callTime)
+		const phaseTime = block === null || block === undefined ? undefined : timeNumberOf(block.time)
+		const startedAt = callTime !== undefined ? callTime : running ? phaseTime : undefined
+		const preparing = running && block !== undefined && block !== null && block.phase === 'preparing'
+		const measuredMs = durationMsOf(block)
+		const timingStartAt = measuredMs !== undefined
+			? callTime
+			: running && !preparing ? phaseTime : undefined
+		category.count += 1
+		if (measuredMs !== undefined) category.durationMs += measuredMs
+		if (startedAt !== undefined) {
+			// First and last call of the category, for the hover range on Σ.
+			if (category.firstAt === undefined || startedAt < category.firstAt) category.firstAt = startedAt
+			if (category.lastAt === undefined || startedAt > category.lastAt) category.lastAt = startedAt
+		}
+		totals.calls += 1
+		if (isSubagentToolName(rawName)) totals.subagentCalls += 1
+		else totals.toolCalls += 1
+		if (running) {
+			category.running += 1
+			totals.running += 1
+			if (startedAt !== undefined && (category.runningSince === undefined || startedAt < category.runningSince)) category.runningSince = startedAt
+			if (live === true && category.runningSince !== undefined) category.liveSince = category.runningSince
+			if (totals.runningNames.indexOf(name) < 0) totals.runningNames.push(name)
+		} else if (failed) {
+			category.failed += 1
+			totals.failed += 1
+			// Collect every distinct failure reason instead of letting the last one win:
+			// a category may mix `exit 1`, `exit 2` and a signal, and reporting only the
+			// last would misstate what happened.
+			const reason = exitLabelOf(exit) !== '' ? exitLabelOf(exit) : errorShortOf(block)
+			if (reason !== '') category.reasons.set(reason, (category.reasons.get(reason) ?? 0) + 1)
+		} else if (exitUnknown) {
+			// Counted in the category total only: neither ✓ nor ✗ is the truth here.
+		} else {
+			category.ok += 1
+			totals.ok += 1
+		}
+		const content = block !== null && block !== undefined && Array.isArray(block.content) ? block.content : null
+		arrival += 1
+		const children = block !== null && block !== undefined && Array.isArray(block.subCalls) ? block.subCalls : []
+		category.items.push({
+			type: 'tool',
+			arrival,
+			key: path,
+			name,
+			preview: argsSummary(block),
+			state: running ? 'running' : exitUnknown ? 'unknown' : failed ? 'error' : 'ok',
+			exitLabel: exitFailed ? exitLabelOf(exit) : '',
+			startedAt,
+			timingStartAt,
+			preparing,
+			durationMs: measuredMs,
+			duration: durationOf(block),
+			since: running && timingStartAt !== undefined ? timingStartAt : undefined,
+			body: toolBodyOf(block),
+			images: imagesFromBlocks(content),
+			depth,
+			parentName,
+			subCallCount: children.length,
+		})
+		for (let index = 0; index < children.length; index += 1) {
+			const child = children[index]
+			const childKey = child !== null && child !== undefined && typeof child.callId === 'string' ? child.callId : 'i' + index
+			walkTool(child, nodeKey, path + '::' + childKey, depth + 1, name, false)
+		}
+	}
 	// The row with the highest anchor is the one still unfolding, so it is the one
 	// that gets a live clock. Everything above it has settled and shows a fixed span.
 	const lastKey = order.length > 0 ? order[order.length - 1] : undefined
-	// A step is not finished while its Tool calls are still running, and its reasoning
-	// row belongs to that same step. So a running Tool call also keeps the Turn's
-	// latest reasoning row alive: thinking and Tool work can both be in flight at once,
-	// and showing only one moving row would misstate what the machine is doing.
-	let turnHasRunningTool = false
-	// The newest reasoning row is the one the running Tool belongs to; older reasoning
-	// rows in the same Turn settled long before it. Lighting every one of them would
-	// claim twenty things are running when one step is.
-	let lastReasoningKey = undefined
-	if (live === true) {
-		for (const candidate of order) {
-			const candidateNode = store.get(candidate)
-			if (candidateNode === undefined || candidateNode === null) continue
-			if (candidateNode.kind === 'assistant-step' && reasoningTextOf(candidateNode) !== '') lastReasoningKey = candidate
-			if (candidateNode.kind !== 'tool-call') continue
-			const candidateData = dataOf(candidateNode)
-			const candidateRoot = candidateData === null ? null : candidateData.root
-			if (toolRunning(candidateRoot)) turnHasRunningTool = true
-		}
-	}
+	const retriedSteps = retriedStepKeys(order, store)
 	for (const key of order) {
 		const node = store.get(key)
 		if (node === undefined || node === null) continue
@@ -800,48 +1218,35 @@ function collectProcess(spec, order, store, t, live, streamingReasoning) {
 		if (turn !== undefined && turn !== spec.turn) continue
 		const anchor = node.anchorSeq
 		if (typeof anchor !== 'number') continue
-		// Previous record's end is this record's inferred start (reasoning and
-		// context injection carry no start of their own). Capture it before
-		// advancing the clock, so a record cannot borrow its own end.
-		const inferStart = prevAt
-		const recordEnd = endedTimeOf(node) !== undefined ? endedTimeOf(node) : startedAtOf(node)
-		if (recordEnd !== undefined) prevAt = recordEnd
-
 		const answer = hasAnswerBody(node)
 		const reasoning = node.kind === 'assistant-step' ? reasoningTextOf(node) : ''
 		if (reasoning !== '') {
 			const think = ensure('think', tr(t, 'message.think', undefined, FALLBACK.think), true)
 			think.count += 1
-			ordinal += 1
-			// Thinking starts when the previous record settled and ends when this one
-			// lands; both boundaries come from the flow, no timer needed.
-			const thinkEnd = endedTimeOf(node)
-			// First row of a Turn has no previous record to borrow a start from; its own
-			// timestamp is the closest honest boundary, which keeps the clock live.
-			const thinkStart =
-				startedAtOf(node) !== undefined
-					? startedAtOf(node)
-					: inferStart !== undefined
-						? inferStart
-						: endedTimeOf(node)
+			arrival += 1
+			// completedTime is the final assistant message boundary, not a
+			// reasoning-specific end. It caps this category only when the Step has no
+			// later text/tool/image output; otherwise the end is genuinely unknown.
+			const reasoningOnly = reasoningIsOnlyOutput(node)
+			const thinkEnd = reasoningOnly ? reasoningEndOf(node) : undefined
+			const thinkStart = reasoningStartOf(node)
+			const thinkTimingStart = reasoningTimingStartOf(node, reasoningStepWasRetried(node, retriedSteps))
 			if (thinkStart !== undefined) {
 				if (think.firstAt === undefined || thinkStart < think.firstAt) think.firstAt = thinkStart
 				if (think.lastAt === undefined || thinkStart > think.lastAt) think.lastAt = thinkStart
 			}
-			// Three things keep reasoning alive: it is the newest row, a Tool call of the
-			// same step is still running, or the assistant is streaming reasoning right
-			// now (partial output). The last one is the only direct evidence that the
-			// model is thinking, and it can coexist with a running Tool call.
-			const thinkLive =
-				live === true &&
-				(key === lastKey || streamingReasoning === true || (turnHasRunningTool === true && key === lastReasoningKey))
+			const nodeData = dataOf(node)
+			// Only an actually running Step whose entire emitted output is still
+			// reasoning has a live clock. Do not borrow a step timing or a "newest"
+			// heuristic after a later block has appeared.
+			const thinkLive = live === true && reasoningOnly && nodeData !== null && nodeData.status === 'running'
 			if (thinkLive) {
-				think.liveSince = thinkStart !== undefined ? thinkStart : thinkEnd
+				think.liveSince = thinkTimingStart !== undefined ? thinkTimingStart : thinkEnd
 				// The keys render off `running`, and reasoning carries no `running` count
 				// of its own — without this the row showed a moving clock but no keys.
 				think.running += 1
 			}
-			think.items.push({ type: 'text', ordinal, key: key + ':think', name: think.label, preview: reasoning.replace(/\s+/g, ' ').slice(0, 200), body: clip(reasoning), images: [], startedAt: thinkStart, endedAt: thinkEnd, live: thinkLive, since: thinkLive ? think.liveSince : undefined })
+			think.items.push({ type: 'think', arrival, key: key + ':think', name: think.label, preview: reasoning.replace(/\s+/g, ' ').slice(0, 200), body: clip(reasoning), images: [], startedAt: thinkStart, timingStartAt: thinkTimingStart, endedAt: thinkEnd, timingActive: thinkLive, live: thinkLive, since: thinkLive ? think.liveSince : undefined })
 			// The Chat flow renders one Node as one row per `groupPart`, and only the
 			// plain (or `response`) part keeps the Node key: a reasoning part is keyed
 			// `JSON.stringify([key, "reasoning"])`. Hide that row by its real key.
@@ -858,82 +1263,9 @@ function collectProcess(spec, order, store, t, live, streamingReasoning) {
 		}
 
 		if (node.kind === 'tool-call') {
-			const name = toolNameOf(node)
-			const category = ensure('tool:' + name, name, false)
 			const data = dataOf(node)
 			const root = data === null ? null : data.root
-			const running = toolRunning(root)
-			// A shell failure is result DATA, not `isError`: the executor settles a non-zero
-			// exit as a completed call and leaves the status in the output marker. Without
-			// reading it, a failing command counts as a success here.
-			const exit = running ? null : exitStatusOf(name, root)
-			const exitFailed = exit !== null && (exit.signal !== undefined || (typeof exit.code === 'number' && exit.code !== 0))
-			// A marker without a number (`[exit code: null]`, `[shell exited]`, or a
-			// persistent-shell completion that closed without a code) is neither a
-			// success nor a failure: the status is unknown, and a green check would lie.
-			const exitUnknown = exit !== null && exit.unknown === true
-			const toolFailed = !running && root !== null && root !== undefined && root.isError === true
-			const failed = toolFailed || exitFailed
-			// When the call started: a settled result records `callTime`, a running one
-			// records `time`. Grouping by kind flattens the timeline, so every item keeps
-			// its own clock position for the reader to re-assemble it.
-			const startedAt = root === null || root === undefined
-				? undefined
-				: typeof root.callTime === 'number' ? root.callTime : typeof root.time === 'number' ? root.time : undefined
-			category.nodes.push(key)
-			category.count += 1
-			category.durationMs += durationMsOf(root)
-			if (startedAt !== undefined) {
-				// First and last call of the category, for the hover range on Σ.
-				if (category.firstAt === undefined || startedAt < category.firstAt) category.firstAt = startedAt
-				if (category.lastAt === undefined || startedAt > category.lastAt) category.lastAt = startedAt
-			}
-			totals.calls += 1
-			if (running) {
-				category.running += 1
-				totals.running += 1
-				// The oldest call of the category drives its highlight age.
-				if (startedAt !== undefined && (category.runningSince === undefined || startedAt < category.runningSince)) category.runningSince = startedAt
-				// While the Turn is live, the category total must run too: with the fold
-				// collapsed the header is the only visible number, and a frozen Σ reads as
-				// a stopped clock even though rows are ticking underneath.
-				if (live === true && category.runningSince !== undefined) category.liveSince = category.runningSince
-				if (totals.runningNames.indexOf(name) < 0) totals.runningNames.push(name)
-			} else if (failed) {
-				category.failed += 1
-				totals.failed += 1
-				// Collect every distinct failure reason instead of letting the last one win:
-				// a category may mix `exit 1`, `exit 2` and a signal, and reporting only the
-				// last would misstate what happened.
-				const reason = exitLabelOf(exit) !== '' ? exitLabelOf(exit) : errorShortOf(root)
-				if (reason !== '') category.reasons.set(reason, (category.reasons.get(reason) ?? 0) + 1)
-			} else if (exitUnknown) {
-				// Counted in the category total only: neither ✓ nor ✗ is the truth here.
-			} else {
-				category.ok += 1
-				totals.ok += 1
-			}
-			const content = root !== null && root !== undefined && Array.isArray(root.content) ? root.content : null
-			ordinal += 1
-			category.items.push({
-				type: 'tool',
-				ordinal,
-				key,
-				name,
-				preview: argsSummary(root),
-				state: running ? 'running' : exitUnknown ? 'unknown' : failed ? 'error' : 'ok',
-				// `exit 2` / `signal SIGKILL` raised on the row itself, so a failed command
-				// is visible without opening the item.
-				exitLabel: exitFailed ? exitLabelOf(exit) : '',
-				startedAt,
-				duration: durationOf(root),
-				// Running calls carry their start time instead of a duration, so a
-				// long delegation (a subagent, a background shell) can report elapsed
-				// time without this renderer owning a timer.
-				since: running && startedAt !== undefined ? startedAt : undefined,
-				body: toolBodyOf(root),
-				images: imagesFromBlocks(content),
-			})
+			walkTool(root, key, key, 0, '', true)
 			continue
 		}
 
@@ -967,83 +1299,77 @@ function collectProcess(spec, order, store, t, live, streamingReasoning) {
 		category.nodes.push(key)
 		category.count += 1
 		const body = processBodyOf(node)
-		ordinal += 1
-		const textEnd = endedTimeOf(node)
-		const textStart = startedAtOf(node) !== undefined ? startedAtOf(node) : inferStart
+		arrival += 1
+		// Ordinary process records either expose their own applicable timestamp or
+		// stay undated. No inferred time from a neighbouring row is borrowed here.
+		const textStart = startedAtOf(node)
 		if (textStart !== undefined) {
 			if (category.firstAt === undefined || textStart < category.firstAt) category.firstAt = textStart
 			if (category.lastAt === undefined || textStart > category.lastAt) category.lastAt = textStart
 		}
 		const textRowLive = live === true && key === lastKey
 		if (textRowLive) {
-			category.liveSince = textStart !== undefined ? textStart : textEnd
+			category.liveSince = textStart
 			// Same reason as reasoning rows: the keys are gated on `running`.
 			category.running += 1
 		}
 		category.items.push({
 			type: 'text',
-			ordinal,
+			arrival,
 			key,
 			name: node.kind === 'context' && labelOf(node) !== null ? labelOf(node) : label,
 			startedAt: textStart,
-			endedAt: textEnd,
+			endedAt: undefined,
 			live: textRowLive,
-			since: textRowLive ? (textStart !== undefined ? textStart : textEnd) : undefined,
+			since: textRowLive ? textStart : undefined,
 			preview: body.replace(/\s+/g, ' ').slice(0, 200),
+			compactPreview: node.kind === 'model-retry' ? modelRetryPartsOf(node).attempt : undefined,
 			body: clip(body),
 			images: imagesFromBlocks(blocksOf(node)),
 		})
 	}
+	assignTimeOrdinals(categories)
 
 	const shown = []
 	const hidden = []
 	for (const category of categories) {
 		category.errorShort = summarizeReasons(category.reasons)
-		// Kinds without a settled call (thinking, context injection, retry, …) have
-		// no duration of their own; give the category the span of its rows, and each
-		// row the gap it occupied, so Σ is present for every kind that has timing.
-		if (category.durationMs === 0) {
-			let fromItems = 0
-			for (const item of category.items) {
-				if (item.live === true) {
-					// Live rows must not get a fixed duration, or the renderer would show
-					// the frozen number instead of the running one.
-					fromItems += 0
-					continue
-				}
-				if (typeof item.startedAt === 'number' && typeof item.endedAt === 'number' && item.endedAt > item.startedAt) {
-					const delta = item.endedAt - item.startedAt
-					item.duration = formatDuration(delta)
-					fromItems += delta
-				} else if (typeof item.startedAt === 'number' && item.endedAt === undefined) {
-					item.since = item.startedAt
-				}
-			}
-			if (fromItems > 0) category.durationMs = fromItems
-			else if (category.firstAt !== undefined && category.lastAt !== undefined && category.lastAt > category.firstAt) {
-				category.durationMs = category.lastAt - category.firstAt
-			}
+		// Tools carry measured call durations. An ended reasoning interval is final
+		// even while its step still participates in live work. It is timed from the
+		// same boundary used while it runs, not from the ordering anchor (which may
+		// include Step setup). Ordinary process records have event timestamps only:
+		// there is no defensible end boundary, so neither their first/last spread nor
+		// "latest row" is promoted to a duration.
+		let recordedThinkMs = 0
+		for (const item of category.items) {
+			if (item.type !== 'think') continue
+			const start = timeNumberOf(item.timingStartAt)
+			const end = timeNumberOf(item.endedAt)
+			if (start === undefined || end === undefined || end < start) continue
+			item.durationMs = end - start
+			item.duration = formatDuration(item.durationMs)
+			recordedThinkMs += item.durationMs
 		}
+		if (category.key === 'think') category.durationMs = recordedThinkMs
 		shown.push(category)
 		for (const key of category.nodes) hidden.push(key)
 	}
 	return { categories: shown, hidden: hidden.concat(partHidden), inlineThinkKeys, totals }
 }
 
-/** Summary line copy for one Turn. */
-function summaryLabel(spec, totals, live, t) {
+/** Counts half of the Turn header: tool calls, messages and subagents. */
+function countsLabel(spec, totals, live, t) {
 	const separator = tr(t, 'message.turnProcess.separator', undefined, FALLBACK.separator)
 	const toolCalls = (count) => tr(t, count === 1 ? 'message.turnProcess.toolCalls.one' : 'message.turnProcess.toolCalls.other', { count }, FALLBACK.toolCalls)
 	const messages = (count) => tr(t, count === 1 ? 'message.turnProcess.messages.one' : 'message.turnProcess.messages.other', { count }, FALLBACK.messages)
 	const subagents = (count) => tr(t, count === 1 ? 'message.turnProcess.subagents.one' : 'message.turnProcess.subagents.other', { count }, FALLBACK.subagents)
 	const parts = []
 	if (live) {
-		const running = totals.runningNames.length === 0
-			? FALLBACK.thinking
-			// Several concurrent calls (parallel subagents, parallel shells) say so.
-				: totals.runningNames.join('、') + (totals.running > 1 ? ' ×' + totals.running : '')
-		parts.push(running)
-		if (totals.calls > 0) parts.push(toolCalls(totals.calls))
+		// Live counts come from the same recursive walk as the rows below; the
+		// projected spec count can lag while a call is still being admitted.
+		if (totals.toolCalls > 0) parts.push(toolCalls(totals.toolCalls))
+		if (spec.messageCount > 0) parts.push(messages(spec.messageCount))
+		if (totals.subagentCalls > 0) parts.push(subagents(totals.subagentCalls))
 	} else {
 		if (spec.toolCallCount > 0) parts.push(toolCalls(spec.toolCallCount))
 		if (spec.messageCount > 0) parts.push(messages(spec.messageCount))
@@ -1051,6 +1377,63 @@ function summaryLabel(spec, totals, live, t) {
 		if (parts.length === 0) parts.push(tr(t, 'message.turnProcess.thoughtForAWhile', undefined, FALLBACK.thought))
 	}
 	return parts.join(separator)
+}
+
+/** Live half of the Turn header. Compact mode says only that something runs. */
+function liveActivityLabel(totals, detail, t) {
+	if (totals.runningNames.length === 0) return tr(t, 'message.stepProcess.thinking', undefined, FALLBACK.thinking)
+	if (!detail) return tr(t, 'row.running', undefined, FALLBACK.running)
+	// Several concurrent calls (parallel subagents, parallel shells) say so.
+	return totals.runningNames.join('、') + (totals.running > 1 ? ' ×' + totals.running : '')
+}
+
+/**
+ * Turn timing and end reason, read from the same location the shipped
+ * TurnProcessNodeView uses. A live Turn has no end yet; a stopped or failed Turn
+ * gets no duration, matching the product's own summary.
+ */
+function turnTimingOf(node, live, now) {
+	const location = node !== undefined && node !== null ? node.location : undefined
+	if (location === undefined || location === null || (location.kind !== 'turn' && location.kind !== 'step')) {
+		return { elapsedMs: undefined, stopped: false, failed: false, closed: undefined }
+	}
+	const turn = location.turn
+	if (turn === undefined || turn === null) return { elapsedMs: undefined, stopped: false, failed: false, closed: undefined }
+	const reason = turn.end !== undefined && turn.end !== null && turn.end.data !== undefined && turn.end.data !== null
+		? turn.end.data.reason
+		: undefined
+	const reasonKind = reason !== undefined && reason !== null && typeof reason.kind === 'string' ? reason.kind : ''
+	const stopped = reasonKind === 'aborted' || reasonKind === 'interrupted'
+	const failed = reasonKind === 'error'
+	const start = turn.start !== undefined && turn.start !== null && typeof turn.start.time === 'number' ? turn.start.time : undefined
+	const end = turn.end !== undefined && turn.end !== null && typeof turn.end.time === 'number' ? turn.end.time : undefined
+	let elapsedMs
+	if (start !== undefined) {
+		if (live) elapsedMs = Math.max(0, now - start)
+		else if (typeof end === 'number') elapsedMs = Math.max(0, end - start)
+	}
+	return { elapsedMs, stopped, failed, closed: turn.status === 'closed' }
+}
+
+/** Official-style completion copy plus its duration token. */
+function completedLabel(timing, t) {
+	if (timing.stopped) return { label: tr(t, 'message.stopped', undefined, FALLBACK.stopped), duration: '' }
+	if (timing.failed) return { label: tr(t, 'message.turnProcess.failed', undefined, FALLBACK.failed), duration: '' }
+	if (typeof timing.elapsedMs === 'number') {
+		return {
+			label: tr(t, 'message.turnProcess.took', undefined, FALLBACK.took).trimEnd(),
+			duration: formatDuration(timing.elapsedMs),
+		}
+	}
+	return { label: tr(t, 'message.turnProcess.worked', undefined, FALLBACK.worked), duration: '' }
+}
+
+/** Whether the completed Turn label is the normal completion copy ("已完成" or "已完成，用时"). */
+function isCompletedWorkLabel(label, t) {
+	if (typeof label !== 'string') return false
+	const worked = tr(t, 'message.turnProcess.worked', undefined, FALLBACK.worked)
+	const took = tr(t, 'message.turnProcess.took', undefined, FALLBACK.took).trimEnd()
+	return label === worked || label === took
 }
 
 /**
@@ -1096,6 +1479,11 @@ function rulesFor(hidden, inlineThinkKeys, turn) {
 	for (const key of hidden) rules.push(attributeSelector(key) + '{display:none}')
 	for (const key of inlineThinkKeys) rules.push(attributeSelector(key) + ' [data-variant="think"]{display:none}')
 	if (inlineThinkKeys.length > 0 && typeof turn === 'number') rules.push('[data-chat-turn="' + turn + '"] [data-variant="think"]{display:none}')
+	// DSH groups process rows by step activity. Cardea renders its own ledger for
+	// the Turn, so the shipped wrappers must not show a second group header when
+	// the official open state is true (live Turns, next-input collapse timing, or
+	// the user's own disclosure). Per-Turn rules keep verbose mode untouched.
+	if (typeof turn === 'number') rules.push('[data-chat-turn="' + turn + '"][data-step-process][data-chat-group-key]{display:none!important}')
 	return rules.length === 0 ? null : rules.join('\n')
 }
 
@@ -1114,45 +1502,98 @@ function Thumb(props) {
 		return null
 	})
 	const [zoomed, setZoomed] = React.useState(false)
+	const [loadFailed, setLoadFailed] = React.useState(false)
+	const [retry, setRetry] = React.useState(0)
+	const zoomRef = React.useRef(null)
+	const thumbRef = React.useRef(null)
+	const closeRef = React.useRef(null)
 	React.useEffect(() => {
 		if (url !== null) return undefined
-		if (typeof loadImage !== 'function') return undefined
+		setLoadFailed(false)
+		if (typeof loadImage !== 'function') { setLoadFailed(true); return undefined }
 		let active = true
 		let pending = null
 		try {
 			pending = loadImage(props.attachment)
 		} catch (error) {
 			console.error('aura-cardea: image load failed', error)
+			setLoadFailed(true)
 			return undefined
 		}
 		if (pending !== null && typeof pending.then === 'function') {
 			pending.then((value) => {
-				if (active && typeof value === 'string' && value !== '') setUrl(value)
+				if (!active) return
+				if (typeof value === 'string' && value !== '') setUrl(value)
+				else setLoadFailed(true)
 			}, (error) => {
 				console.error('aura-cardea: image load failed', error)
+				if (active) setLoadFailed(true)
 			})
+		} else if (typeof pending === 'string' && pending !== '') {
+			setUrl(pending)
+		} else {
+			setLoadFailed(true)
 		}
 		return () => {
 			active = false
 		}
-	}, [url, loadImage, props.attachment])
-	if (url === null) return React.createElement('span', { className: 'dcg-thumb-pending' }, '图片加载中…')
+	}, [url, loadImage, props.attachment, retry])
+	React.useEffect(() => {
+		if (!zoomed) return undefined
+		const dialog = zoomRef.current
+		const close = closeRef.current
+		if (close) close.focus()
+		const onKeyDown = (event) => {
+			if (event.key === 'Escape') { event.preventDefault(); setZoomed(false); return }
+			if (event.key !== 'Tab') return
+			// The close control is the dialog's only tab stop. Keep keyboard
+			// focus inside the modal instead of allowing it behind the overlay.
+			event.preventDefault()
+			if (close && dialog && dialog.contains(close)) close.focus()
+		}
+		window.addEventListener('keydown', onKeyDown)
+		return () => {
+			window.removeEventListener('keydown', onKeyDown)
+			const trigger = thumbRef.current
+			if (trigger && trigger.isConnected) trigger.focus()
+		}
+	}, [zoomed])
+	if (url === null) {
+		if (!loadFailed) return React.createElement('span', { className: 'dcg-thumb-pending', role: 'status' }, '图片加载中…')
+		return React.createElement('span', { className: 'dcg-thumb-failed', role: 'group', 'aria-label': '图片加载失败' },
+			React.createElement('span', { role: 'status' }, '图片未能加载'),
+			React.createElement('button', { type: 'button', className: 'dcg-thumb-retry', onClick: () => setRetry((value) => value + 1) }, '重试'),
+		)
+	}
 	const label = props.name === '' ? '图片' : props.name
 	const thumb = React.createElement('img', {
+		ref: thumbRef,
 		className: 'dcg-thumb',
 		src: url,
 		alt: label,
-		title: '双击放大',
+		title: '双击或按 Enter 放大，Esc 关闭预览',
+		tabIndex: 0,
+		role: 'button',
+		'aria-label': '放大图片：' + label,
 		onDoubleClick: () => setZoomed(true),
+		onKeyDown: (event) => {
+			if (event.key !== 'Enter' && event.key !== ' ') return
+			event.preventDefault()
+			setZoomed(true)
+		},
 	})
 	if (!zoomed) return thumb
 	const zoom = React.createElement('div', {
+		ref: zoomRef,
 		className: 'dcg-zoom',
-		role: 'presentation',
+		role: 'dialog',
+		'aria-modal': 'true',
+		'aria-label': '图片预览',
 		onClick: () => setZoomed(false),
 		onDoubleClick: () => setZoomed(false),
 	},
 		React.createElement('button', {
+			ref: closeRef,
 			type: 'button',
 			className: 'dcg-zoom-close',
 			onClick: (event) => {
@@ -1182,37 +1623,54 @@ function ItemRow(props) {
 	const [open, setOpen] = React.useState(false)
 	const hasBody = typeof item.body === 'string' && item.body.trim() !== ''
 	const expanded = hasBody && open
+	const showMeta = props.showMeta !== false
+	const now = typeof props.now === 'number' ? props.now : Date.now()
 	const properties = {
-		type: 'button',
 		className: 'dcg-item',
 		'data-open': expanded ? '' : undefined,
 		'data-running': item.state === 'running' ? '' : undefined,
-		'data-age': item.state === 'running' ? runningAge(item.since) : undefined,
+		'data-depth': item.depth > 0 ? String(item.depth) : undefined,
+		'data-cardea-motion': props.motion === false ? 'off' : undefined,
 	}
 	if (hasBody) {
+		properties.type = 'button'
 		properties.onClick = () => setOpen((value) => !value)
 		properties['aria-expanded'] = expanded
 	} else {
 		properties['data-static'] = ''
 	}
-	let mark = React.createElement('span', { className: 'dcg-item-mark', 'data-state': 'text', 'aria-hidden': 'true' }, '·')
-	let time = ''
-	const clock = formatClock(item.startedAt)
+	let mark
 	if (item.type === 'tool') {
-	mark = React.createElement('span', { className: 'dcg-item-mark', 'data-state': item.state, 'aria-hidden': 'true' }, item.state === 'running' ? '' : item.state === 'ok' ? '✓' : item.state === 'unknown' ? '?' : '✗')
-	// A settled row reports its duration; a live one reports elapsed time, recomputed
-	// on every re-render. `duration` is often absent on non-Tool rows, so the test is
-	// "is it a non-empty string", not "is it not empty string" — the old check let
-	// `undefined` win and the live clock never appeared.
-	// No wording: a live row shows the number and nothing else. "已运行" told the
-	// reader what the row already looks like it is doing.
-	time =
-		typeof item.duration === 'string' && item.duration !== ''
-			? item.duration
-			: typeof item.since === 'number'
-				? formatDuration(Date.now() - item.since, true)
-				: ''
+		mark = React.createElement(
+			'span',
+			{ className: 'dcg-item-mark', 'data-state': item.state, 'aria-hidden': 'true' },
+			item.state === 'running' ? '' : item.state === 'ok' ? '✓' : item.state === 'unknown' ? '?' : '✗',
+		)
+	} else {
+		mark = React.createElement('span', { className: 'dcg-item-mark', 'data-state': 'text', 'aria-hidden': 'true' }, '·')
 	}
+	let time = ''
+	if (item.type === 'tool') {
+		if (typeof item.duration === 'string' && item.duration !== '') time = item.duration
+		else if (typeof item.since === 'number') time = formatDuration(Math.max(0, now - item.since))
+	}
+	if (!showMeta) time = ''
+	const clock = props.showClock === true ? formatClock(item.startedAt) : ''
+	const hasOrdinal = typeof item.ordinal === 'number' && isFinite(item.ordinal)
+	const ordinal = props.showOrdinal !== true || !hasOrdinal
+		? null
+		: React.createElement(
+			'span',
+			{
+				className: 'dcg-item-ord',
+				title: '本轮时间次序：数字越小越早，同号时间相同',
+			},
+			'#' + item.ordinal,
+		)
+	const previewSource = showMeta === false && typeof item.compactPreview === 'string' ? item.compactPreview : item.preview
+	const preview = props.showPreview === false || typeof previewSource !== 'string' ? '' : previewSource
+	const parentTitle = item.depth > 0 && typeof item.parentName === 'string' && item.parentName !== '' ? '来自 ' + item.parentName : undefined
+	const programTitle = typeof item.subCallCount === 'number' && item.subCallCount > 0 ? '包含 ' + item.subCallCount + ' 个子调用' : undefined
 	const thumbs = []
 	const images = Array.isArray(item.images) ? item.images : []
 	for (let index = 0; index < images.length; index += 1) {
@@ -1224,25 +1682,15 @@ function ItemRow(props) {
 		}))
 	}
 	return React.createElement(React.Fragment, null,
-		React.createElement('button', properties,
+		React.createElement(hasBody ? 'button' : 'div', properties,
 			mark,
-			// The Turn's own process order, so grouping by kind stays readable across
-			// categories; a timeline view would only re-sort the same numbers.
-			typeof item.ordinal === 'number' ? React.createElement('span', { className: 'dcg-item-ord' }, '#' + item.ordinal) : null,
-			item.state === 'running'
-				? React.createElement(
-						'span',
-						{ className: 'dcg-item-name dcg-item-name-live' },
-						Array.from(String(item.name)).map((character, index) =>
-							React.createElement('i', { key: index, style: { animationDelay: index * 300 + 'ms' } }, character),
-						),
-					)
-				: React.createElement('span', { className: 'dcg-item-name' }, item.name),
+			ordinal,
+			item.depth > 0 ? React.createElement('span', { className: 'dcg-item-depth', 'aria-hidden': 'true' }, '↳') : null,
+			React.createElement('span', { className: 'dcg-item-name', title: parentTitle }, item.name),
+			item.subCallCount > 0 ? React.createElement('span', { className: 'dcg-item-program', title: programTitle, 'aria-hidden': 'true' }, '↳' + item.subCallCount) : null,
 			item.exitLabel === undefined || item.exitLabel === '' ? null : React.createElement('span', { className: 'dcg-item-exit', title: '命令退出状态' }, item.exitLabel),
-			item.preview === undefined || item.preview === null || item.preview === '' ? null : React.createElement('span', { className: 'dcg-item-text' }, item.preview),
-			// Clock position first, then how long it took: grouping by kind loses the
-			// interleaving between categories, so each row carries its own time.
-			clock === '' ? null : React.createElement('span', { className: 'dcg-item-clock', title: '调用时间' }, clock),
+			preview === '' ? null : React.createElement('span', { className: 'dcg-item-text', title: preview }, preview),
+			clock === '' ? null : React.createElement('span', { className: 'dcg-item-clock', title: '台账时间' }, clock),
 			time === '' ? null : React.createElement('span', { className: 'dcg-item-time' }, time),
 			hasBody ? React.createElement('span', { className: 'dcg-item-chevron', 'aria-hidden': 'true' }, expanded ? '⌃' : '⌄') : null,
 		),
@@ -1252,13 +1700,53 @@ function ItemRow(props) {
 }
 
 /** Expanded item list of one category, capped unless the reader asks for all. */
+function visibleCategoryItems(items, showAll) {
+	// Sort by timeline timestamp, not by the order of the source array or the
+	// tree-walk ordinal. Timed rows are newest-first; untimed rows follow in
+	// arrival order and are never given a misleading #. The cap takes the most
+	// recently timed rows and keeps the visible range consistent.
+	const ordered = items.slice().sort((left, right) => {
+		const leftTimed = hasTime(left)
+		const rightTimed = hasTime(right)
+		if (leftTimed !== rightTimed) return leftTimed ? -1 : 1
+		if (leftTimed && left.startedAt !== right.startedAt) return right.startedAt - left.startedAt
+		return (right.arrival ?? 0) - (left.arrival ?? 0) || (right.ordinal ?? 0) - (left.ordinal ?? 0)
+	})
+	return showAll ? ordered : ordered.slice(0, ITEM_LIMIT)
+}
+
+/** Visible time-ordinal range for a category, e.g. `#3–#7` or `#4`. */
+function categoryOrderLabel(items) {
+	if (!Array.isArray(items) || items.length === 0) return ''
+	let first = Infinity
+	let last = -Infinity
+	for (const item of items) {
+		if (typeof item.ordinal !== 'number' || !isFinite(item.ordinal)) continue
+		if (item.ordinal < first) first = item.ordinal
+		if (item.ordinal > last) last = item.ordinal
+	}
+	if (first === Infinity) return ''
+	return first === last ? '#' + first : '#' + first + '–#' + last
+}
+
 function CategoryBody(props) {
 	const [showAll, setShowAll] = React.useState(false)
 	const items = Array.isArray(props.group.items) ? props.group.items : []
-	const visible = showAll || items.length <= ITEM_LIMIT ? items : items.slice(0, ITEM_LIMIT)
+	const visible = visibleCategoryItems(items, showAll)
 	const rows = []
+	const showPreview = props.showText !== false && (props.group.think !== true || props.showReasoningPreview !== false)
 	for (const item of visible) {
-		rows.push(React.createElement(ItemRow, { key: item.key, item, loadImage: props.loadImage }))
+		rows.push(React.createElement(ItemRow, {
+			key: item.key,
+			item,
+			loadImage: props.loadImage,
+			now: props.now,
+			showMeta: props.showMeta,
+			showClock: props.showClock,
+			showOrdinal: props.showOrdinal,
+			showPreview,
+			motion: props.motion,
+		}))
 	}
 	const hiddenCount = items.length - visible.length
 	if (hiddenCount > 0) {
@@ -1267,78 +1755,448 @@ function CategoryBody(props) {
 			type: 'button',
 			className: 'dcg-more',
 			onClick: () => setShowAll(true),
-		}, '还有 ' + hiddenCount + ' 条'))
+		}, '展开其余 ' + hiddenCount + ' 条'))
 	}
-	return React.createElement('div', { className: 'dcg-items' }, rows)
+	return React.createElement('div', {
+		className: 'dcg-items',
+		'data-cardea-motion': props.motion === false ? 'off' : undefined,
+	}, rows)
 }
 
-/** One category header: label, count, stats, total duration, running marker. */
+/**
+ * One category's accumulated run time. Only evidence-backed intervals count:
+ * measured settled tool calls, a tool after its start phase, and reasoning with
+ * an open or recorded boundary. Parallel items are added separately. Event-only
+ * categories (context, commands without completion timing, etc.) have no
+ * defensible duration and return known=false instead of fabricating a number.
+ */
+function categoryTimingOf(group, now) {
+	const at = typeof now === 'number' && isFinite(now) ? now : Date.now()
+	const items = Array.isArray(group.items) ? group.items : []
+	let activeItems = 0
+	let elapsedMs = 0
+	let known = true
+	for (const item of items) {
+		if (item.type === 'tool') {
+			if (item.state === 'running') {
+				// Preparing is DSH's running state without a measured execution
+				// interval yet. It makes this group unknown, not a measured zero or
+				// total. Other actually-started items may still keep the group live.
+				if (item.preparing === true) {
+					known = false
+					continue
+				}
+				activeItems += 1
+				const start = timeNumberOf(item.timingStartAt)
+				if (start === undefined || at < start) known = false
+				else elapsedMs += at - start
+			} else if (typeof item.durationMs === 'number' && isFinite(item.durationMs) && item.durationMs >= 0) {
+				elapsedMs += item.durationMs
+			} else {
+				known = false
+			}
+			continue
+		}
+		if (item.type === 'think') {
+			const start = timeNumberOf(item.timingStartAt)
+			if (item.endedAt !== undefined) {
+				const end = timeNumberOf(item.endedAt)
+				if (start === undefined || end === undefined || end < start) known = false
+				else elapsedMs += end - start
+			} else if (item.timingActive === true) {
+				activeItems += 1
+				if (start === undefined || at < start) known = false
+				else elapsedMs += at - start
+			} else {
+				// An unsettled-looking row in a closed/static collection has no
+				// running ticker and no recorded end. Do not invent a frozen span.
+				known = false
+			}
+			continue
+		}
+		// Event-only process rows have no measured interval and no display text.
+		known = false
+	}
+	const live = activeItems > 0
+	if (!known) return { live, known: false, elapsedMs: undefined, text: '' }
+	return { live, known: true, elapsedMs, text: formatDuration(elapsedMs) }
+}
+
+/** One category header: label, measured duration (when available), range, count and stats. */
 function CategoryRow(props) {
 	const group = props.group
 	const open = props.open
-	// The category total ticks too while its row is the live one. `runningSince` is
-	// the fallback: a category can be running without ever having carried `liveSince`
-	// (that gap is why the fold showed a frozen total).
-	const liveStart =
-		typeof group.liveSince === 'number'
-			? group.liveSince
-			: group.running > 0 && typeof group.runningSince === 'number'
-				? group.runningSince
-				: undefined
-	const liveTail = typeof liveStart === 'number' ? Math.max(0, Date.now() - liveStart) : 0
-	const duration = formatDuration(group.durationMs + liveTail)
+	const now = typeof props.now === 'number' ? props.now : Date.now()
+	const timing = categoryTimingOf(group, now)
+	const live = timing.live
+	const rangeTitle = props.showRanges === true && timeNumberOf(group.firstAt) !== undefined && timeNumberOf(group.lastAt) !== undefined
+		? formatClock(group.firstAt) + ' → ' + formatClock(group.lastAt)
+		: undefined
+	const duration = timing.known
+		? React.createElement('span', {
+			className: 'dcg-cat-duration',
+			'data-timing': live ? 'running' : 'total',
+			title: (live ? '本组运行计时（各次运行耗时累计）' : '本组运行总时长（各次运行耗时累计）')
+				+ (rangeTitle === undefined ? '' : ' · ' + rangeTitle),
+			'aria-label': (live ? '本组运行计时 ' : '本组运行总时长 ') + timing.text,
+		}, timing.text)
+		: null
+	const labelTitle = !timing.known && rangeTitle !== undefined ? rangeTitle : undefined
+	const orderLabel = categoryOrderLabel(group.items)
 	return React.createElement('button', {
 		type: 'button',
 		className: 'dcg-cat',
 		'data-open': open ? '' : undefined,
-		'data-running': group.running > 0 ? '' : undefined,
-		'data-age': group.running > 0 ? runningAge(group.runningSince) : undefined,
+		'data-running': live ? '' : undefined,
 		'data-category': group.key,
+		'data-cardea-motion': props.motion === false ? 'off' : undefined,
 		'aria-expanded': open,
 		onClick: props.onToggle,
 	},
 		chevron(open),
-		// The motion lives in the word itself: each character is pressed in sequence,
-		// like a hand moving across keys. No separate indicator — the label IS the signal.
-		group.running > 0
-			? React.createElement(
-					'span',
-					{ className: 'dcg-cat-label dcg-cat-label-live' },
-					Array.from(String(group.label)).map((character, index) =>
-						React.createElement('i', { key: index, style: { animationDelay: index * 300 + 'ms' } }, character),
-					),
-				)
-			: React.createElement('span', { className: 'dcg-cat-label' }, group.label),
+		live ? React.createElement('span', { className: 'dcg-live-dot', 'aria-hidden': 'true' }) : null,
+		React.createElement('span', { className: 'dcg-cat-label', title: labelTitle }, group.label),
+		duration,
+		orderLabel === '' ? null : React.createElement('span', { className: 'dcg-cat-order', title: '本轮时间序号范围：数字越小越早，同号时间相同' }, orderLabel),
 		React.createElement('span', { className: 'dcg-cat-count' }, '×' + group.count),
 		group.ok > 0 ? React.createElement('span', { className: 'dcg-stats' }, React.createElement('span', { className: 'dcg-ok' }, '✓' + group.ok)) : null,
 		group.failed > 0 ? React.createElement('span', { className: 'dcg-stats' }, React.createElement('span', { className: 'dcg-fail' }, '✗' + group.failed)) : null,
-		group.errorShort === '' ? null : React.createElement('span', { className: 'dcg-cat-error', title: reasonTitle(group.reasons) }, group.errorShort),
-	duration === '' ? null : React.createElement('span', {
-		className: 'dcg-cat-duration',
-		// Hovering the sum tells the reader where this kind sat in the Turn.
-		title: typeof group.firstAt === 'number' && typeof group.lastAt === 'number'
-			? formatClock(group.firstAt) + ' → ' + formatClock(group.lastAt)
-			: undefined,
-	}, 'Σ ' + duration),
-	// The fast clock stays at the end: the Σ is the settled total above it, this is
-	// the row saying it is still working, with the millisecond visible.
-	liveTail > 0
-		? React.createElement('span', { className: 'dcg-cat-live-clock', title: '本类正在运行的时长' }, formatDuration(liveTail, true))
-		: null,
-)
+		props.showMeta === true && group.errorShort !== ''
+			? React.createElement('span', { className: 'dcg-cat-error', title: reasonTitle(group.reasons) }, group.errorShort)
+			: null,
+	)
+}
+
+const SESSION_API_BASE = '/__aura/cardea'
+
+function sessionCostLabel(summary) {
+	return '本次会话费用：' + String(summary.amountCNY ?? '0.00') + '￥'
+}
+
+function sessionIncompleteLabel(summary) {
+	if (!summary || summary.incomplete !== true) return ''
+	const pending = Number(summary.pendingCount) || 0
+	const unbillable = Number(summary.unbillableCount) || 0
+	return `总费用可能不完整（待确认 ${pending} 条，不可计费 ${unbillable} 条）`
+}
+
+function readLedgerJson(url) {
+	if (typeof fetch !== 'function') return Promise.resolve(null)
+	return fetch(url, {
+		credentials: 'same-origin',
+		headers: { accept: 'application/json' },
+	}).then((response) => response.ok ? response.json() : null).catch(() => null)
+}
+
+function errorFilterQuery(sessionId, filters, includeLimit) {
+	const params = new URLSearchParams()
+	params.set('sessionId', sessionId)
+	if (filters.severity && filters.severity !== 'problem') params.set('severity', filters.severity)
+	if (filters.step) params.set('step', filters.step)
+	if (filters.model) params.set('model', filters.model)
+	if (includeLimit) params.set('limit', '100')
+	return params.toString()
+}
+
+function formatErrorTime(record) {
+	if (typeof record.epochMs === 'number' && Number.isFinite(record.epochMs)) {
+		try {
+			return new Date(record.epochMs).toLocaleString('zh-CN', { hour12: false })
+		} catch (_error) {
+			/* fall through to the stored ISO text */
+		}
+	}
+	return typeof record.time === 'string' ? record.time : ''
 }
 
 /**
- * The `cardeaFold` display switch.
- *
- * Read through the AuraFolio preference service on every render, and re-read on
- * every store change, so flipping the switch in Settings reaches every mounted
- * Turn without a reload. A page without the service (an older core) keeps
- * folding, exactly as before the feature registry existed.
- * @param ctx - owning Cordis context (the `aurafolio` service rides on it).
- * @returns whether intermediate rows should be folded.
+ * Pure session cost/error summary block. The container below owns fetching;
+ * keeping this view pure makes its exact copy and warning states testable.
  */
-function useCardeaFold(ctx) {
+function SessionSummaryBarView(props) {
+	const summary = props.summary
+	if (summary === null || summary === undefined) return null
+	const children = []
+	if (props.showCost === true && summary.amountCNY !== undefined && summary.amountCNY !== null) {
+		children.push(React.createElement('span', {
+			key: 'cost',
+			className: 'dcg-session-cost',
+			'data-session-cost': summary.amountCNY,
+		}, sessionCostLabel(summary)))
+		if (summary.incomplete === true) {
+			children.push(React.createElement('span', {
+				key: 'warning',
+				className: 'dcg-session-warning',
+				role: 'status',
+			}, sessionIncompleteLabel(summary)))
+		}
+	}
+	const errorCount = Number(summary.errorCount) || 0
+	if (errorCount > 0) {
+		children.push(React.createElement('button', {
+			key: 'errors',
+			type: 'button',
+			className: 'dcg-session-errors',
+			'aria-expanded': props.errorsOpen === true,
+			title: '查看并导出当前会话的错误记录（CSV）',
+			onClick: props.onToggleErrors,
+		}, '错误记录 ' + errorCount + ' · 导出'))
+	}
+	if (children.length === 0) return null
+	return React.createElement('div', { className: 'dcg-session-bar' }, children)
+}
+
+/**
+ * Latest-Turn footer: session cost from the Host ledger and the error export
+ * entry. The Host summary is refreshed once when a Turn completes and polled
+ * only while the latest Turn is live, so no other Turn creates a timer.
+ */
+function SessionSummaryBar(props) {
+	const sessionId = typeof props.sessionId === 'string' ? props.sessionId : ''
+	const [summary, setSummary] = React.useState(null)
+	const [open, setOpen] = React.useState(false)
+	const [filters, setFilters] = React.useState({ severity: 'problem', step: '', model: '' })
+	const [records, setRecords] = React.useState(null)
+	const [loading, setLoading] = React.useState(false)
+	React.useEffect(() => {
+		if (sessionId === '') return undefined
+		let cancelled = false
+		let timer = null
+		const timers = []
+		const load = () => {
+			readLedgerJson(SESSION_API_BASE + '/summary?sessionId=' + encodeURIComponent(sessionId)).then((value) => {
+				if (!cancelled) setSummary(value)
+			})
+		}
+		load()
+		if (props.live === true) {
+			timer = setInterval(load, 2500)
+		} else if (props.showCost === true) {
+			// One bounded refresh wave covers a just-finished model call and the
+			// optional automatic handoff call (45s timeout), then goes idle.
+			for (const delay of [1000, 3000, 6000, 12000, 20000, 30000, 45000, 50000]) {
+				timers.push(setTimeout(load, delay))
+			}
+		}
+		return () => {
+			cancelled = true
+			if (timer !== null) clearInterval(timer)
+			for (const timeout of timers) clearTimeout(timeout)
+		}
+	}, [sessionId, props.live, props.showCost])
+	React.useEffect(() => {
+		if (!open || sessionId === '') return undefined
+		let cancelled = false
+		setLoading(true)
+		const query = errorFilterQuery(sessionId, filters, true)
+		readLedgerJson(SESSION_API_BASE + '/errors?' + query).then((value) => {
+			if (cancelled) return
+			setRecords(value)
+			setLoading(false)
+		})
+		return () => { cancelled = true }
+	}, [open, sessionId, filters.severity, filters.step, filters.model])
+	const bar = React.createElement(SessionSummaryBarView, {
+		summary,
+		showCost: props.showCost === true,
+		errorsOpen: open,
+		onToggleErrors: () => setOpen((value) => !value),
+	})
+	if (bar === null || !open) return bar
+	const exportQuery = errorFilterQuery(sessionId, filters, false)
+	const updateFilter = (key, value) => setFilters((current) => ({ ...current, [key]: value }))
+	const items = records !== null && Array.isArray(records.items) ? records.items : []
+	const rowNodes = items.map((record) => React.createElement('li', {
+		key: record.id,
+		className: 'dcg-error-row',
+	}, [
+		React.createElement('div', { key: 'meta', className: 'dcg-error-meta' }, [
+			React.createElement('span', { key: 'time' }, formatErrorTime(record)),
+			React.createElement('span', { key: 'step' }, '步骤 ' + String(record.stepName ?? '')),
+			React.createElement('span', { key: 'model' }, record.model ? String(record.model) : '未记录模型'),
+			record.code ? React.createElement('span', { key: 'code', className: 'dcg-error-code' }, String(record.code)) : null,
+		].filter(Boolean)),
+		React.createElement('div', { key: 'message', className: 'dcg-error-message' }, sanitizeDisplayText(String(record.message ?? ''))),
+	]))
+	const panel = React.createElement('section', {
+		key: 'errors-panel',
+		className: 'dcg-errors-panel',
+		'aria-label': '当前会话错误记录',
+	}, [
+		React.createElement('div', { key: 'head', className: 'dcg-errors-head' }, [
+			React.createElement('span', { key: 'title', className: 'dcg-errors-title' }, '错误记录'),
+			React.createElement('button', {
+				key: 'close',
+				type: 'button',
+				className: 'dcg-errors-close',
+				'aria-label': '关闭错误记录',
+				onClick: () => setOpen(false),
+			}, '×'),
+		]),
+		React.createElement('div', { key: 'filters', className: 'dcg-errors-filters' }, [
+			React.createElement('label', { key: 'severity', className: 'dcg-errors-field' }, [
+				React.createElement('span', { key: 'label' }, '级别'),
+				React.createElement('select', {
+					key: 'select',
+					className: 'dcg-errors-select',
+					value: filters.severity,
+					onChange: (event) => updateFilter('severity', event.target.value),
+				}, [
+					React.createElement('option', { key: 'problem', value: 'problem' }, '错误与警告'),
+					React.createElement('option', { key: 'error', value: 'error' }, '仅错误'),
+					React.createElement('option', { key: 'warn', value: 'warn' }, '仅警告'),
+					React.createElement('option', { key: 'all', value: 'all' }, '全部记录'),
+				]),
+			]),
+			React.createElement('label', { key: 'step', className: 'dcg-errors-field' }, [
+				React.createElement('span', { key: 'label' }, '步骤'),
+				React.createElement('input', {
+					key: 'input',
+					className: 'dcg-errors-input',
+					type: 'search',
+					placeholder: '全部步骤',
+					value: filters.step,
+					onChange: (event) => updateFilter('step', event.target.value),
+				}),
+			]),
+			React.createElement('label', { key: 'model', className: 'dcg-errors-field' }, [
+				React.createElement('span', { key: 'label' }, '模型'),
+				React.createElement('input', {
+					key: 'input',
+					className: 'dcg-errors-input',
+					type: 'search',
+					placeholder: '全部模型',
+					value: filters.model,
+					onChange: (event) => updateFilter('model', event.target.value),
+				}),
+			]),
+		]),
+		loading
+			? React.createElement('div', { key: 'loading', className: 'dcg-errors-empty' }, '正在读取错误记录…')
+			: rowNodes.length > 0
+				? React.createElement('ul', { key: 'list', className: 'dcg-errors-list' }, rowNodes)
+				: React.createElement('div', { key: 'empty', className: 'dcg-errors-empty' }, records === null ? '错误记录暂时不可用' : '当前筛选下没有错误记录'),
+		React.createElement('div', { key: 'footer', className: 'dcg-errors-footer' }, [
+			React.createElement('span', { key: 'count' }, records !== null ? `共 ${records.total} 条${records.total > items.length ? `，显示前 ${items.length} 条` : ''}` : ''),
+			React.createElement('a', {
+				key: 'export',
+				className: 'dcg-errors-export',
+				href: SESSION_API_BASE + '/errors.csv?' + exportQuery,
+				download: `cardea-errors-${sessionId}.csv`,
+			}, '导出当前筛选 CSV'),
+		]),
+	])
+	return React.createElement(React.Fragment, null, bar, panel)
+}
+
+/** Cardea's hinge mark: the two pages are the ledger, the seam is the fold. */
+function CardeaMark() {
+	return React.createElement('svg', {
+		className: 'dcg-proc-mark',
+		width: 16,
+		height: 16,
+		viewBox: '0 0 16 16',
+		'aria-hidden': 'true',
+		focusable: 'false',
+	},
+		React.createElement('path', {
+			d: 'M2.9 3.1c1.55-.55 3.05-.55 4.55 0v9.2c-1.5-.5-3-.5-4.55 0zM8.55 3.1c1.5-.55 3-.55 4.55 0v9.2c-1.55-.5-3.05-.5-4.55 0z',
+			fill: 'none',
+			stroke: 'currentColor',
+			strokeWidth: 1.05,
+			strokeLinejoin: 'round',
+		}),
+		React.createElement('path', {
+			d: 'M8 2.4v10.6',
+			fill: 'none',
+			stroke: 'currentColor',
+			strokeWidth: 1.05,
+			strokeLinecap: 'round',
+		}),
+	)
+}
+
+/**
+ * The Turn's ledger header.
+ *
+ * It replaces only the shipped `turn-process` header, not the process rows in
+ * verbose mode. The interactive version reads and writes the owner's
+ * `turnProcess.open`, so the product's own completion / next-input collapse
+ * timing still decides whether the ledger is open. The passive version is used
+ * when Cardea yields (verbose work details or the feature off): the official
+ * rows are showing below it, and the header becomes a read-only receipt.
+ */
+function TurnHeader(props) {
+	const spec = props.spec
+	const totals = props.totals
+	const live = props.live === true
+	const now = typeof props.now === 'number' ? props.now : Date.now()
+	const timing = turnTimingOf(props.node, live, now)
+	const activity = live ? liveActivityLabel(totals, props.showLiveDetail === true, props.t) : ''
+	const completed = live ? null : completedLabel(timing, props.t)
+	const counts = countsLabel(spec, totals, live, props.t)
+	const headline = live ? activity : completed !== null && completed.label !== '' ? completed.label : counts
+	const countsText = counts
+	const countsDisplay = countsText === '' ? '' : headline === countsText ? countsText : '· ' + countsText
+	const duration = live
+		? typeof timing.elapsedMs === 'number' ? formatDuration(timing.elapsedMs) : ''
+		: completed !== null ? completed.duration : ''
+	const interactive = props.interactive === true && props.groupsCount > 0
+	const labelChildren = []
+	if (live) labelChildren.push(React.createElement('span', { key: 'live', className: 'dcg-live-dot', 'aria-hidden': 'true' }))
+	labelChildren.push(React.createElement('span', { key: 'headline', className: 'dcg-proc-headline' }, headline))
+	if (duration !== '') labelChildren.push(React.createElement('span', { key: 'duration', className: 'dcg-proc-duration' }, duration))
+	if (countsDisplay !== '') labelChildren.push(React.createElement('span', { key: 'counts', className: 'dcg-proc-counts', title: countsText }, countsDisplay))
+	const children = [
+		React.createElement(CardeaMark, { key: 'mark' }),
+		React.createElement('span', {
+			key: 'label',
+			className: 'dcg-proc-label',
+			'data-live': live ? '' : undefined,
+		}, labelChildren),
+	]
+	const stats = []
+	if (totals.ok > 0) stats.push(React.createElement('span', { key: 'ok', className: 'dcg-ok' }, '✓' + totals.ok))
+	if (totals.failed > 0) stats.push(React.createElement('span', { key: 'fail', className: 'dcg-fail' }, '✗' + totals.failed))
+	if (stats.length > 0) {
+		children.push(React.createElement('span', {
+			key: 'stats',
+			className: 'dcg-proc-stats',
+			title: '成功 ' + totals.ok + ' · 失败 ' + totals.failed,
+		}, stats))
+	}
+	if (interactive) children.push(chevron(props.open === true, 'chevron'))
+	const attributes = {
+		className: 'dcg-proc',
+		'data-turn-status': live ? (totals.running > 0 ? 'running' : 'idle') : 'done',
+		'data-open': interactive && props.open === true ? '' : undefined,
+		'data-dcg-turn': String(spec.turn),
+		'data-dcg-build': BUILD,
+		'data-cardea-motion': props.motion === false ? 'off' : undefined,
+	}
+	if (interactive) {
+		return React.createElement('button', {
+			...attributes,
+			type: 'button',
+			'aria-expanded': props.open === true,
+			onClick: props.onToggle,
+		}, children)
+	}
+	return React.createElement('div', attributes, children)
+}
+
+
+/**
+ * The AuraFolio motion preference Cardea reads. Process folding is no longer a
+ * setting: it always follows the official work-details policy.
+ *
+ * Read through the AuraFolio preference service on every render and re-read on
+ * every change, so flipping either switch reaches mounted Turns without a reload.
+ * A page without the service keeps the ledger and motion on.
+ * @param ctx - owning Cordis context (the `aurafolio` service rides on it).
+ * @returns `{ motion }` from the preference snapshot.
+ */
+function useCardeaPrefs(ctx) {
 	const service = () => {
 		try {
 			const aurafolio = ctx !== undefined && ctx !== null && typeof ctx.get === 'function' ? ctx.get('aurafolio') : undefined
@@ -1348,20 +2206,24 @@ function useCardeaFold(ctx) {
 		}
 	}
 	const read = () => {
+		let motion = true
 		try {
 			const aurafolio = service()
 			const prefs = aurafolio !== null ? aurafolio.prefs : null
-			if (prefs && typeof prefs.get === 'function') return prefs.get().cardeaFold !== false
+			if (prefs && typeof prefs.get === 'function') {
+				const value = prefs.get()
+				motion = value.motion !== false
+			}
 		} catch (_prefs) {
 			/* a broken preference read must not remove the fold */
 		}
-		return true
+		return { motion }
 	}
-	const [fold, setFold] = React.useState(read)
+	const [values, setValues] = React.useState(read)
 	React.useEffect(() => {
 		// Read once more before subscribing: a flip between the render and this
 		// effect would otherwise be missed until the next change.
-		setFold(read())
+		setValues(read())
 		let prefs = null
 		try {
 			const aurafolio = service()
@@ -1370,170 +2232,273 @@ function useCardeaFold(ctx) {
 			prefs = null
 		}
 		if (prefs === null || typeof prefs.subscribe !== 'function') return undefined
-		return prefs.subscribe(() => setFold(read()))
+		return prefs.subscribe(() => setValues(read()))
 	}, [ctx])
-	return fold
+	return values
+}
+
+const EMPTY_EXPANSION = {}
+
+/**
+ * Category disclosure is local, in-memory state for one Turn's ledger.
+ * These transitions never touch `turnProcess.open`: bulk controls only change
+ * which category rows are shown inside an already-open ledger.
+ */
+function toggleCategoryExpansion(expanded, key) {
+	const next = {}
+	for (const currentKey of Object.keys(expanded)) next[currentKey] = expanded[currentKey]
+	next[key] = expanded[key] !== true
+	return next
+}
+
+/**
+ * Record only the categories present now. Keys not in `groups` stay unrecorded,
+ * so a category that arrives later keeps the default (closed) instead of being
+ * forced open by an earlier "expand all".
+ */
+function expandAllCategoryGroups(groups) {
+	const next = {}
+	for (const group of groups) next[group.key] = true
+	return next
+}
+
+/** "Collapse all" clears every remembered category key. */
+function collapseAllCategoryGroups() {
+	return {}
+}
+
+/** Disable states are derived from current groups only, never stale keys. */
+function categoryExpansionSummary(expanded, groups) {
+	let anyExpanded = false
+	let allExpanded = groups.length > 0
+	for (const group of groups) {
+		if (expanded[group.key] === true) anyExpanded = true
+		else allExpanded = false
+	}
+	return { anyExpanded, allExpanded }
+}
+
+/** Ignore keys remembered for a different Turn until the reset effect runs. */
+function expansionKeysForTurn(expansion, turnId) {
+	if (expansion !== null && expansion !== undefined && expansion.turn === turnId) return expansion.keys
+	return EMPTY_EXPANSION
+}
+
+/**
+ * Bulk controls for one open Turn's category groups. Rendered beside the
+ * ledger rows, never inside the TurnHeader button, so activation cannot toggle
+ * the whole Turn. All state is local: `turnProcess.open` belongs to TurnHeader.
+ */
+function CategoryToolbar(props) {
+	const groups = Array.isArray(props.groups) ? props.groups : []
+	if (groups.length === 0) return null
+	const { anyExpanded, allExpanded } = categoryExpansionSummary(props.expanded, groups)
+	const stop = (event) => {
+		event.stopPropagation()
+	}
+	return React.createElement('div', {
+		className: 'dcg-bulk',
+		role: 'toolbar',
+		'aria-label': '本轮过程类别展开控制',
+		onClick: stop,
+		onKeyDown: stop,
+		onKeyUp: stop,
+	},
+		React.createElement('button', {
+			type: 'button',
+			className: 'dcg-bulk-btn',
+			title: '展开本轮全部分类',
+			'aria-label': '全部展开本轮过程类别',
+			disabled: allExpanded,
+			onClick: (event) => {
+				stop(event)
+				props.onExpandAll()
+			},
+		}, '全部展开'),
+		React.createElement('button', {
+			type: 'button',
+			className: 'dcg-bulk-btn',
+			title: '收起本轮全部分类',
+			'aria-label': '全部收起本轮过程类别',
+			disabled: !anyExpanded,
+			onClick: (event) => {
+				stop(event)
+				props.onCollapseAll()
+			},
+		}, '全部收起'),
+	)
 }
 
 /**
  * Keyed `conversation.chat.node` renderer for `turn-process`.
  *
- * Renders the summary line plus one row per process category, and hides the
- * folded rows through a private stylesheet keyed on their anchor attribute.
+ * The ledger participates in the shipped presentation policy instead of replacing
+ * it: `foldCompletedTurns` and `programCallsOpen` decide whether Cardea may fold
+ * a Turn at all, `turnProcess.open` remains the one disclosure state (so the
+ * completion / next-input timing still belongs to DSH), and `mode` only controls
+ * how much metadata a row shows. When Cardea yields, the official rows are left
+ * untouched and the header becomes a read-only receipt.
  */
 function TurnStatusView(props) {
 	const spec = dataOf(props.node)
+	const turnId = spec === null ? undefined : spec.turn
 	const turnProcess = props.turnProcess
 	const useChat = props.useChat
 	const order = typeof useChat === 'function' ? useChat((snapshot) => snapshot.order) : undefined
 	const store = typeof useChat === 'function' ? useChat((snapshot) => snapshot.nodes) : undefined
-	const [expanded, setExpanded] = React.useState({})
-	// Hooks must run in the same order on every render, so both live above the
-	// null-spec guard. A quiet Turn (one long command, one slow subagent) emits no
-	// events, so elapsed time and the age ramp would freeze without this tick.
-	const [, setTick] = React.useState(0)
-	const liveRef = React.useRef(false)
-	const liveNow = React.useRef(null)
-	// A visible second counter must tick every second, not every fifteen: the old
-	// interval only moved running Tool calls, so a thinking/context row sat still
-	// until the next record landed. Idle folded Turns keep the slow beat.
-	React.useEffect(() => {
-		// Frame-synced while live. A 1ms timer is not a thing a browser gives you
-		// (nested timers clamp to ~4ms) and the panel repaints at the display's rate
-		// anyway, so the honest maximum is "once per frame": the millisecond digit
-		// changes every frame, which is what "racing" looks like. Idle Turns cost
-		// nothing because the loop only bumps state while something is live.
-		let raf = 0
-		let last = 0
-		const loop = (stamp) => {
-			raf = requestAnimationFrame(loop)
-			if (!liveRef.current) return
-			if (stamp - last < 15) return
-			last = stamp
-			liveNow.current = Date.now()
-			setTick((value) => value + 1)
-		}
-		raf = requestAnimationFrame(loop)
-		return () => cancelAnimationFrame(raf)
-	}, [])
-	if (spec === null) return null
+	const [expansion, setExpansion] = React.useState(() => ({ turn: turnId, keys: {} }))
+	const [now, setNow] = React.useState(() => Date.now())
 	const closed = turnClosedOf(props.node)
-	// Two passes, because liveness needs the first one's verdict: the collection
-	// itself must not be asked whether it is live before that is known (that was the
-	// bug — a stale `unknown` turned the clocks off entirely). The first pass is
-	// cheap; the second only runs when something is actually live.
 	// Streaming reasoning is a direct signal, not an inference: `partial` is the
 	// in-progress assistant output of this Turn, and a `reasoning` block inside it
-	// means the model is thinking *right now*.
+	// means the model is thinking right now.
 	const partial = typeof useChat === 'function' ? useChat((snapshot) => (snapshot && snapshot.legacy ? snapshot.legacy.partial : null)) : null
 	const streamingReasoning =
 		partial !== null &&
 		partial !== undefined &&
-		partial.turn === spec.turn &&
+		partial.turn === (spec === null ? undefined : spec.turn) &&
 		Array.isArray(partial.blocks) &&
 		partial.blocks.some((block) => block && block.kind === 'reasoning' && typeof block.text === 'string' && block.text !== '')
 	const collectedBase = collectProcess(spec, order, store, props.t, false, streamingReasoning)
 	// Running is decided by evidence, not by one status field: an unsettled Tool call
 	// is live, otherwise a Turn whose location is not provably closed is live.
-	// `foldable` used to gate this too — it is presentation (a compact fold), not
-	// activity, and a running Turn can be foldable: gating on it froze the keys and
-	// clocks of live Turns while their Tool rows still counted as running.
 	const live = collectedBase.totals.running > 0 || closed !== true
 	const collected = live ? collectProcess(spec, order, store, props.t, true, streamingReasoning) : collectedBase
-	const hasLiveText =
-		collected.categories.length > 0 &&
-		collected.categories.some((category) =>
-			Array.isArray(category.items) &&
-			category.items.some(
-				(item) =>
-					(typeof item.duration !== 'string' || item.duration === '') &&
-					typeof item.since === 'number',
-			),
-		)
-	liveRef.current = collected.totals.running > 0 || hasLiveText
+	React.useEffect(() => {
+		if (!live) return undefined
+		// The shared ticker feeds every live category timer. Ten updates a second
+		// keeps the printed millisecond field honest without the old 60 Hz loop,
+		// and it disappears the moment no call or Turn is live.
+		const id = setInterval(() => setNow(Date.now()), 100)
+		return () => clearInterval(id)
+	}, [live])
+	React.useEffect(() => {
+		setExpansion((current) => (current.turn === turnId ? current : { turn: turnId, keys: {} }))
+	}, [turnId])
+	if (spec === null) return null
+	const policy = props.cardeaPolicy !== undefined && props.cardeaPolicy !== null ? props.cardeaPolicy : FALLBACK_PRESENTATION
+	const { mode, showMeta, showText, detailed, showRanges, showReasoningPreview, showLiveDetail, showOrdinal, showClock } = cardeaDensityOf(policy)
+	const fold = props.cardeaFold === true
 	const groups = collected.categories
-	// A closed Turn with nothing to fold still gets its summary row. Returning null
-	// here removed the shipped "Turn finished" line for every plain answer, because
-	// this component replaces the keyed `turn-process` view and the slot has no
-	// fallback — the row is not layered, it is replaced.
-	const toggleGroup = (key) => {
-		setExpanded((current) => {
-			const next = {}
-			for (const currentKey of Object.keys(current)) next[currentKey] = current[currentKey]
-			next[key] = current[key] !== true
-			return next
-		})
-	}
-	const allExpanded = groups.length > 0 && groups.every((group) => expanded[group.key] === true)
-	const toggleAll = () => {
-		if (allExpanded) {
-			setExpanded({})
-			return
+	const open = turnProcess !== undefined && turnProcess !== null && turnProcess.open === true
+	const canToggle = turnProcess !== undefined && turnProcess !== null && typeof turnProcess.setOpen === 'function'
+	const interactive = fold && groups.length > 0 && canToggle
+	const latestTurn = latestTurnOf(order, store)
+	const completed = live ? null : completedLabel(turnTimingOf(props.node, live, now), props.t)
+	const finishedNormally = completed !== null && isCompletedWorkLabel(completed.label, props.t)
+	const expanded = expansionKeysForTurn(expansion, turnId)
+	const toggleLedger = () => {
+		if (!canToggle) return
+		try {
+			turnProcess.setOpen(!open)
+		} catch (error) {
+			console.warn('aura-cardea: could not toggle Turn process view', error)
 		}
-		const next = {}
-		for (const group of groups) next[group.key] = true
-		setExpanded(next)
 	}
-	const rules = rulesFor(collected.hidden, collected.inlineThinkKeys, spec.turn)
+	const updateExpansion = (update) => {
+		setExpansion((current) => ({
+			turn: turnId,
+			keys: update(expansionKeysForTurn(current, turnId)),
+		}))
+	}
+	const toggleGroup = (key) => updateExpansion((current) => toggleCategoryExpansion(current, key))
+	const expandAllGroups = () => updateExpansion(() => expandAllCategoryGroups(groups))
+	const collapseAllGroups = () => updateExpansion(() => collapseAllCategoryGroups())
 	const children = [
-		React.createElement('button', {
+		React.createElement(TurnHeader, {
 			key: 'summary',
-			type: 'button',
-			className: 'dcg-proc',
-			'data-open': allExpanded ? '' : undefined,
-			'data-turn-status': live ? (collected.totals.running > 0 ? 'running' : 'idle') : 'done',
-			'data-dcg-turn': String(spec.turn),
-			'data-dcg-build': BUILD,
-			'aria-expanded': allExpanded,
-			onClick: groups.length === 0 ? undefined : toggleAll,
-		},
-			React.createElement('span', { className: 'dcg-proc-dot', 'aria-hidden': 'true' }),
-			React.createElement('span', { className: 'dcg-proc-label' }, summaryLabel(spec, collected.totals, live, props.t)),
-			collected.totals.ok > 0 ? React.createElement('span', { className: 'dcg-stats' }, React.createElement('span', { className: 'dcg-ok' }, '✓' + collected.totals.ok)) : null,
-			collected.totals.failed > 0 ? React.createElement('span', { className: 'dcg-stats' }, React.createElement('span', { className: 'dcg-fail' }, '✗' + collected.totals.failed)) : null,
-			groups.length === 0 ? null : chevron(allExpanded),
-		),
+			spec,
+			totals: collected.totals,
+			live,
+			node: props.node,
+			t: props.t,
+			now,
+			open,
+			groupsCount: groups.length,
+			interactive,
+			onToggle: toggleLedger,
+			motion: props.cardeaMotion !== false,
+			showLiveDetail,
+		}),
 	]
-	if (groups.length > 0) {
-		const rows = []
-		for (const group of groups) {
-			const open = expanded[group.key] === true
-			rows.push(React.createElement(CategoryRow, {
-				key: group.key,
-				group,
-				open,
-				onToggle: () => toggleGroup(group.key),
-			}))
-			if (open) {
-				rows.push(React.createElement(CategoryBody, {
-					key: group.key + ':items',
-					group,
-					loadImage: props.loadImage,
-				}))
-			}
-		}
-		children.push(React.createElement('div', { key: 'categories', className: 'dcg-cats' }, rows))
+	if (latestTurn !== undefined && latestTurn === turnId) {
+		children.push(React.createElement(SessionSummaryBar, {
+			key: 'session-summary',
+			sessionId: props.sessionId,
+			showCost: finishedNormally,
+			live,
+		}))
 	}
-	if (rules !== null) children.push(React.createElement('style', { key: 'rules' }, rules))
+	if (fold) {
+		// Cardea owns the Turn's process presentation even while the official
+		// disclosure is closed. Its per-Turn rules hide the shipped rows and group
+		// wrappers; when the ledger is closed only the summary header shows.
+		const rules = rulesFor(collected.hidden, collected.inlineThinkKeys, spec.turn)
+		if (rules !== null) children.push(React.createElement('style', { key: 'rules' }, rules))
+		if (open && groups.length > 0) {
+			children.push(React.createElement(CategoryToolbar, {
+				key: 'bulk',
+				groups,
+				expanded,
+				onExpandAll: expandAllGroups,
+				onCollapseAll: collapseAllGroups,
+			}))
+			const rows = []
+			for (const group of groups) {
+				const groupOpen = expanded[group.key] === true
+				rows.push(React.createElement(CategoryRow, {
+					key: group.key,
+					group,
+					open: groupOpen,
+					onToggle: () => toggleGroup(group.key),
+					now,
+					showMeta,
+					showRanges,
+					motion: props.cardeaMotion !== false,
+				}))
+				if (groupOpen) {
+					rows.push(React.createElement(CategoryBody, {
+						key: group.key + ':items',
+						group,
+						loadImage: props.loadImage,
+						now,
+						showMeta,
+						showText,
+						showClock,
+						showOrdinal,
+						showReasoningPreview,
+						motion: props.cardeaMotion !== false,
+					}))
+				}
+			}
+			children.push(React.createElement('div', { key: 'categories', className: 'dcg-cats' }, rows))
+		}
+	}
 	return React.createElement(React.Fragment, null, children)
 }
 
 /**
- * Build the `turn-process` renderer around the `cardeaFold` switch.
+ * Build the `turn-process` renderer around the two presentation switches.
  *
- * Off cannot mean "return null and let the Host render its own node": in DSH
- * 0.2.2 the shipped `turn-process` view is itself a keyed registration, so this
- * renderer *replaces* it — a null would only blank the summary row while the
- * Host's own Turn fold kept every intermediate row hidden. Off therefore forces
- * the Turn open through the owner state the slot hands the renderer
- * (`turnProcess.setOpen`), and renders neither the fold nor its hide rules; the
- * Host then paints the original tool / reasoning / context / retry rows.
+ * Cardea reads the `usePresentation` supplied to every 0.3 Chat node. The Turn
+ * folds whenever the active work-details mode folds completed Turns and does
+ * not open program calls outright; this is a core ledger behaviour, not a
+ * preference. Disabling a setting cannot silently turn the ledger into plain rows.
+ * Otherwise the owner is unfolded through `turnProcess.setOpen(true)` and the
+ * shipped rows are left visible; the renderer itself never returns null, which
+ * once blanked the official header for every plain answer.
+ *
  * @param ctx - owning Cordis context (for `aurafolio.prefs`).
  * @returns the `conversation.chat.node` keyed renderer for `turn-process`.
  */
 function createTurnStatusView(ctx) {
 	return function CardeaTurnStatus(props) {
-		const fold = useCardeaFold(ctx)
+		const prefs = useCardeaPrefs(ctx)
+		// DSH 0.3 injects the hook into every Chat node renderer. `programCallsOpen`
+		// is true only in verbose mode; `foldCompletedTurns` is false there too, so
+		// either field is enough to yield, and carrying both keeps the intent clear.
+		const policy = props.usePresentation((value) => value) || FALLBACK_PRESENTATION
+		const fold = cardeaFolds(policy)
 		const turnProcess = props.turnProcess
 		React.useEffect(() => {
 			if (fold) return
@@ -1545,150 +2510,12 @@ function createTurnStatusView(ctx) {
 				console.warn('aura-cardea: could not unfold Turn; intermediate rows stay folded', error)
 			}
 		}, [fold, turnProcess])
-		if (!fold) return null
-		return React.createElement(TurnStatusView, props)
-	}
-}
-
-/**
- * P19 — assistant answers arrive as whole Markdown blocks, not as a token
- * stream.
- *
- * The Host still owns and renders the answer (`assistant-step` / `response`);
- * this bundle only watches it. Each top-level Markdown block is tagged once,
- * when that element first appears, and the class carries a one-shot fade/rise
- * from the stylesheet. Nothing is wrapped, hidden, resized, reordered or
- * replaced: from the first frame the block is in the layout, selectable and
- * findable. After the animation the class is inert.
- *
- * `BLOCK_REVEAL` is the single place to follow a Host DOM rename. Every failure
- * path below leaves the Host DOM exactly as it rendered it.
- */
-const BLOCK_REVEAL = {
-	/** Stable main area; it outlives the per-session body replacement. */
-	anchor: '[data-slot="main"]',
-	/** Conversation body; replaced when the Session changes, so watched for arming. */
-	host: '[data-conversation-content]',
-	/** The reply half of an assistant step; reasoning rows are not prose. */
-	seat: '[data-chat-flow-kind="assistant-step"][data-chat-group-part="response"]',
-	/** Tags a Markdown body can emit as a top-level block. */
-	blocks: 'p,h1,h2,h3,h4,pre,ul,ol,blockquote,table,hr',
-	/** One-shot marker class; the animation lives in the stylesheet above. */
-	className: 'auraf-block-in',
-}
-
-/** The AuraFolio motion choice; an unavailable store means "motion on". */
-function blockMotionOn(ctx) {
-	try {
-		const prefs = ctx.aurafolio && ctx.aurafolio.prefs
-		if (prefs && typeof prefs.get === 'function') return prefs.get().motion !== false
-	} catch (_prefs) {
-		/* a broken preference read must not remove the answer from the page */
-	}
-	return true
-}
-
-/**
- * Tag assistant Markdown blocks once, as the Host inserts them.
- * @param ctx - owning Cordis context (for `aurafolio.prefs`).
- * @returns a disposer that detaches the observers.
- */
-function startBlockReveal(ctx) {
-	const tagged = new WeakSet()
-	let observer = null
-	let host = null
-	let anchorObserver = null
-	let watchedAnchor = null
-	let disposed = false
-
-	const tag = (block) => {
-		if (disposed || tagged.has(block) || block.isConnected !== true) return
-		const seat = block.closest(BLOCK_REVEAL.seat)
-		if (seat === null) return
-		// Top-level only: a <p> inside a <ul>/<blockquote>/<table> rides its
-		// container's animation instead of fading in separately.
-		let parent = block.parentElement
-		while (parent !== null && parent !== seat) {
-			if (parent.matches(BLOCK_REVEAL.blocks)) return
-			parent = parent.parentElement
-		}
-		if (parent !== seat) return
-		tagged.add(block)
-		if (!blockMotionOn(ctx)) return
-		block.classList.add(BLOCK_REVEAL.className)
-	}
-
-	const consider = (node) => {
-		if (node.nodeType !== 1) return
-		if (node.matches(BLOCK_REVEAL.blocks)) {
-			// Nested blocks belong to this one; the whole subtree moves together.
-			tag(node)
-			return
-		}
-		for (const block of node.querySelectorAll(BLOCK_REVEAL.blocks)) tag(block)
-	}
-
-	/** Keep a lifecycle watcher on the stable main area, not on the Session body. */
-	function watchAnchor() {
-		if (disposed) return
-		const next = document.querySelector(BLOCK_REVEAL.anchor) || document.documentElement
-		if (next === watchedAnchor && anchorObserver !== null) return
-		if (anchorObserver !== null) anchorObserver.disconnect()
-		watchedAnchor = next
-		anchorObserver = new MutationObserver(() => {
-			if (disposed) return
-			if (host === null || host.isConnected !== true) attach()
+		return React.createElement(TurnStatusView, {
+			...props,
+			cardeaFold: fold,
+			cardeaPolicy: policy,
+			cardeaMotion: prefs.motion !== false,
 		})
-		if (next !== null) anchorObserver.observe(next, { childList: true, subtree: true })
-	}
-
-	/** Scan a freshly mounted body and follow the blocks the Host appends. */
-	function attach() {
-		if (disposed) return true
-		const next = document.querySelector(BLOCK_REVEAL.host)
-		if (next === null) return false
-		if (next === host && observer !== null) return true
-		if (observer !== null) observer.disconnect()
-		host = next
-		observer = new MutationObserver((records) => {
-			for (const record of records) {
-				for (const node of record.addedNodes) consider(node)
-			}
-		})
-		observer.observe(host, { childList: true, subtree: true })
-		for (const block of host.querySelectorAll(BLOCK_REVEAL.blocks)) tag(block)
-		watchAnchor()
-		return true
-	}
-
-	function detach() {
-		if (observer !== null) {
-			observer.disconnect()
-			observer = null
-		}
-		if (anchorObserver !== null) {
-			anchorObserver.disconnect()
-			anchorObserver = null
-		}
-		watchedAnchor = null
-		host = null
-	}
-
-	try {
-		// The body can mount after this plugin (fresh page) and is replaced on
-		// every Session switch; the anchor watcher arms whichever body exists.
-		watchAnchor()
-		attach()
-	} catch (error) {
-		console.warn('aura-cardea: block reveal observer failed to start (answer untouched)', error)
-		detach()
-	}
-
-	return () => {
-		disposed = true
-		detach()
-		// The class is left in place on purpose: it no longer animates and holds
-		// no geometry, so removing it would only create a visible sweep.
 	}
 }
 
@@ -1707,44 +2534,9 @@ function apply(ctx) {
 		}
 	}, 'aura-cardea: stylesheet')
 
-	// The feature registry and the P19 gate live on the `aurafolio` service.
-	// Inject it instead of assuming it: a page loaded without AuraFolio core still
-	// gets the fold and its stylesheet, exactly as before.
-	ctx.inject(['aurafolio'], (scoped) => {
-		// Declare both display features so the AuraFolio settings page lists them.
-		// A missing registry (older core) is not fatal: both then behave as before.
-		try {
-			const features = scoped.aurafolio && scoped.aurafolio.features
-			if (features && typeof features.register === 'function') {
-				features.register({ id: 'cardeaFold', label: '折叠中间态', hint: '把工具调用/思考/注入折成一行', default: true })
-				// P19: the observer below is gated on this switch, not the other way round.
-				features.register({ id: 'cardeaBlocks', label: '正文整块浮现', hint: 'assistant 回答按段落淡入，不再逐字刷出（重载后生效）', default: true })
-			}
-		} catch (error) {
-			console.warn('aura-cardea: feature registration failed', error)
-		}
-
-		// Consume the P19 switch before doing anything: off means no observer, so
-		// the Host page is not even watched. The switch is read once per page load,
-		// so a flip takes effect on the next reload (as the hint says).
-		scoped.effect(() => {
-			let enabled = true
-			try {
-				const prefs = scoped.aurafolio && scoped.aurafolio.prefs
-				if (prefs && typeof prefs.get === 'function') enabled = prefs.get().cardeaBlocks !== false
-			} catch (error) {
-				console.warn('aura-cardea: could not read cardeaBlocks; block reveal stays on', error)
-			}
-			if (!enabled) {
-				console.info('aura-cardea ' + BUILD + ': cardeaBlocks off, block reveal not started')
-				return
-			}
-			return startBlockReveal(scoped)
-		}, 'aura-cardea: block reveal')
-	})
 
 	console.info('aura-cardea ' + BUILD + ' loaded (apply ran)')
-	// DSH 0.2.2 registers its own keyed `turn-process` view at priority 0. A second
+	// DSH 0.3.0 registers its own keyed `turn-process` view at priority 0. A second
 	// entry at that priority is rejected, and returning null would not fall back to
 	// the shipped view — a keyed slot is replaced, not layered. Shadow it at a
 	// lower priority: the slot contract renders the lowest entry.
