@@ -33,6 +33,11 @@
     - id: aurafolio-dafeiyu
       name: '@aurafolio/dafeiyu'
 
+    # Favilla 轻量记忆：每个定论一个 .favilla/<slug>.md 结论文件，
+    # 常驻索引只给 name + hook；写入卫生靠模型与指令，无后台整理。
+    - id: aurafolio-favilla
+      name: '@aurafolio/favilla'
+
 
 # 手机扫码登录用官方 token 会话；默认 30 天，手机远程原先是一年有效。
 # 这里只延长会话，不改变官方校验与设备管理。

@@ -16,15 +16,18 @@
 
 ## 保留的官方增强
 
-当前 `folio-desktop` 的随包清单包含十个 `@aurafolio/*` 包，由官方 Host 通过 `@aurafolio/bundle` 加载；在原有九个包之外新增了 `@aurafolio/dafeiyu`（大肥鱼聊天桌宠）：聊天、名字、独立记忆、清空确认、可调整大小（默认缩小 20%）、降频待机动作、应用内通话、午夜睡眠与唤醒、可持久化显示开关与关闭确认、10 秒气泡、主动每日问候，可选的 DSH 官方语音输入和默认关闭的回复朗读，以及会新建真实 DSH 会话的受限代办 MVP（默认只读，可单次确认后改默认工作区文件）。核心性格提示只保留在内部，不再在设置中展示或编辑。使用说明、存储、计费、权限边界和素材许可见 [docs/DAFEIYU.md](docs/DAFEIYU.md)。版本号 0.1.x 是这些包自己的版本，桌面壳已是 0.3.6，二者不混写。它进入 0.3.6 的发布范围，但**不在已签名 0.3.5 的安装资源内**。
+当前 `folio-desktop` 的随包清单包含十一个 `@aurafolio/*` 包，由官方 Host 通过 `@aurafolio/bundle` 加载；在原有九个包之外新增了 `@aurafolio/dafeiyu`（大肥鱼聊天桌宠）：聊天、名字、独立记忆、清空确认、可调整大小（默认缩小 20%）、降频待机动作、应用内通话、午夜睡眠与唤醒、可持久化显示开关与关闭确认、10 秒气泡、主动每日问候，可选的 DSH 官方语音输入和默认关闭的回复朗读，以及会新建真实 DSH 会话的受限代办 MVP（默认只读，可单次确认后改默认工作区文件）。核心性格提示只保留在内部，不再在设置中展示或编辑。使用说明、存储、计费、权限边界和素材许可见 [docs/DAFEIYU.md](docs/DAFEIYU.md)。版本号 0.1.x 是这些包自己的版本，桌面壳已是 0.3.6，二者不混写。它进入 0.3.6 的发布范围，但**不在已签名 0.3.5 的安装资源内**。
+
+`@aurafolio/favilla` 是新增的 dsh 轻量记忆包：在会话工作区 `.favilla/` 中一条结论一个 Markdown 文件，常驻索引只放 name 与一行钩子，提供 `favilla_add` / `favilla_update` / `favilla_retire` / `favilla_read` 四个工具；不创建并行存储或搜索，不做后台整理管线，也不读取旧的 `@aurafolio/memory` 数据。详见 [Favilla 说明](packages/favilla/docs/DETAIL.md)。
 
 | 包 | 作用 |
 |---|---|
-| `bundle` | 单一安装入口与插件清单；九个增强由 bundle 声明、由应用逐项随包携带 |
+| `bundle` | 单一安装入口与插件清单；十个增强由 bundle 声明、由应用逐项随包携带 |
 | `rail` | 独立项目栈主面板、会话头部状态入口、手机远程面板与官方侧栏入口 |
 | `cardea` | 按类聚合的过程台账、工具/推理/上下文与失败统计 |
 | `tools` | read / bash / pwsh / edit / write / apply_patch 的工具卡展示 |
 | `dafeiyu` | 大肥鱼聊天桌宠：聊天、名字、独立记忆、清空确认、应用内通话、睡眠与唤醒、显示开关与关闭确认、点击穿透、官方语音输入和默认关闭的回复朗读、可调大小与受限 DSH 代办；见 [DAFEIYU.md](docs/DAFEIYU.md) |
+| `favilla` | 轻量记忆：工作区 `.favilla/` 下一条结论一个 Markdown 文件，系统提示注入极薄常驻索引，提供写入/更新/退役/读取工具；无 UI、无后台整理、无并行搜索；见 [Favilla 说明](packages/favilla/docs/DETAIL.md) |
 | `theme` | 唯一主题「构成主义 / Constructivist」：工业黑、骨白、朱砂红主命令、铜色微标签、直角板、压缩展示字与 39rem 正文书页，覆盖设置弹层和主页面／递归子页面；只随官方浅色／深色切换。不再提供 AuraFolio 皮肤选择或旧主题服务，见[构成主义主题记录](docs/evidence/2026-12-26-constructivist-theme.md) |
 | `settings` | 官方设置里的 AuraFolio 分节：唯一静态构成主义身份卡、轻动效、纸叠厚度、声音与提示及诊断 |
 | `core` | 输入框行为与共享小工具 |
@@ -33,7 +36,7 @@
 
 术语化的预注册真实模型对照与结论边界见[评测记录](docs/evidence/2026-12-24-folio-terminologize-real-eval.md)，图片输入修复及隔离 UI/协议验证见[2026-12-27 证据](docs/evidence/2026-12-27-folio-terminologize-images.md)，旧弹窗的隔离 UI 复核见[2026-12-25 证据](docs/evidence/2026-12-25-folio-terminologize-dialog-ui.md)；旧开关流程的 2026-12-24 UI 记录仅作历史保留。评测报告的 §2.1 说明评分 rubric 与候选提示同源，这是内部规范贴合度结果，**不是独立效度证明**；2026-12-26 的主动补全盲评冻结在图片指令加入之前，本轮未对它重评，其 21 项测试数也只是当时快照。这些记录只描述各自评测时点；用户随后明确认可并授权，live `dsh-pstack` 已于 2026-12-24 20:11 +08:00 卸载，见[live 卸载记录](docs/evidence/2026-12-24-folio-terminologize-live-uninstall.md)。0.3.5 的发布范围包含这套弹窗流程；该记录只覆盖隔离浏览器、协议与发送接线，不代表 0.3.5 的公开包或本机安装版已经验收。
 
-`packages/folio` 是另一个试验性的总体层 mock，不属于上面十个包，也不在 0.3.5 的安装资源内。增强的源码和官方兼容范围仍是真实接口：bundle 的 `engines.dsh = ">=0.3.0-rc.1 <0.4.0"`，推荐基线见 [launcher/known-good.json](launcher/known-good.json)，维护映射见 [docs/compat.md](docs/compat.md)。兼容范围外的官方 DSH 不会被启动器暗装或强升；只有确认是 npm 管理的全局安装且当前版本低于支持范围时，Folio 才可在用户按下按钮后按受保护的备份、安装、重探与回滚流程升级到满足范围的官方 `latest`。完整契约与边界见 [0.3.5 发布说明](folio-desktop/RELEASE-0.3.5.md)。
+`packages/folio` 是另一个试验性的总体层 mock，不属于上面十一个包，也不在 0.3.5 的安装资源内。增强的源码和官方兼容范围仍是真实接口：bundle 的 `engines.dsh = ">=0.4.0-rc.1 <0.4.0"`，推荐基线见 [launcher/known-good.json](launcher/known-good.json)，维护映射见 [docs/compat.md](docs/compat.md)。兼容范围外的官方 DSH 不会被启动器暗装或强升；只有确认是 npm 管理的全局安装且当前版本低于支持范围时，Folio 才可在用户按下按钮后按受保护的备份、安装、重探与回滚流程升级到满足范围的官方 `latest`。完整契约与边界见 [0.3.5 发布说明](folio-desktop/RELEASE-0.3.5.md)。
 
 **本版包含的提示音：** 没有音频文件，两枚木槌式三音由浏览器实时合成，共用根音、八度和三音轮廓。待决策用 D4–G♯4–D5 的三全音与短余韵，已完成用 D4–A4–D5 的纯五度、八度收束；「已完成」实际是运行稳定回落的回合收束提醒，不是成功回执。设置页「AuraFolio → 声音与提示」提供总开关、音量和两枚试听；默认开启、60%，首次页面点击或按键解锁后才会自动出声。触发规则、频率与分音设计、验证证据和未验范围见 [docs/SOUND.md](docs/SOUND.md)；源码与浏览器验证不等于安装版上的真实听感验收。
 

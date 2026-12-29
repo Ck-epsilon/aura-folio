@@ -1,0 +1,30 @@
+{
+  "name": "@aurafolio/favilla",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Favilla: a lightweight workspace memory layer for DSH. Settled conclusions become self-contained Markdown facts under .favilla/, surfaced by a thin always-on index and write-hygiene tools.",
+  "engines": {
+    "dsh": ">=0.4.0-rc.1 <0.4.0"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "memory",
+    "aurafolio"
+  ],
+  "exports": {
+    ".": "./index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "lib",
+    "docs"
+  ],
+  "peerDependencies": {
+    "@deepseek-ai/dsh-llm": ">=0.4.0-rc.1 <0.4.0",
+    "@deepseek-ai/dsh-tools": ">=0.4.0-rc.1 <0.4.0"
+  }
+}
