@@ -2,7 +2,7 @@
    surface and the official AuraFolio theme: industrial ink, bone, cinnabar and
    brass on square plates and a 4rem grid. Stage colour stays semantic. */
 .update-shell {
-  --stage-accent: var(--ink);
+  --stage-accent: var(--state-run);
   position: relative;
   isolation: isolate;
   height: 100vh;
@@ -20,10 +20,10 @@
   background-size: auto, 64px 64px, 64px 64px;
 }
 
-.update-shell--available,
-.update-shell--error { --stage-accent: var(--red); }
+.update-shell--available { --stage-accent: var(--state-pending); }
+.update-shell--error { --stage-accent: var(--state-alert); }
 .update-shell--up-to-date,
-.update-shell--ready { --stage-accent: var(--ok); }
+.update-shell--ready { --stage-accent: var(--state-done); }
 
 .update-bar,
 .update-sheet { position: relative; z-index: 2; }
@@ -143,14 +143,14 @@
 .update-seal { width: 62px; height: 62px; margin-top: 0; }
 .update-seal .seal-core { font-size: 21px; }
 .update-seal .seal-halo::after { inset: 6px; }
-.update-seal--working .seal-halo { border-color: var(--line-strong); border-top-color: var(--red); animation: update-turn 8s linear infinite; }
-.update-seal--verifying .seal-halo { border-color: var(--line-strong); border-top-color: var(--ok); animation: update-turn 8s linear infinite; }
-.update-seal--accent .seal-core { background: var(--red); color: var(--paper-raised); font-family: var(--serif); font-size: 19px; }
-.update-seal--accent .seal-halo { border-color: color-mix(in srgb, var(--red) 45%, var(--line)); }
-.update-seal--ready .seal-core { background: var(--ok); color: var(--paper-raised); font-family: var(--sans); font-size: 20px; }
-.update-seal--ready .seal-halo { border-color: var(--ok); }
-.update-seal--error .seal-core { background: var(--red); color: var(--paper-raised); font-family: var(--mono); font-size: 21px; }
-.update-seal--error .seal-halo { border-color: color-mix(in srgb, var(--red) 55%, var(--line)); }
+.update-seal--working .seal-halo { border-color: var(--line-strong); border-top-color: var(--state-run); animation: update-turn 8s linear infinite; }
+.update-seal--verifying .seal-halo { border-color: var(--line-strong); border-top-color: var(--state-run); animation: update-turn 8s linear infinite; }
+.update-seal--accent .seal-core { background: var(--state-pending); color: var(--paper-raised); font-family: var(--serif); font-size: 19px; }
+.update-seal--accent .seal-halo { border-color: color-mix(in srgb, var(--state-pending) 45%, var(--line)); }
+.update-seal--ready .seal-core { background: var(--state-done); color: var(--paper-raised); font-family: var(--sans); font-size: 20px; }
+.update-seal--ready .seal-halo { border-color: var(--state-done); }
+.update-seal--error .seal-core { background: var(--state-alert); color: var(--paper-raised); font-family: var(--mono); font-size: 21px; }
+.update-seal--error .seal-halo { border-color: color-mix(in srgb, var(--state-alert) 55%, var(--line)); }
 .update-shell--checking .update-seal .seal-core { font-family: var(--serif); font-size: 21px; }
 .update-shell--downloading .update-seal .seal-core { font-family: var(--mono); font-size: 14px; letter-spacing: -.06em; }
 .update-shell--installing .update-seal .seal-core { font-family: var(--sans); font-size: 19px; }
@@ -244,12 +244,12 @@
   background: var(--paper-raised);
 }
 .update-journey-step.is-done { color: var(--ink-soft); }
-.update-journey-step.is-done .journey-marker { background: var(--ok); border-color: var(--ok); color: var(--paper-raised); font: 12px/1 var(--sans); }
-.update-journey-step.is-done::after { background: color-mix(in srgb, var(--ok) 45%, var(--line)) !important; }
+.update-journey-step.is-done .journey-marker { background: var(--state-done); border-color: var(--state-done); color: var(--paper-raised); font: 12px/1 var(--sans); }
+.update-journey-step.is-done::after { background: color-mix(in srgb, var(--state-done) 45%, var(--line)) !important; }
 .update-journey-step.is-active { color: var(--ink); font-weight: 650; }
-.update-journey-step.is-active .journey-marker { border-color: var(--red); color: var(--red); box-shadow: 0 0 0 3px color-mix(in srgb, var(--red) 9%, transparent); }
-.update-journey-step.is-ready { color: var(--ok); font-weight: 600; }
-.update-journey-step.is-ready .journey-marker { border-color: var(--ok); color: var(--ok); background: color-mix(in srgb, var(--ok) 8%, var(--paper-raised)); }
+.update-journey-step.is-active .journey-marker { border-color: var(--state-run); color: var(--state-run); box-shadow: 0 0 0 3px color-mix(in srgb, var(--state-run) 9%, transparent); }
+.update-journey-step.is-ready { color: var(--state-done); font-weight: 600; }
+.update-journey-step.is-ready .journey-marker { border-color: var(--state-done); color: var(--state-done); background: color-mix(in srgb, var(--state-done) 8%, var(--paper-raised)); }
 
 .update-notes {
   position: relative;
@@ -281,7 +281,7 @@
 .update-meter { margin-top: 21px; padding-top: 15px; border-top: 1px solid var(--line); }
 .update-meter-head { display: flex; justify-content: space-between; align-items: baseline; gap: 15px; color: var(--ink-soft); font-size: 11px; letter-spacing: .05em; }
 .update-meter-head strong { color: var(--ink); font-size: 12px; font-weight: 500; letter-spacing: .02em; white-space: nowrap; }
-.update-meter--determinate .update-meter-head strong { color: var(--red-deep); font-size: 22px; line-height: 1; letter-spacing: -.05em; }
+.update-meter--determinate .update-meter-head strong { color: var(--state-run); font-size: 22px; line-height: 1; letter-spacing: -.05em; }
 .update-meter-track {
   position: relative;
   height: 7px;
@@ -291,8 +291,7 @@
   border-radius: 0;
   background: color-mix(in srgb, var(--ink) 7%, var(--paper-raised));
 }
-.update-meter-track > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--red-deep), var(--red)); transition: width .25s ease; }
-.update-shell--verifying .update-meter-track > span { background: linear-gradient(90deg, var(--ok), var(--ink)); }
+.update-meter-track > span { display: block; height: 100%; border-radius: inherit; background: var(--state-run); transition: width .25s ease; }
 .update-meter--indeterminate .update-meter-track > span { width: 37%; animation: update-sweep 1.65s cubic-bezier(.45,.05,.35,1) infinite; }
 .update-meter-foot { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; margin-top: 8px; color: var(--ink-faint); font-size: 9px; line-height: 1.6; letter-spacing: .025em; }
 .update-meter-foot .mono { font-size: 8px; letter-spacing: .1em; white-space: nowrap; }
@@ -312,9 +311,9 @@
 .update-action-error {
   margin-top: 12px;
   padding: 9px 11px;
-  color: var(--red-deep);
-  background: color-mix(in srgb, var(--red) 8%, transparent);
-  border-left: 2px solid var(--red);
+  color: var(--state-alert);
+  background: color-mix(in srgb, var(--state-alert) 8%, transparent);
+  border-left: 2px solid var(--state-alert);
   font-size: 11px;
   line-height: 1.7;
   overflow-wrap: anywhere;

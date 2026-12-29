@@ -30,8 +30,8 @@ const light = vars(lightBlock)
 const dark = vars(darkBlock)
 
 const expected = {
-  light: { paper: '#ece2cd', 'paper-raised': '#f4ecdc', ink: '#19150f', 'ink-soft': '#4c4335', 'ink-faint': '#5b5141', red: '#a33122', 'red-deep': '#84251a', ok: '#6e5a25', amber: '#7a5414' },
-  dark: { paper: '#0b0b09', 'paper-raised': '#141310', ink: '#ebe1cc', 'ink-soft': '#c9bea5', 'ink-faint': '#a59a84', red: '#e79a82', 'red-deep': '#f0b49d', ok: '#c9ab6c', amber: '#e6b66f' },
+  light: { paper: '#ece2cd', 'paper-raised': '#f4ecdc', ink: '#19150f', 'ink-soft': '#4c4335', 'ink-faint': '#5b5141', red: '#a33122', 'red-deep': '#84251a', 'state-run': '#1a5d82', 'state-done': '#1a5f46', 'state-pending': '#6b5200', 'state-alert': '#b11053' },
+  dark: { paper: '#0b0b09', 'paper-raised': '#141310', ink: '#ebe1cc', 'ink-soft': '#c9bea5', 'ink-faint': '#a59a84', red: '#e79a82', 'red-deep': '#f0b49d', 'state-run': '#6cb4e8', 'state-done': '#63c88a', 'state-pending': '#f5d34f', 'state-alert': '#ff5f6b' },
 }
 for (const [mode, values] of Object.entries(expected)) {
   const got = mode === 'light' ? light : dark
@@ -52,17 +52,17 @@ function lum(hex) { const [r, g, b] = parse(hex); return .2126 * r + .7152 * g +
 function contrast(a, b) { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05) }
 let checks = 0
 for (const [mode, values] of Object.entries(expected)) {
-  for (const fg of ['ink', 'ink-soft', 'ink-faint', 'red', 'red-deep', 'ok', 'amber']) {
+  for (const fg of ['ink', 'ink-soft', 'ink-faint', 'red', 'red-deep', 'state-run', 'state-done', 'state-pending', 'state-alert']) {
     const ratio = contrast(values[fg], values.paper)
     assert.ok(ratio >= 4.5, `${mode}: desktop ${fg} on paper is ${ratio.toFixed(2)}:1`)
     checks++
   }
-  for (const fg of ['ink', 'ink-soft', 'ink-faint', 'red-deep']) {
+  for (const fg of ['ink', 'ink-soft', 'ink-faint', 'red-deep', 'state-run', 'state-done', 'state-pending', 'state-alert']) {
     const ratio = contrast(values[fg], values['paper-raised'])
     assert.ok(ratio >= 4.5, `${mode}: desktop ${fg} on raised paper is ${ratio.toFixed(2)}:1`)
     checks++
   }
-  for (const fill of ['ink', 'red', 'red-deep', 'ok', 'amber']) {
+  for (const fill of ['ink', 'red', 'red-deep', 'state-run', 'state-done', 'state-pending', 'state-alert']) {
     const ratio = contrast(values['paper-raised'], values[fill])
     assert.ok(ratio >= 4.5, `${mode}: desktop on-ink text on ${fill} is ${ratio.toFixed(2)}:1`)
     checks++
@@ -71,6 +71,9 @@ for (const [mode, values] of Object.entries(expected)) {
 
 for (const old of ['Noto Serif SC', 'Iowan Old Style', 'Avenir Next', '--sage', '#f3eee4', '#fbf8f1', '#20221f', '#55594f', '#898a7d', '#c4472c', '#9d3420', '#486a59', '#9b6a24', '#181b17', '#24271f', '#eee9dc', '#bdbbae', '#8e9283', '#e27a5f', '#ee937b', '#e1b46b', '#735b54', '#d4beb0', '#ad2b25', 'radial-gradient(ellipse']) {
   assert.equal(lower.includes(old), false, `desktop still carries the retired paper/sage/serif value: ${old}`)
+}
+for (const retired of ['var(--ok)', 'var(--amber)', '--ok:', '--amber:']) {
+  assert.equal(launcherCss.includes(retired) || updaterCss.includes(retired), false, `desktop still uses the merged brass status token: ${retired}`)
 }
 for (const css of all) {
   for (const m of css.matchAll(/border-radius:\s*([^;]+);/g)) {
@@ -96,5 +99,14 @@ assert.match(hostChromeCss, /--folio-chrome-close-hover: light-dark\(#a33122, #b
 assert.match(hostChromeCss, /--folio-chrome-close-ink: light-dark\(#fbf3e1, #f6ecd8\);/)
 assert.match(hostChromeCss, /border-radius: 0 !important;/)
 assert.match(launcherCss, /\.step-state \{ font-size: 9px; opacity: 1; letter-spacing: \.08em; \}/)
+assert.match(launcherCss, /\.status-card--error::before \{ background: var\(--state-alert\); \}/)
+assert.match(launcherCss, /\.status-card--checking::before, [^\n]*background: var\(--state-run\)/)
+assert.match(launcherCss, /\.step--done \.step-marker \{[^\n]*background: var\(--state-done\)/)
+assert.match(launcherCss, /\.step--active \.step-marker \{[^\n]*var\(--state-run\)/)
+assert.match(launcherCss, /\.step--paused \.step-marker \{[^\n]*var\(--state-pending\)/)
+assert.match(updaterCss, /\.update-shell--available \{ --stage-accent: var\(--state-pending\); \}/)
+assert.match(updaterCss, /\.update-shell--error \{ --stage-accent: var\(--state-alert\); \}/)
+assert.match(updaterCss, /\.update-shell--ready \{ --stage-accent: var\(--state-done\); \}/)
+assert.match(updaterCss, /\.update-seal--working \.seal-halo \{[^\n]*border-top-color: var\(--state-run\)/)
 
-console.log(`PASS desktop constructivist: ${checks} real-token contrast checks across light/dark; startup + update window share cinnabar/bone/brass, 4rem grid, display face, square geometry; retired paper/sage/serif values absent`)
+console.log(`PASS desktop constructivist: ${checks} real-token contrast checks across light/dark; startup + update window share cinnabar/bone/brass and semantic blue/green/yellow/signal-red states, 4rem grid, display face, square geometry; retired paper/sage/serif values absent`)

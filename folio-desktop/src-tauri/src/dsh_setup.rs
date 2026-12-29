@@ -1,10 +1,10 @@
 // AuraFolio launcher — DSH compatibility gate.
 //
 // Folio deliberately ships neither Node nor DSH. It inherits the installation
-// the user already has and answers one question: is its version inside the
-// range the shipped bundle supports?
+// the user already has and answers one question: is its version the exact
+// candidate the shipped bundle supports?
 //
-// The range comes from the bundle's `engines.dsh`, and the matcher reproduces
+// The requirement comes from the bundle's `engines.dsh`, and the matcher reproduces
 // npm's `semver.satisfies(..., { includePrerelease: true })` semantics,
 // including prereleases. Probe/classify only read; they never install, replace,
 // or modify DSH or the user's home.
@@ -20,7 +20,7 @@ const DSH_COMMAND: &str = "dsh";
 const BUNDLE_MANIFEST: &str = include_str!("../../../packages/bundle/package.json");
 
 // ---------------------------------------------------------------------------
-// The shipped support range
+// The shipped support requirement
 // ---------------------------------------------------------------------------
 
 fn support_range_from_manifest(text: &str) -> Option<String> {
@@ -411,15 +411,17 @@ mod tests {
     }
 
     #[test]
-    fn dsh_range_uses_npm_include_prerelease_semantics() {
-        let range = ">=0.4.0-rc.1 <0.4.0";
-        for accepted in ["0.4.0-rc.1", "0.4.0-rc.2", "0.4.0-rc.10"] {
-            assert!(
-                range_matches(range, &v(accepted), true).unwrap(),
-                "{accepted} should satisfy {range} with includePrerelease"
-            );
-        }
-        for rejected in ["0.3.0-rc.4", "0.3.0", "0.4.0-rc.0", "0.4.0"] {
+    fn dsh_requires_the_exact_tested_candidate() {
+        let range = "0.4.0-rc.1";
+        assert!(range_matches(range, &v("0.4.0-rc.1"), true).unwrap());
+        for rejected in [
+            "0.3.0-rc.4",
+            "0.3.0",
+            "0.4.0-rc.0",
+            "0.4.0-rc.2",
+            "0.4.0-rc.10",
+            "0.4.0",
+        ] {
             assert!(
                 !range_matches(range, &v(rejected), true).unwrap(),
                 "{rejected} should not satisfy {range}"
@@ -447,51 +449,57 @@ mod tests {
         fs::create_dir_all(temp.path().join("bundle")).unwrap();
         fs::write(
             temp.path().join("bundle/package.json"),
-            br#"{"engines":{"dsh":">=1.2.3 <2.0.0"}}"#,
+            br#"{"engines":{"dsh":"1.2.3"}}"#,
         )
         .unwrap();
-        assert_eq!(support_range(temp.path()).unwrap(), ">=1.2.3 <2.0.0");
+        assert_eq!(support_range(temp.path()).unwrap(), "1.2.3");
         assert_eq!(
             support_range(&temp.path().join("missing")).unwrap(),
-            ">=0.4.0-rc.1 <0.4.0"
+            "0.4.0-rc.1"
         );
     }
 
     #[test]
-    fn classification_only_blocks_versions_outside_the_range() {
+    fn classification_only_blocks_versions_outside_the_supported_candidate() {
         let base = Probe {
             shim: Some(PathBuf::from("dsh.cmd")),
             version: Some(v("0.4.0-rc.1")),
             version_error: None,
         };
         assert_eq!(
-            classify(&base, ">=0.4.0-rc.1 <0.4.0").unwrap(),
+            classify(&base, "0.4.0-rc.1").unwrap(),
             Compatibility::Supported(v("0.4.0-rc.1"))
+        );
+        let mut next = base.clone();
+        next.version = Some(v("0.4.0-rc.2"));
+        assert_eq!(
+            classify(&next, "0.4.0-rc.1").unwrap(),
+            Compatibility::Unsupported(v("0.4.0-rc.2"))
         );
         let mut old = base.clone();
         old.version = Some(v("0.3.0-rc.4"));
         assert_eq!(
-            classify(&old, ">=0.4.0-rc.1 <0.4.0").unwrap(),
+            classify(&old, "0.4.0-rc.1").unwrap(),
             Compatibility::Unsupported(v("0.3.0-rc.4"))
         );
         let mut unsupported = base.clone();
         unsupported.version = Some(v("0.4.0"));
         assert_eq!(
-            classify(&unsupported, ">=0.4.0-rc.1 <0.4.0").unwrap(),
+            classify(&unsupported, "0.4.0-rc.1").unwrap(),
             Compatibility::Unsupported(v("0.4.0"))
         );
         let mut missing = base.clone();
         missing.shim = None;
         missing.version = None;
         assert_eq!(
-            classify(&missing, ">=0.4.0-rc.1 <0.4.0").unwrap(),
+            classify(&missing, "0.4.0-rc.1").unwrap(),
             Compatibility::Missing
         );
         let mut broken = base.clone();
         broken.version = None;
         broken.version_error = Some("exited 1".into());
         assert_eq!(
-            classify(&broken, ">=0.4.0-rc.1 <0.4.0").unwrap(),
+            classify(&broken, "0.4.0-rc.1").unwrap(),
             Compatibility::Broken("exited 1".into())
         );
         assert!(classify(&base, "not a range").is_err());

@@ -40,7 +40,7 @@ Folio 是 Windows x64 上官方 DeepSeek Harness（DSH）Web 的桌面入口。�
 
 ## 从源码验证
 
-要求 Windows x64、Node 24（本机锁定依赖使用 Node 24.22.3）、Rust 1.90+ 和 Tauri 的 Windows 构建工具。官方 DSH 需另行安装并满足随包 `engines.dsh`；当前为 `>=0.3.0-rc.1 <0.4.0`，推荐基线记在 `launcher/known-good.json`。Folio 不打包 DSH、Node、pnpm 或模型凭据。
+要求 Windows x64、Node 24（本机锁定依赖使用 Node 24.22.3）、Rust 1.90+ 和 Tauri 的 Windows 构建工具。官方 DSH 需另行安装并满足随包 `engines.dsh`；当前精确为 `0.4.0-rc.1`，推荐基线记在 `launcher/known-good.json`。Folio 不打包 DSH、Node、pnpm 或模型凭据。
 
 ```powershell
 # 在 aura-folio/folio-desktop，依赖已按 pnpm-lock.yaml 安装时：

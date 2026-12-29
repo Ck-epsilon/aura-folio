@@ -52,11 +52,21 @@ const expected = {
     'dsw-alias-bg-base': '#ece2cd', 'dsw-alias-bg-layer-1': '#f4ecdc', 'dsw-alias-bg-layer-2': '#e0d4bc', 'dsw-alias-bg-overlay': '#f7f0e2',
     'dsw-specific-sidebar-fill': '#e0d4b9', 'dsw-alias-label-primary': '#19150f', 'auraf-accent': '#a33122',
     'auraf-accent-text': '#8f2b1e', 'auraf-ink': '#19150f', 'auraf-ink-soft': '#4c4335',
+    'auraf-state-run': '#1a5d82', 'auraf-state-done': '#1a5f46', 'auraf-state-pending': '#6b5200',
+    'auraf-state-alert': '#b11053', 'auraf-state-new': '#1a5f46', 'auraf-state-ask': '#6b5200',
+    'dsw-alias-state-success-primary': '#1a5f46', 'dsw-alias-state-done-primary': '#1a5f46',
+    'dsw-alias-state-warn-primary': '#b11053', 'dsw-alias-state-warn-label': '#b11053',
+    'dsw-alias-state-error-primary': '#b11053',
   },
   dark: {
     'dsw-alias-bg-base': '#0b0b09', 'dsw-alias-bg-layer-1': '#141310', 'dsw-alias-bg-layer-2': '#1b1712', 'dsw-alias-bg-overlay': '#16130e',
     'dsw-specific-sidebar-fill': '#070705', 'dsw-alias-label-primary': '#ebe1cc', 'auraf-accent': '#b13a28',
     'auraf-accent-text': '#e79a82', 'auraf-ink': '#ebe1cc', 'auraf-ink-soft': '#c9bea5',
+    'auraf-state-run': '#6cb4e8', 'auraf-state-done': '#63c88a', 'auraf-state-pending': '#f5d34f',
+    'auraf-state-alert': '#ff5f6b', 'auraf-state-new': '#63c88a', 'auraf-state-ask': '#f5d34f',
+    'dsw-alias-state-success-primary': '#63c88a', 'dsw-alias-state-done-primary': '#63c88a',
+    'dsw-alias-state-warn-primary': '#ff5f6b', 'dsw-alias-state-warn-label': '#ff5f6b',
+    'dsw-alias-state-error-primary': '#ff5f6b',
   },
 }
 for (const [mode, tokens] of [['light', light], ['dark', dark]]) {
@@ -96,6 +106,24 @@ function contrast(foreground, background) {
   const a = luminance(foreground), b = luminance(background)
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
 }
+function oklab(color) {
+  const [r, g, b] = [color.r, color.g, color.b].map((channel) => {
+    const x = channel / 255
+    return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4
+  })
+  const l = 0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b
+  const m = 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b
+  const s = 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b
+  return [
+    0.2104542553 * Math.cbrt(l) + 0.7936177850 * Math.cbrt(m) - 0.0040720468 * Math.cbrt(s),
+    1.9779984951 * Math.cbrt(l) - 2.4285922050 * Math.cbrt(m) + 0.4505937099 * Math.cbrt(s),
+    0.0259040371 * Math.cbrt(l) + 0.7827717662 * Math.cbrt(m) - 0.8086757660 * Math.cbrt(s),
+  ]
+}
+function colorDistance(left, right) {
+  const a = oklab(left), b = oklab(right)
+  return Math.hypot(...a.map((value, index) => value - b[index]))
+}
 
 const report = { source: 'packages/theme/client.js', modes: {} }
 const allTextRatios = []
@@ -123,11 +151,12 @@ for (const [mode, tokens] of [['light', light], ['dark', dark]]) {
   for (const surface of ['dsw-alias-bg-base', 'dsw-alias-bg-layer-1', 'dsw-alias-bg-layer-2']) {
     checks.push(pair('tertiary ink / ' + surface, 'dsw-alias-label-tertiary', surface, 4.5))
   }
-  for (const token of ['state-error-primary', 'state-success-primary', 'state-warn-primary', 'state-idle-primary']) {
+  for (const token of ['state-error-primary', 'state-success-primary', 'state-done-primary', 'state-warn-primary', 'state-warn-label', 'state-idle-primary']) {
     checks.push(pair(token + ' / base', 'dsw-alias-' + token, 'dsw-alias-bg-base', 4.5))
   }
-  for (const token of ['state-run', 'state-new', 'state-ask']) {
+  for (const token of ['state-run', 'state-done', 'state-pending', 'state-alert']) {
     checks.push(pair(token + ' / base', 'auraf-' + token, 'dsw-alias-bg-base', 4.5))
+    checks.push(pair('inverted label / ' + token, 'dsw-alias-label-primary-inverted', 'auraf-' + token, 4.5))
   }
   checks.push(pair('on-accent / accent', 'auraf-on-accent', 'auraf-accent', 4.5))
   checks.push(pair('on-accent / action-hover', 'auraf-on-accent', 'auraf-action-hover', 4.5))
@@ -138,6 +167,26 @@ for (const [mode, tokens] of [['light', light], ['dark', dark]]) {
   for (const surface of ['dsw-alias-label-primary', 'dsw-alias-button-contrast-fill', 'dsw-alias-state-success-primary', 'dsw-alias-state-error-primary']) {
     checks.push(pair('inverted label / ' + surface, 'dsw-alias-label-primary-inverted', surface, 4.5))
   }
+  for (const token of [
+    'dsw-alias-state-error-secondary', 'dsw-alias-state-success-secondary', 'dsw-alias-state-success-tertiary',
+    'dsw-alias-state-warn-secondary', 'dsw-alias-state-warn-tertiary',
+  ]) {
+    assert.ok(tokens[token], `${mode}: missing --${token}`)
+  }
+  assert.equal(tokens['auraf-state-new'], tokens['auraf-state-done'], `${mode}: state-new must alias completed green`)
+  assert.equal(tokens['auraf-state-ask'], tokens['auraf-state-pending'], `${mode}: state-ask must alias pending yellow`)
+  assert.equal(tokens['dsw-alias-state-success-primary'], tokens['auraf-state-done'], `${mode}: success must be completed green`)
+  assert.equal(tokens['dsw-alias-state-done-primary'], tokens['auraf-state-done'], `${mode}: done must be completed green`)
+  assert.equal(tokens['dsw-alias-state-warn-primary'], tokens['auraf-state-alert'], `${mode}: warn must use signal red`)
+  assert.equal(tokens['dsw-alias-state-warn-label'], tokens['auraf-state-alert'], `${mode}: warn label must use signal red`)
+  assert.equal(tokens['dsw-alias-state-error-primary'], tokens['auraf-state-alert'], `${mode}: error must use signal red`)
+  const stateTones = Object.fromEntries(['run', 'done', 'pending', 'alert'].map((name) => [name, color('auraf-state-' + name)]))
+  const pairs = [['run', 'done'], ['run', 'pending'], ['run', 'alert'], ['done', 'pending'], ['done', 'alert'], ['pending', 'alert']]
+  for (const [left, right] of pairs) {
+    assert.ok(colorDistance(stateTones[left], stateTones[right]) >= 0.10, `${mode}: ${left} and ${right} status hues are too close`)
+  }
+  assert.ok(colorDistance(stateTones.alert, color('auraf-accent')) >= 0.08, `${mode}: alert red must stay distinct from the cinnabar command accent`)
+  assert.ok(colorDistance(stateTones.pending, color('ct-label-bg')) >= 0.15, `${mode}: pending yellow must stay distinct from brass`)
   checks.push(pair('primary ink / code', 'dsw-alias-label-primary', 'dsw-alias-markdown-code-block', 7))
   checks.push(pair('primary ink / inline code', 'dsw-alias-label-primary', 'dsw-alias-markdown-inline-code', 7))
   checks.push(pair('primary ink / code banner', 'dsw-alias-label-primary', 'dsw-alias-markdown-code-block-banner', 4.5))
@@ -243,5 +292,5 @@ if (process.env.CONSTRUCTIVIST_REPORT) fs.writeFileSync(process.env.CONSTRUCTIVI
 console.log(
   `PASS constructivist: ${allTextRatios.length} real-token contrast checks; ` +
     `light/dark lowest checked text pair ${report.modes.light.minimumTextRatio}:1 / ${report.modes.dark.minimumTextRatio}:1; ` +
-    'cinnabar accent, square geometry, condensed display face, single-line welcome title and constructivist settings identity intact',
+    'cinnabar accent and semantic blue/green/yellow/signal-red states are distinct; square geometry, condensed display face, single-line welcome title and constructivist settings identity intact',
 )

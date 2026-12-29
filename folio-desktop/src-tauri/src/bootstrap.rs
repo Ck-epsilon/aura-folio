@@ -6,8 +6,8 @@
 // older checkout). This mirrors the Electron launcher's bootstrap step, in Rust:
 //
 //   1. the launcher chooses the DSH home before calling `bootstrap()`,
-//   2. leave the version gate to dsh_setup (one supported range, not an exact
-//      known-good string),
+//   2. leave the version gate to dsh_setup (the bundle's exact tested DSH
+//      candidate, not the advisory known-good file),
 //   3. use the shared browser `web` profile (its user layer is initialized by
 //      `dsh plugin --profile web add` on first use, never by copying a template),
 //   4. link every payload package whose profile `link:` target is missing or stale.

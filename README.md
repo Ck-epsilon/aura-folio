@@ -33,7 +33,7 @@
 
 术语化的预注册真实模型对照与结论边界见[评测记录](docs/evidence/2026-12-24-folio-terminologize-real-eval.md)，图片输入修复及隔离 UI/协议验证见[2026-12-27 证据](docs/evidence/2026-12-27-folio-terminologize-images.md)，旧弹窗的隔离 UI 复核见[2026-12-25 证据](docs/evidence/2026-12-25-folio-terminologize-dialog-ui.md)；旧开关流程的 2026-12-24 UI 记录仅作历史保留。评测报告的 §2.1 说明评分 rubric 与候选提示同源，这是内部规范贴合度结果，**不是独立效度证明**；2026-12-26 的主动补全盲评冻结在图片指令加入之前，本轮未对它重评，其 21 项测试数也只是当时快照。这些记录只描述各自评测时点；用户随后明确认可并授权，live `dsh-pstack` 已于 2026-12-24 20:11 +08:00 卸载，见[live 卸载记录](docs/evidence/2026-12-24-folio-terminologize-live-uninstall.md)。0.3.5 的发布范围包含这套弹窗流程；该记录只覆盖隔离浏览器、协议与发送接线，不代表 0.3.5 的公开包或本机安装版已经验收。
 
-`packages/folio` 是另一个试验性的总体层 mock，不属于上面十个包，也不在 0.3.5 的安装资源内。增强的源码和官方兼容范围仍是真实接口：bundle 的 `engines.dsh = ">=0.3.0-rc.1 <0.4.0"`，推荐基线见 [launcher/known-good.json](launcher/known-good.json)，维护映射见 [docs/compat.md](docs/compat.md)。兼容范围外的官方 DSH 不会被启动器暗装或强升；只有确认是 npm 管理的全局安装且当前版本低于支持范围时，Folio 才可在用户按下按钮后按受保护的备份、安装、重探与回滚流程升级到满足范围的官方 `latest`。完整契约与边界见 [0.3.5 发布说明](folio-desktop/RELEASE-0.3.5.md)。
+`packages/folio` 是另一个试验性的总体层 mock，不属于上面十个包，也不在 0.3.5 的安装资源内。增强的源码和官方兼容版本仍是真实接口：bundle 的 `engines.dsh = "0.4.0-rc.1"`，推荐基线见 [launcher/known-good.json](launcher/known-good.json)，维护映射见 [docs/compat.md](docs/compat.md)。不匹配该精确候选的官方 DSH 不会被启动器暗装或强升；只有确认是 npm 管理的全局安装且当前版本低于支持候选时，Folio 才可在用户按下按钮后按受保护的备份、安装、重探与回滚流程升级到该精确候选。完整契约与边界见 [0.3.5 发布说明](folio-desktop/RELEASE-0.3.5.md)。
 
 **本版包含的提示音：** 没有音频文件，两枚木槌式三音由浏览器实时合成，共用根音、八度和三音轮廓。待决策用 D4–G♯4–D5 的三全音与短余韵，已完成用 D4–A4–D5 的纯五度、八度收束；「已完成」实际是运行稳定回落的回合收束提醒，不是成功回执。设置页「AuraFolio → 声音与提示」提供总开关、音量和两枚试听；默认开启、60%，首次页面点击或按键解锁后才会自动出声。触发规则、频率与分音设计、验证证据和未验范围见 [docs/SOUND.md](docs/SOUND.md)；源码与浏览器验证不等于安装版上的真实听感验收。
 
