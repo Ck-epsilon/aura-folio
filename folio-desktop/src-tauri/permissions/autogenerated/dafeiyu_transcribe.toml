@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-dafeiyu-transcribe"
+description = "Enables the dafeiyu_transcribe command without any pre-configured scope."
+commands.allow = ["dafeiyu_transcribe"]
+
+[[permission]]
+identifier = "deny-dafeiyu-transcribe"
+description = "Denies the dafeiyu_transcribe command without any pre-configured scope."
+commands.deny = ["dafeiyu_transcribe"]

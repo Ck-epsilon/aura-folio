@@ -1,3 +1,45 @@
 fn main() {
-    tauri_build::build()
+    tauri_build::try_build(
+        tauri_build::Attributes::new().app_manifest(
+            tauri_build::AppManifest::new().commands(&[
+                "launcher_status",
+                "launcher_shell_ready",
+                "launcher_retry",
+                "launcher_start_upgrade",
+                "launcher_open_existing",
+                "get_startup_snapshot",
+                "get_startup_trace",
+                "startup_overlay_ready",
+                "report_home_ready",
+                "report_phase_complete",
+                "report_main_presented",
+                "report_reveal_complete",
+                "report_crt_armed",
+                "report_crt_complete",
+                "report_overlay_cleared",
+                "report_metrics",
+                "updater_state",
+                "updater_action",
+                "dafeiyu_state",
+                "dafeiyu_save_profile",
+                "dafeiyu_send",
+                "dafeiyu_greet",
+                "dafeiyu_operator",
+                "dafeiyu_operator_wait",
+                "dafeiyu_operator_cancel",
+                "dafeiyu_clear_memory",
+                "dafeiyu_set_voice_output",
+                "dafeiyu_set_size",
+                "dafeiyu_set_enabled",
+                "dafeiyu_set_proactive_greeting",
+                "dafeiyu_take_disable_request",
+                "dafeiyu_set_hit_region",
+                "dafeiyu_speech_status",
+                "dafeiyu_transcribe",
+                "dafeiyu_speech_output_status",
+                "dafeiyu_speak",
+            ]),
+        ),
+    )
+    .expect("failed to run tauri-build");
 }

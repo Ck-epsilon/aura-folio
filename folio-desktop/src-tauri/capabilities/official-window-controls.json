@@ -13,6 +13,13 @@
     "core:window:allow-close",
     "core:window:allow-start-dragging",
     "core:window:allow-internal-toggle-maximize",
-    "core:window:allow-is-maximized"
+    "core:window:allow-is-maximized",
+    "allow-get-startup-snapshot",
+    "allow-get-startup-trace",
+    "allow-report-home-ready",
+    "allow-report-main-presented",
+    "allow-report-crt-armed",
+    "allow-report-crt-complete",
+    "allow-report-metrics"
   ]
 }

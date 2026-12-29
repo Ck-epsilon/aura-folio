@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-launcher-shell-ready"
+description = "Enables the launcher_shell_ready command without any pre-configured scope."
+commands.allow = ["launcher_shell_ready"]
+
+[[permission]]
+identifier = "deny-launcher-shell-ready"
+description = "Denies the launcher_shell_ready command without any pre-configured scope."
+commands.deny = ["launcher_shell_ready"]

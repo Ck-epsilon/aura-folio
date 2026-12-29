@@ -25,6 +25,7 @@ mod profile_defaults;
 mod profile_migration;
 mod remote;
 mod settings;
+mod startup;
 mod store;
 mod test_harness;
 mod update_badge;
@@ -38,6 +39,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use launcher::{Launcher, LauncherView};
+use startup::{StartupCoordinator, StartupPhase, StartupSnapshot, StartupTraceEntry};
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder};
@@ -110,11 +112,144 @@ fn launcher_open_existing(state: State<'_, Arc<Launcher>>) -> Result<(), String>
 }
 
 fn show_main_window(app: &AppHandle) {
+    if let Some(startup) = app.try_state::<Arc<StartupCoordinator>>() {
+        if startup.main_should_stay_hidden() {
+            return;
+        }
+    }
     if let Some(window) = app.get_webview_window(launcher::WINDOW) {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
     }
+}
+
+fn require_startup_window(window: &tauri::WebviewWindow, allowed: &[&str]) -> Result<(), String> {
+    if allowed.contains(&window.label()) {
+        Ok(())
+    } else {
+        Err("这个窗口无权上报启动状态".into())
+    }
+}
+
+#[tauri::command(rename_all = "snake_case")]
+fn get_startup_snapshot(
+    window: tauri::WebviewWindow,
+    startup: State<'_, Arc<StartupCoordinator>>,
+) -> Result<StartupSnapshot, String> {
+    require_startup_window(&window, &[startup::OVERLAY_WINDOW, startup::MAIN_WINDOW])?;
+    Ok(startup.snapshot())
+}
+
+#[tauri::command(rename_all = "snake_case")]
+fn get_startup_trace(
+    window: tauri::WebviewWindow,
+    startup: State<'_, Arc<StartupCoordinator>>,
+) -> Result<Vec<StartupTraceEntry>, String> {
+    require_startup_window(&window, &[startup::OVERLAY_WINDOW, startup::MAIN_WINDOW])?;
+    Ok(startup.trace())
+}
+
+#[tauri::command(rename_all = "snake_case")]
+fn startup_overlay_ready(
+    window: tauri::WebviewWindow,
+    startup: State<'_, Arc<StartupCoordinator>>,
+) -> Result<(), String> {
+    require_startup_window(&window, &[startup::OVERLAY_WINDOW])?;
+    startup.overlay_ready();
+    Ok(())
+}
+
+#[tauri::command(rename_all = "snake_case")]
+fn report_home_ready(
+    window: tauri::WebviewWindow,
+    startup: State<'_, Arc<StartupCoordinator>>,
+    session_id: u64,
+    route: String,
+    mounted: bool,
+    hydration_complete: bool,
+    critical_assets_ready: bool,
+) -> Result<(), String> {
+    require_startup_window(&window, &[startup::MAIN_WINDOW])?;
+    startup.report_home_ready(
+        session_id,
+        route,
+        mounted,
+        hydration_complete,
+        critical_assets_ready,
+    )
+}
+
+#[tauri::command(rename_all = "snake_case")]
+fn report_phase_complete(
+    window: tauri::WebviewWindow,
+    startup: State<'_, Arc<StartupCoordinator>>,
+    session_id: u64,
+    phase: StartupPhase,
+) -> Result<(), String> {
+    require_startup_window(&window, &[startup::OVERLAY_WINDOW])?;
+    startup.report_phase_complete(session_id, phase)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+fn report_main_presented(
+    window: tauri::WebviewWindow,
+    startup: State<'_, Arc<StartupCoordinator>>,
+    session_id: u64,
+    first_frame_ts: f64,
+) -> Result<(), String> {
+    require_startup_window(&window, &[startup::MAIN_WINDOW])?;
+    startup.report_main_presented(session_id, first_frame_ts)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+fn report_reveal_complete(
+    window: tauri::WebviewWindow,
+    startup: State<'_, Arc<StartupCoordinator>>,
+    session_id: u64,
+) -> Result<(), String> {
+    require_startup_window(&window, &[startup::OVERLAY_WINDOW])?;
+    startup.report_reveal_complete(session_id)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+fn report_crt_armed(
+    window: tauri::WebviewWindow,
+    startup: State<'_, Arc<StartupCoordinator>>,
+    session_id: u64,
+) -> Result<(), String> {
+    require_startup_window(&window, &[startup::MAIN_WINDOW])?;
+    startup.report_crt_armed(session_id)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+fn report_crt_complete(
+    window: tauri::WebviewWindow,
+    startup: State<'_, Arc<StartupCoordinator>>,
+    session_id: u64,
+) -> Result<(), String> {
+    require_startup_window(&window, &[startup::MAIN_WINDOW])?;
+    startup.report_crt_complete(session_id)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+fn report_overlay_cleared(
+    window: tauri::WebviewWindow,
+    startup: State<'_, Arc<StartupCoordinator>>,
+    session_id: u64,
+) -> Result<(), String> {
+    require_startup_window(&window, &[startup::OVERLAY_WINDOW])?;
+    startup.overlay_cleared(session_id)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+fn report_metrics(
+    window: tauri::WebviewWindow,
+    startup: State<'_, Arc<StartupCoordinator>>,
+    metric: startup::StartupPhaseMetrics,
+) -> Result<(), String> {
+    require_startup_window(&window, &[startup::OVERLAY_WINDOW, startup::MAIN_WINDOW])?;
+    startup.report_metrics(metric)
 }
 
 /// Native tray entry for the Folio shell. The phone-remote controls live in
@@ -403,6 +538,12 @@ pub fn run() {
                 .map_err(|error| format!("测试会话根无效：{error}"))?;
             let webview_data = test_harness::webview_data_root()
                 .map_err(|error| format!("测试 WebView 数据根无效：{error}"))?;
+            let startup = Arc::new(StartupCoordinator::new(
+                app.handle().clone(),
+                startup::StartupConfig::default(),
+            ));
+            startup.remember_self();
+            app.manage(startup.clone());
             log(&format!(
                 "starting Folio {}; log directory set",
                 env!("CARGO_PKG_VERSION")
@@ -422,9 +563,10 @@ pub fn run() {
             let bridge = bridge::Bridge::prepare(home.clone(), app_data.clone(), remote.clone())
                 .map_err(|err| format!("could not start the narrow Folio desktop bridge: {err}"))?;
             let initialization_script = format!(
-                "{}\n{}",
+                "{}\n{}\n{}",
                 bridge.initialization_script(),
-                window_chrome::initialization_script()
+                window_chrome::initialization_script(),
+                startup::probe_initialization_script()
             );
             let mut window_builder = WebviewWindowBuilder::new(
                 app,
@@ -441,16 +583,66 @@ pub fn run() {
             // areas. Keep native edge resizing and maximized work areas.
             .decorations(false)
             .shadow(false)
+            // The independent overlay owns the first visible startup frames.
+            // If it cannot be created the local shell is shown once immediately
+            // (handled below).
+            .visible(false)
             .initialization_script(&initialization_script)
             .on_new_window(|url, _features| {
                 external_links::open_in_browser(&url);
                 tauri::webview::NewWindowResponse::Deny
             });
-            if let Some(directory) = webview_data {
+            if let Some(directory) = webview_data.clone() {
                 window_builder = window_builder.data_directory(directory);
             }
             let window = window_builder.build()?;
+            let main_monitor = window.current_monitor().ok().flatten();
             bridge.attach(window);
+            let mut overlay_builder = WebviewWindowBuilder::new(
+                app,
+                startup::OVERLAY_WINDOW,
+                WebviewUrl::App("splash.html".into()),
+            )
+            .title("Folio")
+            .inner_size(1280.0, 820.0)
+            .decorations(false)
+            .shadow(false)
+            .transparent(true)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .resizable(false)
+            .maximizable(false)
+            .minimizable(false)
+            .closable(false)
+            .focused(false)
+            .visible(false);
+            if let Some(directory) = webview_data {
+                overlay_builder = overlay_builder.data_directory(directory);
+            }
+            let overlay_created = match overlay_builder.build() {
+                Ok(overlay) => {
+                    startup::prepare_overlay_window(&overlay);
+                    startup.mark_overlay_created();
+                    if let Some(monitor) = main_monitor {
+                        let work = *monitor.work_area();
+                        let _ = overlay.set_position(work.position);
+                        let _ = overlay.set_size(work.size);
+                    }
+                    true
+                }
+                Err(error) => {
+                    log(&format!(
+                        "startup overlay unavailable; keeping the local shell visible: {error}"
+                    ));
+                    false
+                }
+            };
+            startup.set_visuals_enabled(overlay_created);
+            if !overlay_created {
+                if let Some(window) = app.get_webview_window(launcher::WINDOW) {
+                    let _ = window.show();
+                }
+            }
             let preferences = Arc::new(Preferences::load(app_data.clone()));
             let dafeiyu_token = dafeiyu::new_token()
                 .map_err(|error| format!("无法准备大肥鱼的对话通道：{error}"))?;
@@ -471,7 +663,9 @@ pub fn run() {
                 home,
                 remote,
                 dafeiyu_token,
+                startup.clone(),
             ));
+            startup.attach_launcher(Arc::downgrade(&launcher));
             app.manage(preferences.clone());
             app.manage(pet);
             app.manage(update_badge);
@@ -484,6 +678,12 @@ pub fn run() {
                 }
             }
             update_badge::sync(app.handle());
+            #[cfg(feature = "folio-test-harness")]
+            {
+                if startup::start_test_fixture_if_requested(app.handle(), &startup) {
+                    return Ok(());
+                }
+            }
             launcher.start();
             Ok(())
         })
@@ -493,6 +693,17 @@ pub fn run() {
             launcher_retry,
             launcher_start_upgrade,
             launcher_open_existing,
+            get_startup_snapshot,
+            get_startup_trace,
+            startup_overlay_ready,
+            report_home_ready,
+            report_phase_complete,
+            report_main_presented,
+            report_reveal_complete,
+            report_crt_armed,
+            report_crt_complete,
+            report_overlay_cleared,
+            report_metrics,
             update_window::updater_state,
             update_window::updater_action,
             dafeiyu::dafeiyu_state,
@@ -519,6 +730,9 @@ pub fn run() {
                 update_window::on_close_request(window, event);
             } else if window.label() == dafeiyu::WINDOW {
                 dafeiyu::on_close_request(window, event);
+            } else if window.label() == startup::OVERLAY_WINDOW {
+                // The overlay is a presentation surface: it has no close
+                // button and must never inherit the main window's close prompt.
             } else {
                 close_prompt::on_close_request(event, window);
             }

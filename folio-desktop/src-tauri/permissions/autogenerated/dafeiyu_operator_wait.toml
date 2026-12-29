@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-dafeiyu-operator-wait"
+description = "Enables the dafeiyu_operator_wait command without any pre-configured scope."
+commands.allow = ["dafeiyu_operator_wait"]
+
+[[permission]]
+identifier = "deny-dafeiyu-operator-wait"
+description = "Denies the dafeiyu_operator_wait command without any pre-configured scope."
+commands.deny = ["dafeiyu_operator_wait"]

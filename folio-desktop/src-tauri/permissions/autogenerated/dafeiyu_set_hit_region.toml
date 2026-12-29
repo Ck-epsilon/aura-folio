@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-dafeiyu-set-hit-region"
+description = "Enables the dafeiyu_set_hit_region command without any pre-configured scope."
+commands.allow = ["dafeiyu_set_hit_region"]
+
+[[permission]]
+identifier = "deny-dafeiyu-set-hit-region"
+description = "Denies the dafeiyu_set_hit_region command without any pre-configured scope."
+commands.deny = ["dafeiyu_set_hit_region"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-dafeiyu-take-disable-request"
+description = "Enables the dafeiyu_take_disable_request command without any pre-configured scope."
+commands.allow = ["dafeiyu_take_disable_request"]
+
+[[permission]]
+identifier = "deny-dafeiyu-take-disable-request"
+description = "Denies the dafeiyu_take_disable_request command without any pre-configured scope."
+commands.deny = ["dafeiyu_take_disable_request"]

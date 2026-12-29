@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-dafeiyu-save-profile"
+description = "Enables the dafeiyu_save_profile command without any pre-configured scope."
+commands.allow = ["dafeiyu_save_profile"]
+
+[[permission]]
+identifier = "deny-dafeiyu-save-profile"
+description = "Denies the dafeiyu_save_profile command without any pre-configured scope."
+commands.deny = ["dafeiyu_save_profile"]

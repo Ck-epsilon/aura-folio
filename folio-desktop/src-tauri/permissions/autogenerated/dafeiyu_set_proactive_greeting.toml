@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-dafeiyu-set-proactive-greeting"
+description = "Enables the dafeiyu_set_proactive_greeting command without any pre-configured scope."
+commands.allow = ["dafeiyu_set_proactive_greeting"]
+
+[[permission]]
+identifier = "deny-dafeiyu-set-proactive-greeting"
+description = "Denies the dafeiyu_set_proactive_greeting command without any pre-configured scope."
+commands.deny = ["dafeiyu_set_proactive_greeting"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-report-reveal-complete"
+description = "Enables the report_reveal_complete command without any pre-configured scope."
+commands.allow = ["report_reveal_complete"]
+
+[[permission]]
+identifier = "deny-report-reveal-complete"
+description = "Denies the report_reveal_complete command without any pre-configured scope."
+commands.deny = ["report_reveal_complete"]
