@@ -64,11 +64,11 @@
 - bundle 的 `link:` 依赖**不会**被自动装进 profile 根 → 必须显式 add 每个子包；
   子包不声明 `dsh.bundle` 时 CLI 会提示按普通依赖安装，不会被当作 profile 层。
 
-## dsh 基线与支持区间
+## dsh 基线与精确支持版本
 
-- **限制**来自随包 `packages/bundle/package.json` 的 `engines.dsh`：当前 `>=0.3.0-rc.1 <0.4.0`，按 npm `includePrerelease` 规则解释（`0.4.0-rc.*` 按 semver 仍小于 `0.4.0`，会放行）。`engines.dsh` 是判断兼容与否的唯一来源。
-- **推荐**来自 `launcher/known-good.json`：`dsh 0.3.0-rc.4`、Node `^24.22.3 || >=26.13.1`、pnpm `11.22.0`。rc.4 已在隔离的全新 home、复制的现有 web profile 与 fresh Host 上复核，并已于 2026-12-19 在本机 live `:3080` 实机生效（见 [`evidence/2026-12-19-dsh-0.3.0-rc.4.md`](evidence/2026-12-19-dsh-0.3.0-rc.4.md)）。推荐基线不是精确锁：启动器探测当前 `dsh --version`，支持区间内的其他版本（包括 rc.1）直接沿用并只写日志，**不弹窗、不强制升级**；Node/pnpm 字段只为历史实验外壳的旧 helper 保留建议值，当前 `folio-desktop` 不读取该文件（也不校验或安装 Node/pnpm），见下条。
-- 区间内直接沿用，区间外或无法读取版本时阻断；当前 `folio-desktop` 通过 `dsh_setup::probe` / `classify` / `support_range` 读取同一支持区间。仅当前版本低于支持范围、入口经确认是 npm 在该前缀管理的全局安装，且只读查询到的官方 `latest` 也在范围内并满足当前 Node 的引擎要求时，启动页才提供“备份并升级 DSH”。它不是自动/静默升级：点击后重新确认无官方 Host 且版本未变，校验持久数据与旧程序快照，在同一前缀安装并真实入口重探；恢复范围与限制见 [0.3.5 发布说明](../folio-desktop/RELEASE-0.3.5.md)，不是降级、跨通道切换或兼容矩阵签名推荐。`known-good.json` 未被当前启动器读取，只是仓库推荐基线资料。历史实验性 `launcher-tauri` 的 `main.rs` 仍调用其同目录旧 `dsh_setup.rs` 副本中的安装函数，不属于当前应用；没有重跑或改动旧实验路径。Electron 当前也只做同一支持区间的阻断与手动修复提示。
+- **限制**来自随包 `packages/bundle/package.json` 的 `engines.dsh`：当前精确为 `0.4.0-rc.1`。DSH 以精确 SemVer 匹配；`0.4.0-rc.2`、其他预发布版、正式版和旧版本都不在支持范围。`engines.dsh` 是判断兼容与否的唯一来源。
+- **推荐**来自 `launcher/known-good.json`：`dsh 0.4.0-rc.1`、Node `^24.22.3 || >=26.13.1`、pnpm `11.22.0`。rc.1 已在隔离的全新/复制 profile 上复核（[2026-12-27 证据](evidence/2026-12-27-folio-0.3.7-dsh-0.4.0-rc.1.md)）。该文件只是推荐基线；是否接受由 bundle 的精确 `engines.dsh` 决定。Node/pnpm 字段只为历史实验外壳的旧 helper 保留建议值，当前 `folio-desktop` 不读取该文件（也不校验或安装 Node/pnpm），见下条。
+- 精确候选直接沿用，其他版本或无法读取版本时阻断；当前 `folio-desktop` 通过 `dsh_setup::probe` / `classify` / `support_range` 读取同一个精确候选。仅当前版本低于支持候选、入口经确认是 npm 在该前缀管理的全局安装，且升级目标就是该精确候选并满足当前 Node 的引擎要求时，启动页才提供“备份并升级 DSH”。它不是自动/静默升级：点击后重新确认无官方 Host 且版本未变，校验持久数据与旧程序快照，在同一前缀安装并真实入口重探；恢复范围与限制见 [0.3.5 发布说明](../folio-desktop/RELEASE-0.3.5.md)，不是降级、跨通道切换或兼容矩阵签名推荐。`known-good.json` 未被当前启动器读取，只是仓库推荐基线资料。历史实验性 `launcher-tauri` 的 `main.rs` 仍调用其同目录旧 `dsh_setup.rs` 副本中的安装函数，不属于当前应用；没有重跑或改动旧实验路径。Electron 当前也只做同一精确候选的阻断与手动修复提示。
 - 会话落盘格式未变（`session.v4.jsonl.zstd`）。
 
 ## 升级流程（每次升级照做）
@@ -79,7 +79,7 @@
 3. 只改命中包；每个命中 = 预期 1 个包内文件 + 本表 1 行更新。
 4. 当前 `folio-desktop` 按[其验证入口](../folio-desktop/README.md#从源码验证)选与改动对应的 Node/Rust 测试及所需隔离验收；[acceptance.md](acceptance.md) 开头的历史范围声明说明它记录的是截至 2026-12-19 的旧外壳，不是当前 0.3.x 的验收清单。只有仍维护旧 Electron 或实验性 Tauri 壳时，才按该历史表独立核对，不能把结果计入当前桌面。
 5. 记录：命中条目数、改动文件数、是否出现「改到 ≥3 个包」的情况（出现即包边界有问题）。
-6. 更新 `known-good.json`（推荐 DSH 基线；Node/pnpm 仅按需维护给历史实验外壳）与本文档的基线行；若新版本超出 `engines.dsh`，同时更新相关包的 `engines.dsh`（启动器的支持区间取 bundle 的值）并复测。
+6. 更新 `known-good.json`（推荐 DSH 基线；Node/pnpm 仅按需维护给历史实验外壳）与本文档的基线行；目标若不是当前精确 `engines.dsh` 候选，先完成隔离复测，再同时更新相关包的 `engines.dsh`（启动器读取 bundle 的精确值）并复跑检查。
 
 ## 升级时必查的 profile 配置（0.3.0 起，漏了会开不出窗口）
 

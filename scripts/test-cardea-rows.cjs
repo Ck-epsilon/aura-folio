@@ -234,6 +234,16 @@ for (const handler of ['onClick', 'onKeyDown', 'onKeyUp']) {
 assert.match(source, /\.dcg-bulk-btn\{[^\n]*color:var\(--dsw-alias-/)
 assert.match(source, /\.dcg-bulk-btn:hover:not\(:disabled\)\{[^\n]*var\(--dsw-alias-/)
 assert.match(source, /\.dcg-bulk-btn:focus-visible\{[^\n]*var\(--dsw-alias-brand-primary/)
+for (const rule of [
+  /\.dcg-proc\[data-turn-status="running"\] \.dcg-proc-mark\{[^\n]*var\(--auraf-state-run/,
+  /\.dcg-live-dot\{[^\n]*background:var\(--auraf-state-run/,
+  /\.dcg-cat\[data-running\]\{[^\n]*var\(--auraf-state-run/,
+  /\.dcg-item-mark\[data-state="running"\]\{[^\n]*background:var\(--auraf-state-run/,
+  /\.dcg-item\[data-running\] \.dcg-item-name\{[^\n]*color:var\(--auraf-state-run/,
+]) {
+  assert.match(source, rule, 'running marks must use the semantic state-run token, not the cinnabar command accent')
+}
+assert.match(source, /\.dcg-session-errors\{[^\n]*color:var\(--dsw-alias-state-error-primary\)/, 'the error-record control must use the error-state ink')
 
 function toolNode(callId, name, turn, start, end) {
   return {

@@ -287,7 +287,7 @@ button[class*='_fileLink']:hover, button[class*='_fileMention']:hover { backgrou
 }
 
 /* Tool records and authored cards use the same paper tokens as the rest of AuraFolio.
-   Only a live turn carries the distinct running hue; finished work stays neutral. */
+   Status marks keep their conventional meaning while command surfaces stay cinnabar. */
 .auraf-toolcard {
   border-radius: var(--auraf-r-card) !important;
   border-color: var(--dsw-alias-border-l1) !important;
@@ -347,9 +347,16 @@ body:not([data-ds-dark-theme]) {
   --dsw-alias-label-tertiary: #5b5141 !important;
   --dsw-alias-label-caption: #4c4335 !important;
   --dsw-alias-label-primary-inverted: #fbf3e1 !important;
-  --dsw-alias-state-error-primary: #9b3021 !important;
-  --dsw-alias-state-success-primary: #6e5a25 !important;
-  --dsw-alias-state-warn-primary: #7a5414 !important;
+  --dsw-alias-state-error-primary: #b11053 !important;
+  --dsw-alias-state-error-secondary: #c23a72 !important;
+  --dsw-alias-state-success-primary: #1a5f46 !important;
+  --dsw-alias-state-success-secondary: #2f7a5e !important;
+  --dsw-alias-state-success-tertiary: #d5e5db !important;
+  --dsw-alias-state-done-primary: #1a5f46 !important;
+  --dsw-alias-state-warn-label: #b11053 !important;
+  --dsw-alias-state-warn-primary: #b11053 !important;
+  --dsw-alias-state-warn-secondary: #c23a72 !important;
+  --dsw-alias-state-warn-tertiary: #f0d5df !important;
   --dsw-alias-state-idle-primary: #5b5141 !important;
   --dsw-specific-sidebar-fill: #e0d4b9 !important;
   --dsw-alias-appearance-selected-border: #9b3021 !important;
@@ -409,11 +416,14 @@ body:not([data-ds-dark-theme]) {
   --auraf-surface-2: #dacbb0 !important;
   --auraf-surface-3: #cbb795 !important;
   --auraf-label-caption: #4c4335 !important;
-  --auraf-state-run: #8f2b1e !important;
-  --auraf-state-new: #6f5a25 !important;
-  --auraf-state-ask: #7a5414 !important;
+  --auraf-state-run: #1a5d82 !important;
+  --auraf-state-done: #1a5f46 !important;
+  --auraf-state-pending: #6b5200 !important;
+  --auraf-state-alert: #b11053 !important;
+  --auraf-state-new: #1a5f46 !important;
+  --auraf-state-ask: #6b5200 !important;
   --auraf-lamp-ring: rgba(25,21,15,0.22) !important;
-  --auraf-lamp-glow: rgba(163,49,34,0.22) !important;
+  --auraf-lamp-glow: rgba(26,95,70,0.22) !important;
   --auraf-display-font: 'Bahnschrift', 'Arial Narrow', 'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', sans-serif !important;
   --auraf-body-font: 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', sans-serif !important;
   --auraf-heading-font: var(--auraf-display-font) !important;
@@ -449,9 +459,16 @@ body[data-ds-dark-theme] {
   --dsw-alias-label-tertiary: #a59a84 !important;
   --dsw-alias-label-caption: #c9bea5 !important;
   --dsw-alias-label-primary-inverted: #15110c !important;
-  --dsw-alias-state-error-primary: #ef8c78 !important;
-  --dsw-alias-state-success-primary: #c9ab6c !important;
-  --dsw-alias-state-warn-primary: #e6b66f !important;
+  --dsw-alias-state-error-primary: #ff5f6b !important;
+  --dsw-alias-state-error-secondary: #ff8a96 !important;
+  --dsw-alias-state-success-primary: #63c88a !important;
+  --dsw-alias-state-success-secondary: #82d8a4 !important;
+  --dsw-alias-state-success-tertiary: #16271d !important;
+  --dsw-alias-state-done-primary: #63c88a !important;
+  --dsw-alias-state-warn-label: #ff5f6b !important;
+  --dsw-alias-state-warn-primary: #ff5f6b !important;
+  --dsw-alias-state-warn-secondary: #ff8a96 !important;
+  --dsw-alias-state-warn-tertiary: #351b22 !important;
   --dsw-alias-state-idle-primary: #9b917d !important;
   --dsw-specific-sidebar-fill: #070705 !important;
   --dsw-alias-appearance-selected-border: #e17862 !important;
@@ -511,11 +528,14 @@ body[data-ds-dark-theme] {
   --auraf-surface-2: #211c16 !important;
   --auraf-surface-3: #2c2419 !important;
   --auraf-label-caption: #c9bea5 !important;
-  --auraf-state-run: #e49a82 !important;
-  --auraf-state-new: #d2b178 !important;
-  --auraf-state-ask: #e6b66f !important;
+  --auraf-state-run: #6cb4e8 !important;
+  --auraf-state-done: #63c88a !important;
+  --auraf-state-pending: #f5d34f !important;
+  --auraf-state-alert: #ff5f6b !important;
+  --auraf-state-new: #63c88a !important;
+  --auraf-state-ask: #f5d34f !important;
   --auraf-lamp-ring: rgba(0,0,0,0.55) !important;
-  --auraf-lamp-glow: rgba(177,58,40,0.28) !important;
+  --auraf-lamp-glow: rgba(99,200,138,0.28) !important;
   --auraf-display-font: 'Bahnschrift', 'Arial Narrow', 'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', sans-serif !important;
   --auraf-body-font: 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', sans-serif !important;
   --auraf-heading-font: var(--auraf-display-font) !important;

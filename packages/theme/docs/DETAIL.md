@@ -24,6 +24,7 @@
 | 铜标上的字 `--ct-label-ink` | `#171107` | `#171107` |
 
 - **朱砂红主命令。** 主操作（新会话、发送等）使用 `--auraf-accent`；深色为 `#b13a28`，浅色为 `#a33122`。文字用 `--auraf-on-accent`，实测对比度均超过 4.5:1。普通文字链接、活动标签与 file mention 用独立的 `--auraf-accent-text`，不拿低对比红字充当正文；所有对比度护栏见成功运行的 `scripts/test-constructivist.cjs`。
+- **状态色保留惯常语义。** 运行中是蓝色，已完成/成功是绿色，待确认是黄色，异常与警告共用一个区别于朱砂命令色的信号红。待确认黄色在浅色主题用深金褐文字 `#6b5200`、深色主题用 `#f5d34f`，与低饱和黄铜 `#b69a62` 分开；信号红取偏冷的 `#b11053` / `#ff5f6b`，不再复用主按钮朱砂红。`--auraf-state-run/done/pending/alert` 是四个规范 token，`--auraf-state-new/ask` 保留为 done/pending 的兼容别名；官方 `state-success`/`state-done` 映射绿色，`state-warn`/`state-warn-label`/`state-error` 映射信号红，`state-idle` 保持中性。`secondary`/`tertiary` 只做同语义的浅色变体，不另起色相。
 - **直角与平面。** `--auraf-r-card`、`--auraf-r-control`、`--auraf-r-pill` 以及官方 `--dsw-radius-xs/sm/md/lg/xl/panel` 全部为 `0px`；卡片无投影，只有平面、边线和左侧状态轨。模态仍可使用深而宽的黑色阴影。
 - **主槽、子页与弹层。** 所有 `[data-slot='main']` 表面铺 4rem 方格的细线；欢迎页使用单一 45° 斜向暗红分面（不放在文字后当发光滤镜）。`[role='dialog']` 也有方格和低对比暗红角场。登录提示、设置弹层、插件页、自动化任务、项目栈、手机远程、交接与插件详情都继承这些令牌和规则。
 - **欢迎题头压成一行。** `[data-slot='main.conversation'] [class*='_titleGroup']` 使用窄体展示字 `clamp(32px, 3.25vw, 48px)`、800 字重、行高 0.98、负字距和 `white-space: nowrap`；1440×1000 实测为一行，最大宽度未被撑破。原来的 `clamp(38px, 4.45vw, 64px)` 多行题头不再存在。上方只有一段短朱砂红横线，没有窗闩、圆形日晕或四格窗。
@@ -46,8 +47,8 @@
 本轮记录由实际运行的结果填充，见 [构成主义主题实现与验证记录](../../../docs/evidence/2026-12-26-constructivist-theme.md) 与机器可读的 `verification` 结果。当前源码检查至少包含：
 
 - `node --check` theme / settings / terminologize / 相关脚本。
-- `node aura-folio/scripts/test-constructivist.cjs`：从最终 `CONSTRUCTIVIST_CSS` 的浅／深真实令牌检查 **96** 对标度与多个源码设计护栏；最低受检文字对为浅 **4.58:1** / 深 **5.11:1**（正文、强调、状态、设置表面、官方 inverted-label 以及真实 primary-chip 配对等），还检查方角、展示字、朱砂红、单行欢迎题头、设置身份卡与 handoff/rail/terminologize 的配对修复。
-- `node aura-folio/scripts/test-desktop-constructivist.cjs`：桌面启动壳与更新窗的浅／深 palette 共 **32** 对真实对比度检查，并守卫二者共用的 4rem 网格、45° 红场、压缩展示字、方角、无旧纸面/鼠尾草绿/衬线值。
+- `node aura-folio/scripts/test-constructivist.cjs`：从最终 `CONSTRUCTIVIST_CSS` 的浅／深真实令牌检查 **110** 对标度与多个源码设计护栏；最低受检文字对为浅 **4.58:1** / 深 **5.11:1**（正文、强调、状态、设置表面、官方 inverted-label 以及真实 primary-chip 配对等）。状态色还通过 OKLab 色差护栏：蓝/绿/黄/信号红互不混同，信号红区别于朱砂 accent，待确认黄区别于黄铜；同时检查方角、展示字、单行欢迎题头、设置身份卡与 handoff/rail/terminologize 的配对修复。
+- `node aura-folio/scripts/test-desktop-constructivist.cjs`：桌面启动壳与更新窗的浅／深 palette 共 **48** 对真实对比度检查，状态色与 Web 保持一致，并守卫二者共用的 4rem 网格、45° 红场、压缩展示字、方角、无旧纸面/鼠尾草绿/衬线值。
 - `node aura-folio/scripts/test-theme-prefs.cjs`：唯一 owner 样式、旧 study 值清理、动效切换/卸载/HMR、缺失 core 或存储的安全降级；仍只注册七个非颜色令牌。
 - `node aura-folio/scripts/test-rail-contrast.cjs`、`test-single-theme-ui.cjs`、`test-sound.cjs`：rail 调色板、设置单卡、其它设置与声音状态保持。
 - 真实 Chrome 的隔离 DSH Host 验证见专门记录；源码测试不等于安装版、真实辅助技术、长时间使用或全站 WCAG 认证。
