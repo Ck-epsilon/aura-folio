@@ -334,23 +334,18 @@ function SettingsSheet({
                 <p className="settings-eyebrow">显示与活动</p>
                 <h3 id="pet-enabled-title">显示大肥鱼</h3>
               </div>
-              <label className="voice-switch">
-                <input
-                  type="checkbox"
-                  role="switch"
-                  checked={pet.enabled}
-                  onChange={(event) => {
-                    if (!event.target.checked) onRequestDisable();
-                  }}
-                  disabled={busy}
-                  aria-describedby="pet-enabled-help"
-                />
-                <span className="voice-switch-track" aria-hidden="true"><span /></span>
-                <span>{pet.enabled ? '已打开' : '已关闭'}</span>
-              </label>
+              <button
+                type="button"
+                className="danger-button pet-disable-button"
+                onClick={onRequestDisable}
+                disabled={busy}
+                aria-describedby="pet-enabled-help"
+              >
+                关闭大肥鱼…
+              </button>
             </div>
             <p id="pet-enabled-help" className="memory-copy">
-              关闭前会先确认并播放委屈动作；关闭后停止显示和活动。需要重新打开时，从托盘菜单选择「显示大肥鱼（桌宠开关）」。
+              关闭前会先确认并播放委屈动作；关闭后停止显示和活动。这个窗口会一起隐藏，重新打开请用托盘菜单里的「显示大肥鱼（桌宠开关）」。
             </p>
           </section>
 
@@ -865,12 +860,17 @@ export default function DafeiyuApp() {
     let animating = false
     for (const element of document.querySelectorAll('[data-hit-region]')) {
       if (!(element instanceof HTMLElement)) continue
+      if (element.closest('[inert]')) continue
       if (!element.getClientRects().length) continue
-      const rect = element.getBoundingClientRect()
-      if (rect.width > 0 && rect.height > 0) controls.push(rect)
       if (element.getAnimations?.().some((animation) => animation.playState === 'running')) {
         animating = true
       }
+      if (
+        typeof element.checkVisibility === 'function'
+        && !element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
+      ) continue
+      const rect = element.getBoundingClientRect()
+      if (rect.width > 0 && rect.height > 0) controls.push(rect)
     }
     const spriteRect = petButton.current
       ?.querySelector('.pet-sprite')
@@ -884,10 +884,6 @@ export default function DafeiyuApp() {
     const nextFrame = () => {
       if (!animating) return
       window.requestAnimationFrame(() => { void syncWindowRegion() })
-    }
-    if (!rects.length) {
-      nextFrame()
-      return
     }
     try {
       await invoke('dafeiyu_set_hit_region', { rects })
@@ -1416,7 +1412,9 @@ export default function DafeiyuApp() {
       || callRef.current.phase !== CALL_IDLE
       || loading
     ) return;
-    const key = nightKeyFor(clockNow);
+    const now = new Date();
+    const key = nightKeyFor(now);
+    setClockNow(now);
     if (key) {
       setAwakeNightKey(key);
       writeAwakeNightKey(window.localStorage, key);

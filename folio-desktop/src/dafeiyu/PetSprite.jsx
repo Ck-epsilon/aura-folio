@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import manifest from './assets/manifest.v4.json'
 import idleFrontUrl from './assets/idle-front-512.webp'
 import denseWaveUrl from './assets/dense-wave-512.webp'
@@ -12,7 +12,7 @@ import storyTailUrl from './assets/story-tail-256.webp'
 import inbetweenSleepUrl from './assets/inbetween-sleep-256.webp'
 import expressionsUrl from './assets/expressions-256.webp'
 import actionsUrl from './assets/actions-256.webp'
-import { createIdlePlan, buildIdleTimeline, idleMotionAt } from './petMotion.js'
+import { nextIdleFidget, buildIdleTimeline, idleMotionAt } from './petMotion.js'
 import { frameHitmask } from './petHitmask.js'
 
 // Only the drawings this tiny companion uses are bundled. The source project's
@@ -111,14 +111,34 @@ function sampleAt(action, elapsed, idleTimeline) {
  * sheet, and all timing comes from manifest.v4.json.
  */
 export function PetSprite({ action = 'idle', replay = 0, onHitmask }) {
-  const [idleTimeline] = useState(() => buildIdleTimeline(createIdlePlan(), clipDuration))
-  const [sample, setSample] = useState(() => sampleAt(action, 0, idleTimeline))
+  const previousIdleClipRef = useRef('')
+  const [sample, setSample] = useState(() => sampleAt(
+    action,
+    0,
+    buildIdleTimeline([nextIdleFidget()], clipDuration),
+  ))
 
   useEffect(() => {
     let animationFrame = 0
     let lastKey = ''
-    const start = performance.now()
+    let idleTimeline = action === 'idle'
+      ? buildIdleTimeline(
+          [nextIdleFidget(Math.random, previousIdleClipRef.current)],
+          clipDuration,
+        )
+      : null
+    let start = performance.now()
     const paint = (elapsed) => {
+      if (idleTimeline && elapsed >= idleTimeline.duration) {
+        const finished = idleTimeline.timeline[idleTimeline.timeline.length - 1]
+        if (finished) previousIdleClipRef.current = finished.clip
+        idleTimeline = buildIdleTimeline(
+          [nextIdleFidget(Math.random, previousIdleClipRef.current)],
+          clipDuration,
+        )
+        start = performance.now()
+        elapsed = 0
+      }
       const next = sampleAt(action, elapsed, idleTimeline)
       const key = `${next.clip}:${next.atlas}:${next.frame}`
       if (key !== lastKey) {
@@ -126,7 +146,7 @@ export function PetSprite({ action = 'idle', replay = 0, onHitmask }) {
         setSample(next)
       }
     }
-    paint(0)
+    paint(performance.now() - start)
     // The idle timetable and blink are the pet's content, not decoration.
     // Keep them running even when the system reduces other transitions; the
     // stylesheet still collapses those decorative effects.
@@ -136,7 +156,7 @@ export function PetSprite({ action = 'idle', replay = 0, onHitmask }) {
     }
     animationFrame = window.requestAnimationFrame(tick)
     return () => window.cancelAnimationFrame(animationFrame)
-  }, [action, replay, idleTimeline])
+  }, [action, replay])
 
   useEffect(() => {
     if (!onHitmask) return undefined

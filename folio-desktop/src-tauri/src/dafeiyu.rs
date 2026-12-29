@@ -1294,11 +1294,16 @@ fn request_disable_confirmation(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+const MAX_HIT_REGION_RECTS: usize = 4096;
+
 /// Convert normalized [x1,y1,x2,y2] rectangles to physical window pixels.
 /// Kept pure so clamping and degenerate-rectangle rejection are testable.
 fn region_pixels(rects: &[Vec<f64>], width: u32, height: u32) -> Vec<[i32; 4]> {
     let mut pixels = Vec::new();
-    for rect in rects.iter().take(512) {
+    for rect in rects {
+        if pixels.len() >= MAX_HIT_REGION_RECTS {
+            break;
+        }
         if rect.len() != 4 || !rect.iter().all(|value| value.is_finite()) {
             continue;
         }
@@ -1770,6 +1775,15 @@ mod tests {
         assert_eq!(
             region_pixels(&rects, 400, 200),
             vec![[40, 40, 200, 120], [0, 20, 400, 180]]
+        );
+    }
+
+    #[test]
+    fn window_region_pixels_keep_the_higher_mask_resolution_budget() {
+        let rects = vec![vec![0.0, 0.0, 0.5, 0.5]; MAX_HIT_REGION_RECTS + 1];
+        assert_eq!(
+            region_pixels(&rects, 400, 200).len(),
+            MAX_HIT_REGION_RECTS
         );
     }
 

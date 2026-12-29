@@ -1,7 +1,7 @@
 // Convert the currently visible pet silhouette and visible controls into
 // normalized rectangles for the native window region. OS hit-testing follows
 // this region, so transparent areas around the artwork pass clicks through.
-export const HITMASK_RESOLUTION = 64
+export const HITMASK_RESOLUTION = 256
 
 function rectFrom(value) {
   if (!value) return null
@@ -27,24 +27,38 @@ export function buildWindowRegion({ mask, spriteRect, controls = [], viewport })
   const rects = []
   const sprite = rectFrom(spriteRect)
 
-  if (mask && sprite && Array.isArray(mask.rows)) {
-    const resolution = Number(mask.resolution) || HITMASK_RESOLUTION
-    const cellWidth = sprite.width / resolution
-    const cellHeight = sprite.height / resolution
-    for (let row = 0; row < mask.rows.length; row += 1) {
-      const runs = mask.rows[row]
-      if (!runs?.length) continue
-      for (const [start, end] of runs) {
-        if (!(end > start)) continue
-        const normalized = normalizeRect(
-          sprite.left + start * cellWidth,
-          sprite.top + row * cellHeight,
-          (end - start) * cellWidth,
-          cellHeight,
-          viewport,
-        )
-        if (normalized) rects.push(normalized)
+  if (sprite) {
+    if (mask && Array.isArray(mask.rows)) {
+      const resolution = Number(mask.resolution) || HITMASK_RESOLUTION
+      const cellWidth = sprite.width / resolution
+      const cellHeight = sprite.height / resolution
+      for (let row = 0; row < mask.rows.length; row += 1) {
+        const runs = mask.rows[row]
+        if (!runs?.length) continue
+        for (const [start, end] of runs) {
+          if (!(end > start)) continue
+          const normalized = normalizeRect(
+            sprite.left + start * cellWidth,
+            sprite.top + row * cellHeight,
+            (end - start) * cellWidth,
+            cellHeight,
+            viewport,
+          )
+          if (normalized) rects.push(normalized)
+        }
       }
+    } else if (!mask) {
+      // The first frame may be visible before its alpha mask finishes
+      // decoding. Keep the pet visible and clickable without leaving a stale
+      // older region; the precise mask replaces this fallback when ready.
+      const normalized = normalizeRect(
+        sprite.left,
+        sprite.top,
+        sprite.width,
+        sprite.height,
+        viewport,
+      )
+      if (normalized) rects.push(normalized)
     }
   }
 

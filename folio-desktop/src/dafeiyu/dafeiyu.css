@@ -1871,6 +1871,11 @@ html[data-surface="dafeiyu"] #root {
   margin-top: 7px;
 }
 
+.pet-disable-button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
 @keyframes pet-pulse {
   0%, 100% { opacity: 0.6; transform: scale(0.9); }
   50% { opacity: 1; transform: scale(1.15); }
