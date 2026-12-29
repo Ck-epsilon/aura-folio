@@ -88,6 +88,12 @@ test('window hit region covers only silhouette spans and visible controls', () =
     viewport,
   })
   assert.deepEqual(regions, [[0.5, 0.25, 0.7, 0.35]])
+  assert.deepEqual(buildWindowRegion({
+    mask: null,
+    spriteRect: { left: 100, top: 50, width: 80, height: 80 },
+    controls: [],
+    viewport,
+  }), [[0.5, 0.25, 0.9, 0.65]])
   const withControl = buildWindowRegion({
     mask,
     spriteRect: { left: 100, top: 50, width: 80, height: 80 },
@@ -132,7 +138,7 @@ test('alpha masks produce compact horizontal click runs', () => {
   assert.deepEqual(mask.rows[1], [[0, 1], [3, 4]])
   assert.deepEqual(mask.rows[2], [])
   assert.deepEqual(mask.rows[3], [[3, 4]])
-  assert.equal(HITMASK_RESOLUTION, 64)
+  assert.equal(HITMASK_RESOLUTION, 256)
 })
 
 test('speech bubbles expire after 10 seconds and greeting is bounded to once per day', () => {

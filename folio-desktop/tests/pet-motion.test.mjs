@@ -3,11 +3,11 @@ import test from 'node:test'
 import { readFile } from 'node:fs/promises'
 import {
   IDLE_FIDGET_CLIPS,
-  IDLE_FIDGET_PLAN,
   IDLE_GAP_MS,
   buildIdleTimeline,
   createIdlePlan,
   idleMotionAt,
+  nextIdleFidget,
 } from '../src/dafeiyu/petMotion.js'
 
 const manifest = JSON.parse(await readFile(
@@ -31,10 +31,12 @@ const bundledAtlases = new Set([
 const durationOf = (clipName) => manifest.clips[clipName].times
   .reduce((sum, milliseconds) => sum + milliseconds, 0)
 
-test('idle fidgets are occasional, manifest-timed and leave long quiet stretches', () => {
-  const { timeline, duration } = buildIdleTimeline(IDLE_FIDGET_PLAN, durationOf)
-  assert.equal(timeline.length, IDLE_FIDGET_PLAN.length)
-  assert.ok(duration > 100000)
+test('idle fidgets stay small, rare, manifest-timed and leave long quiet stretches', () => {
+  const plan = createIdlePlan(() => 0.5, 8)
+  const { timeline, duration } = buildIdleTimeline(plan, durationOf)
+  assert.equal(timeline.length, plan.length)
+  assert.ok(IDLE_GAP_MS.min >= 90_000, 'idle pauses should be minutes, not seconds')
+  assert.ok(duration > plan.length * IDLE_GAP_MS.min)
   for (const step of timeline) {
     const clip = manifest.clips[step.clip]
     assert.ok(clip, `${step.clip} must exist in the manifest`)
@@ -43,20 +45,24 @@ test('idle fidgets are occasional, manifest-timed and leave long quiet stretches
       assert.ok(bundledAtlases.has(atlas), `${step.clip} refers to unbundled atlas ${atlas}`)
     }
   }
-  const idleTime = timeline.reduce((sum, step) => sum + (step.start - (timeline[timeline.indexOf(step) - 1]?.end ?? 0)), 0)
-  assert.ok(idleTime > duration * 0.85, 'quiet idle stretches should dominate the loop')
-  for (const step of IDLE_FIDGET_PLAN) {
+  const idleTime = timeline.reduce(
+    (sum, step, index) => sum + (step.start - (timeline[index - 1]?.end ?? 0)),
+    0,
+  )
+  assert.ok(idleTime > duration * 0.97, 'quiet idle stretches should dominate the loop')
+  for (const step of plan) {
     assert.ok(step.pauseBefore >= IDLE_GAP_MS.min && step.pauseBefore <= IDLE_GAP_MS.max)
+    assert.ok(IDLE_FIDGET_CLIPS.includes(step.clip))
   }
-  assert.equal(IDLE_FIDGET_CLIPS.includes('sleep'), false)
-  assert.equal(IDLE_FIDGET_CLIPS.includes('wake'), false)
-  for (let index = 1; index < IDLE_FIDGET_PLAN.length; index += 1) {
-    assert.notEqual(IDLE_FIDGET_PLAN[index].clip, IDLE_FIDGET_PLAN[index - 1].clip)
+  for (const expressive of ['stretch', 'peek', 'wave', 'proud', 'curtsy', 'dance', 'sleep', 'wake']) {
+    assert.equal(IDLE_FIDGET_CLIPS.includes(expressive), false, `${expressive} belongs to interactions`)
   }
-  assert.notEqual(IDLE_FIDGET_PLAN[0].clip, IDLE_FIDGET_PLAN[IDLE_FIDGET_PLAN.length - 1].clip)
+  for (let index = 1; index < plan.length; index += 1) {
+    assert.notEqual(plan[index].clip, plan[index - 1].clip)
+  }
 })
 
-test('idle gaps and clip choices vary between sessions without immediate repeats', () => {
+test('idle gaps and clip choices vary and never immediately repeat', () => {
   let seed = 17
   const random = () => {
     seed = (seed * 48271) % 2147483647
@@ -73,7 +79,7 @@ test('idle gaps and clip choices vary between sessions without immediate repeats
   for (let index = 1; index < plan.length; index += 1) {
     assert.notEqual(plan[index].clip, plan[index - 1].clip)
   }
-  assert.notEqual(plan[0].clip, plan[plan.length - 1].clip)
+  assert.notEqual(nextIdleFidget(() => 0, 'shift').clip, 'shift')
 })
 
 test('idleMotionAt picks the right clip and local elapsed time at boundaries', () => {
@@ -95,7 +101,7 @@ test('idleMotionAt picks the right clip and local elapsed time at boundaries', (
 })
 
 test('idle timeline wraps without leaving the final fidget stuck', () => {
-  const timeline = buildIdleTimeline(IDLE_FIDGET_PLAN, durationOf)
+  const timeline = buildIdleTimeline(createIdlePlan(() => 0.5, 4), durationOf)
   const last = timeline.timeline[timeline.timeline.length - 1]
   assert.equal(idleMotionAt(last.end - 1, timeline).clip, last.clip)
   assert.equal(idleMotionAt(last.end, timeline).clip, 'idle')

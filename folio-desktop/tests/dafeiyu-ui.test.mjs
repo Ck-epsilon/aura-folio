@@ -226,6 +226,21 @@ test('DafeiyuApp keeps in-flight operator and draft state across close confirmat
     // F-04: an operator result arrives while the close confirmation is open.
     await send('Page.enable')
     await send('Runtime.enable')
+    await send('Page.addScriptToEvaluateOnNewDocument', {
+      source: `(() => {
+        const RealDate = Date
+        const realNow = RealDate.now()
+        const midday = new RealDate(2026, 11, 30, 12, 0, 0).getTime()
+        class DayDate extends RealDate {
+          constructor(...args) {
+            if (args.length === 0) super(midday + (RealDate.now() - realNow))
+            else super(...args)
+          }
+          static now() { return midday + (RealDate.now() - realNow) }
+        }
+        window.Date = DayDate
+      })()`,
+    })
     await openScenario('operator')
     await click('.pet-tap')
     await waitFor("Boolean(document.querySelector('.operator-button'))")
@@ -300,6 +315,70 @@ test('DafeiyuApp keeps in-flight operator and draft state across close confirmat
     assert.match(afterReopen.chat, /待回复的消息/)
     assert.match(afterReopen.chat, /迟到的回复/)
     assert.equal(afterReopen.speakCalls, 0)
+
+    // Settings exposes an explicit close action, not a switch whose other
+    // position becomes unreachable together with the hidden pet window.
+    await send('Page.navigate', { url: `${viteUrl}index.html?surface=dafeiyu&scenario=operator` })
+    await waitFor("Boolean(document.querySelector('.pet-tap'))", 15_000)
+    await click('.pet-tap')
+    await click('button[aria-label="打开名字、大小、记忆与声音设置"]')
+    await waitFor("Boolean(document.querySelector('.pet-enabled-section'))")
+    const displayControls = await evaluate(`({
+      switches: document.querySelectorAll('.pet-enabled-section [role="switch"]').length,
+      closeLabel: document.querySelector('.pet-disable-button')?.textContent.trim() || '',
+    })`)
+    assert.equal(displayControls.switches, 0)
+    assert.match(displayControls.closeLabel, /关闭大肥鱼/)
+    await click('.pet-disable-button')
+    await waitFor("Boolean(document.querySelector('.disable-confirm'))")
+    assert.equal(await evaluate("document.querySelectorAll('.disable-confirm').length"), 1)
+    await click('.disable-confirm .primary-button')
+    await waitFor("!document.querySelector('.disable-confirm')")
+    await waitFor("Boolean(document.querySelector('.pet-enabled-section'))")
+    assert.deepEqual(await evaluate('window.__review.enabledChanges'), [])
+
+    // A real local click on the sleeping silhouette must play the wake-up
+    // gesture before settling, and the sticky night key must survive later
+    // clock ticks. No Host is started; timers still run for real.
+    await send('Page.addScriptToEvaluateOnNewDocument', {
+      source: `(() => {
+        const RealDate = Date
+        const realNow = RealDate.now()
+        const night = new RealDate(2026, 11, 30, 0, 0, 5).getTime()
+        class NightDate extends RealDate {
+          constructor(...args) {
+            if (args.length === 0) super(night + (RealDate.now() - realNow))
+            else super(...args)
+          }
+          static now() { return night + (RealDate.now() - realNow) }
+        }
+        window.Date = NightDate
+      })()`,
+    })
+    await send('Page.navigate', { url: `${viteUrl}index.html?surface=dafeiyu&scenario=operator` })
+    await waitFor("Boolean(document.querySelector('.pet-tap'))", 15_000)
+    await waitFor("document.querySelector('.pet-tap')?.getAttribute('aria-label')?.startsWith('唤醒')", 5_000)
+    await click('.pet-tap')
+    const wakeActions = []
+    for (let attempt = 0; attempt < 70; attempt += 1) {
+      const requested = await evaluate("document.querySelector('.pet-sprite')?.dataset.petRequestedAction || ''")
+      if (requested && wakeActions[wakeActions.length - 1] !== requested) wakeActions.push(requested)
+      if (requested === 'idle' && wakeActions.length > 1) break
+      await sleep(60)
+    }
+    assert.ok(wakeActions.includes('wake'), `wake gesture observed: ${wakeActions.join(' → ')}`)
+    assert.ok(wakeActions.includes('stretch'), `stretch gesture observed: ${wakeActions.join(' → ')}`)
+    await sleep(5_300)
+    assert.equal(
+      await evaluate("document.querySelector('.pet-tap')?.getAttribute('aria-label')?.startsWith('唤醒')"),
+      false,
+      'pet should stay awake after its clock advances during the same night',
+    )
+    const regionSizes = await evaluate(
+      "window.__review.calls.filter((call) => call.cmd === 'dafeiyu_set_hit_region').map((call) => call.args.rects.length)",
+    )
+    assert.ok(regionSizes.length > 0, 'the rendered pet sends native hit regions')
+    assert.ok(Math.max(...regionSizes) < 4096, 'the 256px mask stays within the Rust region budget')
   } finally {
     try { ws?.close() } catch {}
     try { chrome?.kill() } catch {}
