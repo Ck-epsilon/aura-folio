@@ -51,6 +51,7 @@
       "../../packages/cardea": "packages/cardea",
       "../../packages/core": "packages/core",
       "../../packages/dafeiyu": "packages/dafeiyu",
+      "../../packages/favilla": "packages/favilla",
       "../../packages/handoff": "packages/handoff",
       "../../packages/rail": "packages/rail",
       "../../packages/settings": "packages/settings",
