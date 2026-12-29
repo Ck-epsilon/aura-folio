@@ -1,0 +1,30 @@
+{
+  "name": "@aurafolio/prefill",
+  "version": "0.1.0",
+  "engines": {
+    "dsh": "0.4.0-rc.1"
+  },
+  "private": true,
+  "type": "module",
+  "description": "AuraFolio prefill: a second-line composer suggestion guessed from only the latest user/assistant exchange; on by default, one item with accept, ignore and refresh icon actions, explicit accept, no auto-send.",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "last-turn.js",
+    "prompts.js",
+    "client.js",
+    "locale/*.json",
+    "docs",
+    "icon.svg"
+  ],
+  "dsh": {
+    "client": {
+      "platform": "web"
+    }
+  }
+}

@@ -23,10 +23,25 @@
     - id: aurafolio-handoff
       name: '@aurafolio/handoff'
 
-    # 输入区工具栏的“术语化”按钮。点开独立弹窗查看 reframe → sharpen
-    # 两步结果，手动修改后再发送；不拦截原生发送。
+    # 输入区工具栏的“整理”按钮。读取当前草稿，并以当前会话历史与图片作背景；
+    # 点开独立弹窗查看单次整理结果，手动修改后整段填入输入框；不发送，也不拦截原生发送。
     - id: aurafolio-terminologize
       name: '@aurafolio/terminologize'
+
+    # 输入卡下方第二行的预填建议；Folio 设置中默认开启，
+    # 单条“模型推测”+ 图标接受/忽略/换一条，只读上一轮问答，明确接受才进入输入框，不自动发送。
+    - id: aurafolio-prefill
+      name: '@aurafolio/prefill'
+
+    # 工作区笔记：原生结构化笔记模型（节点、关系、术语、来源），
+    # 存于工作区目录 .aurafolio/notes.json，界面首版只导出 .xmind；不自动注入主 Agent 上下文。
+    - id: aurafolio-notes
+      name: '@aurafolio/notes'
+
+    # 输入区工具栏与工作区头部的“对齐”入口：打开工作区级右侧对齐抽屉，
+    # 五阶段模型状态机（阶段可点击）、受控检索、单选/多选/自由文本问题与成稿填入输入框。
+    - id: aurafolio-alignment
+      name: '@aurafolio/alignment'
 
     # 大肥鱼桌宠的私有对话通道。只有 Folio 创建的 Host 才会拿到
     # FOLIO_DAFEIYU_TOKEN 并注册这条路由；名字、性格、聊天记忆都在 Folio。

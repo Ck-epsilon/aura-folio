@@ -166,7 +166,10 @@ async function coreTests() {
   // 1 · Preference defaults, old snapshots, clamping and storage.
   {
     const env = loadCore()
-    assert.equal(JSON.stringify(env.prefs.get()), JSON.stringify({ motion: true, railLayers: 6, sound: true, soundVolume: 60 }))
+    assert.equal(JSON.stringify(env.prefs.get()), JSON.stringify({
+      motion: true, railLayers: 6, sound: true, soundVolume: 60,
+      prefillEnabled: true, tidyEnabled: true, alignmentEnabled: true, notesEnabled: true,
+    }))
     env.prefs.set({ sound: false, soundVolume: 37 })
     assert.equal(env.prefs.get().sound, false)
     assert.equal(env.prefs.get().soundVolume, 37)
@@ -179,11 +182,23 @@ async function coreTests() {
     env.prefs.set({ soundVolume: 100 })
     assert.equal(env.prefs.get().soundVolume, 100)
     env.prefs.set({ soundVolume: 60, sound: true })
+    env.prefs.set({ prefillEnabled: false })
+    assert.equal(env.prefs.get().prefillEnabled, false)
+    env.prefs.set({ prefillEnabled: 'yes' })
+    assert.equal(env.prefs.get().prefillEnabled, false, 'non-boolean prefill values are ignored')
+    env.prefs.set({ tidyEnabled: false, alignmentEnabled: false, notesEnabled: false })
+    assert.equal(env.prefs.get().tidyEnabled, false)
+    assert.equal(env.prefs.get().alignmentEnabled, false)
+    assert.equal(env.prefs.get().notesEnabled, false)
     env.dispose()
 
     const old = loadCore({ stored: { 'aurafolio.prefs': { motion: false, railLayers: 4, anOldKey: true } } })
     assert.equal(old.prefs.get().sound, true, 'older prefs snapshot gets the sound default')
     assert.equal(old.prefs.get().soundVolume, 60)
+    assert.equal(old.prefs.get().prefillEnabled, true, 'older prefs snapshot gets prefill on by default')
+    assert.equal(old.prefs.get().tidyEnabled, true)
+    assert.equal(old.prefs.get().alignmentEnabled, true)
+    assert.equal(old.prefs.get().notesEnabled, true)
     old.dispose()
 
     const corrupt = loadCore({ stored: { 'aurafolio.prefs': { sound: false, soundVolume: 9.5 } } })

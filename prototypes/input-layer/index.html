@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Folio 输入层重构 · 可标注原型</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body data-prototype-page="all">
+    <header class="prototype-bar">
+      <div class="prototype-brand">Folio Input Layer</div>
+      <span class="prototype-badge">可标注原型 · 示例数据</span>
+      <nav class="proto-nav" aria-label="原型页面">
+        <a href="01-composer.html">01 输入区 · 整理 · 预填</a>
+        <a href="02-alignment.html">02 对齐抽屉</a>
+        <a href="03-notes.html">03 工作区笔记</a>
+      </nav>
+      <div class="proto-actions">
+        <button type="button" class="proto-btn" data-annot-action="copy">复制全部标注</button>
+        <button type="button" class="proto-btn" data-annot-action="toggle-markers">隐藏界面标记</button>
+      </div>
+    </header>
+
+    <main class="section" style="border-top: 0; padding-top: 42px">
+      <div class="section-inner">
+        <div class="section-kicker">Folio · 意图对齐与输入层能力</div>
+        <h2 style="font-size: clamp(42px, 6vw, 72px); max-width: 900px; line-height: .98; margin: 8px 0 18px">三块原型，给你直接标注</h2>
+        <p style="max-width: 780px; font-size: 14px; line-height: 1.8; color: var(--bone-soft)">
+          这是按照《意图对齐与输入层能力.md》画的可操作静态样张，不连接 Folio 后端、DSH 或真实模型。每块界面里带有黄铜色编号（A1、B2、C3…），点击编号会跳到页面下方的标注清单；你可以在那里直接填写决定或修改意见，再点「复制全部标注」发回给开发会话。
+        </p>
+        <p style="max-width: 780px; font-size: 12px; line-height: 1.7; color: var(--muted)">
+          如果点击下面的卡片没有跳转，说明当前查看器拦截了本地页面导航；请直接用 Chrome 或 Edge 双击打开本目录的 <code>index.html</code>，或在同一目录直接打开 <code>01-composer.html</code>、<code>02-alignment.html</code>、<code>03-notes.html</code>。<strong>即使完全不能跳转，本页下方也已经汇总了 A1–A9、B1–B10、C1–C9 的全部标注问题，可直接在本页填写并复制。</strong>
+        </p>
+
+        <div class="settings-grid" style="margin-top: 26px">
+          <a class="settings-card" href="01-composer.html" style="text-decoration: none; color: inherit; display: block">
+            <div class="section-kicker">01 / 输入区</div>
+            <h3 style="font-size: 28px; font-family: var(--font-display); margin-top: 4px">整理 · 预填 · 设置</h3>
+            <p>输入区工具栏的「整理」「对齐」、第二行的预填建议与空/生成中/接受状态、Folio 设置里的预填开关与整理模型设置。包含 A1–A9 九个标注点。</p>
+          </a>
+          <a class="settings-card" href="02-alignment.html" style="text-decoration: none; color: inherit; display: block">
+            <div class="section-kicker">02 / 工作区级右侧抽屉</div>
+            <h3 style="font-size: 28px; font-family: var(--font-display); margin-top: 4px">对齐</h3>
+            <p>以当前草稿为起点，五阶段状态、领域测绘、术语入笔记、问题卡片（选项+后果+推荐+出口）、反向对齐确认清单、成稿填入输入框。包含 B1–B10 十个标注点。</p>
+          </a>
+          <a class="settings-card" href="03-notes.html" style="text-decoration: none; color: inherit; display: block">
+            <div class="section-kicker">03 / 工作区笔记</div>
+            <h3 style="font-size: 28px; font-family: var(--font-display); margin-top: 4px">导图 · 术语 · 来源</h3>
+            <p>左栏笔记入口、多笔记列表、树形大纲、可折叠思维导图画布与跨分支关系、术语节点详情与来源状态、术语表视图、.xmind 入口。包含 C1–C9 九个标注点。</p>
+          </a>
+        </div>
+
+        <div class="settings-card" style="margin-top: 18px; border-top-color: var(--red-hot)">
+          <h3>怎么标注</h3>
+          <p style="margin-top: 8px; line-height: 1.8">
+            1. 任选上面一块原型打开（也可以直接双击 <code>01-composer.html</code>）。<br />
+            2. 点击界面中的 <span class="ann-marker">A1</span> 这类编号；页面下方会出现对应问题，并可填写你的选择/修改。<br />
+            3. 每个问题都列出原型当前做法与备选方向；直接写「A1：选……，理由……」即可。<br />
+            4. 填写会保存在本机浏览器；完成后点页面右上角的「复制全部标注」，把生成文字发回。也可以直接在 <code>README.md</code> 或本目录文件里修改批注。
+          </p>
+        </div>
+      </div>
+    </main>
+
+    <section class="annotation-panel" id="annotationPanel" aria-labelledby="annTitle"></section>
+
+    <div class="prototype-note">文件：index.html（入口）· 01-composer.html · 02-alignment.html · 03-notes.html · styles.css · annotations.js · nav.js · README.md</div>
+    <script src="annotations.js"></script>
+    <script src="nav.js"></script>
+  </body>
+</html>

@@ -102,19 +102,13 @@ test('a snapshot is current only for the same session, revision, draft, attachme
   assert.equal(snapshotIsCurrent(imageEntry, withImage, 'session-a', [{ kind: 'file' }]), false)
 })
 
-test('the two stages show waiting, running, done, and failed without inventing an intermediate draft', () => {
-  assert.deepEqual(stagesFor('working', 'reframe').map((stage) => stage.name), ['补全需求', '细化任务'])
-  assert.deepEqual(stagesFor('working', 'reframe').map(({ id, state }) => ({ id, state })), [
-    { id: 'reframe', state: 'active' },
-    { id: 'sharpen', state: 'pending' },
+test('tidy shows a single running, done, or failed state without inventing stages', () => {
+  assert.deepEqual(stagesFor('working', 'tidy').map((stage) => stage.name), ['整理'])
+  assert.deepEqual(stagesFor('working', 'tidy').map(({ id, state }) => ({ id, state })), [
+    { id: 'tidy', state: 'active' },
   ])
-  assert.deepEqual(stagesFor('working', 'sharpen').map(({ id, state }) => ({ id, state })), [
-    { id: 'reframe', state: 'done' },
-    { id: 'sharpen', state: 'active' },
-  ])
-  assert.deepEqual(stagesFor('done', 'sharpen').map((state) => state.state), ['done', 'done'])
-  assert.deepEqual(stagesFor('error', 'reframe').map((state) => state.state), ['error', 'pending'])
-  assert.deepEqual(stagesFor('error', 'sharpen').map((state) => state.state), ['done', 'error'])
+  assert.deepEqual(stagesFor('done', 'tidy').map((state) => state.state), ['done'])
+  assert.deepEqual(stagesFor('error', 'tidy').map((state) => state.state), ['error'])
 })
 
 test('send keys accept Enter and Ctrl/Meta+Enter but never Shift+Enter, AltGraph, or an IME composition', () => {
@@ -142,10 +136,9 @@ test('send keys accept Enter and Ctrl/Meta+Enter but never Shift+Enter, AltGraph
   assert.equal(classifySendKey(key({ key: 'a', code: 'KeyA' })), false)
 })
 
-test('NDJSON progress is decoded across arbitrary chunk boundaries and reports each phase', async () => {
+test('NDJSON progress is decoded across arbitrary chunk boundaries and reports the tidy phase', async () => {
   const raw = [
-    JSON.stringify({ type: 'phase', phase: 'reframe' }),
-    JSON.stringify({ type: 'phase', phase: 'sharpen' }),
+    JSON.stringify({ type: 'phase', phase: 'tidy' }),
     JSON.stringify({ type: 'result', text: '最终稿，保留排版。\n第二行' }),
   ].join('\n')
   const bytes = new TextEncoder().encode(raw)
@@ -155,12 +148,12 @@ test('NDJSON progress is decoded across arbitrary chunk boundaries and reports e
   const phases = []
   const result = await consumeProgress(streamResponse(chunks), (phase) => phases.push(phase))
   assert.equal(result, '最终稿，保留排版。\n第二行')
-  assert.deepEqual(phases, ['reframe', 'sharpen'])
+  assert.deepEqual(phases, ['tidy'])
 })
 
 test('NDJSON accepts a final line without a newline and ignores blank separator lines', async () => {
   const result = await consumeProgress(eventResponse([
-    JSON.stringify({ type: 'phase', phase: 'reframe' }),
+    JSON.stringify({ type: 'phase', phase: 'tidy' }),
     '',
     JSON.stringify({ type: 'result', text: '最终稿' }),
   ]))
@@ -169,16 +162,16 @@ test('NDJSON accepts a final line without a newline and ignores blank separator 
 
 test('NDJSON keeps server error messages and rejects half-open streams with no result', async () => {
   await assert.rejects(
-    consumeProgress(eventResponse([{ type: 'phase', phase: 'reframe' }, { type: 'error', message: '模型拒绝了这次请求' }])),
+    consumeProgress(eventResponse([{ type: 'phase', phase: 'tidy' }, { type: 'error', message: '模型拒绝了这次请求' }])),
     /模型拒绝了这次请求/,
   )
   await assert.rejects(
-    consumeProgress(eventResponse([{ type: 'phase', phase: 'reframe' }])),
+    consumeProgress(eventResponse([{ type: 'phase', phase: 'tidy' }])),
     /没有返回最终稿/,
   )
   await assert.rejects(
     consumeProgress(eventResponse([{ type: 'error' }])),
-    /术语化失败/,
+    /整理失败/,
   )
 })
 
@@ -223,10 +216,10 @@ test('the request body includes images when present and keeps text-only requests
   try {
     const image = { type: 'image', mediaType: 'image/png', data: 'AA==', name: '界面.png' }
     assert.equal(
-      await requestTerminologize('请参考图片。', [image], new AbortController().signal, undefined, 'session-a'),
+      await requestTerminologize('请参考图片。', [image], new AbortController().signal),
       '最终稿',
     )
-    assert.deepEqual(bodies[0], { text: '请参考图片。', sessionId: 'session-a', images: [image] })
+    assert.deepEqual(bodies[0], { text: '请参考图片。', images: [image] })
     assert.equal(await requestTerminologize('纯文字。', [], new AbortController().signal), '最终稿')
     assert.deepEqual(bodies[1], { text: '纯文字。' })
   } finally {
@@ -234,8 +227,8 @@ test('the request body includes images when present and keeps text-only requests
   }
 })
 
-test('progress context events carry selected history counts and format the dialog summary', async () => {
-  const contexts = []
+test('tidy ignores legacy context events and only reports the tidy phase', async () => {
+  const phases = []
   const originalFetch = globalThis.fetch
   globalThis.fetch = async () => eventResponse([
     {
@@ -250,8 +243,7 @@ test('progress context events carry selected history counts and format the dialo
         imageOmission: 'provider',
       },
     },
-    { type: 'phase', phase: 'reframe' },
-    { type: 'phase', phase: 'sharpen' },
+    { type: 'phase', phase: 'tidy' },
     { type: 'result', text: '最终稿' },
   ])
   try {
@@ -259,43 +251,10 @@ test('progress context events carry selected history counts and format the dialo
       '请补充缩写。',
       [],
       new AbortController().signal,
-      undefined,
-      'session-a',
-      (history) => contexts.push(history),
+      (phase) => phases.push(phase),
     )
     assert.equal(finalText, '最终稿')
-    assert.deepEqual(contexts, [{
-      messages: 5,
-      images: 1,
-      recentTurns: 2,
-      relevantTurns: 1,
-      summary: 1,
-      omittedImages: 2,
-      imageOmission: 'provider',
-    }])
-    assert.equal(
-      historySummary({
-        messages: 5,
-        images: 1,
-        recentTurns: 2,
-        relevantTurns: 1,
-        summary: 1,
-        omittedImages: 2,
-        imageOmission: 'provider',
-      }),
-      '本次会参考当前会话中 5 条历史消息（含最近 2 轮与 1 轮相关旧消息，含 1 张历史图片），以及较早会话的自动压缩摘要。另有 2 张历史图片未附带（当前模型或提供方的图片限制）。',
-    )
-    assert.equal(
-      historySummary({ messages: 2, images: 0, recentTurns: 1, relevantTurns: 0, summary: 0, omittedImages: 1, imageOmission: 'model' }),
-      '本次会参考当前会话中 2 条历史消息（含最近 1 轮）。另有 1 张历史图片未附带（当前术语化模型不支持或未确认支持图片）。',
-    )
-    assert.equal(
-      historySummary({ messages: 0, images: 0, recentTurns: 0, relevantTurns: 0, summary: 1, omittedImages: 0 }),
-      '本次会参考当前会话中较早会话的自动压缩摘要。',
-    )
-    assert.equal(historySummary({ messages: 4, images: 1 }), '本次会参考当前会话中 4 条相关历史消息（含 1 张历史图片）。')
-    assert.equal(historySummary({ messages: 2, images: 0 }), '本次会参考当前会话中 2 条相关历史消息。')
-    assert.equal(historySummary(null), '')
+    assert.deepEqual(phases, ['tidy'])
   } finally {
     globalThis.fetch = originalFetch
   }
@@ -488,5 +447,82 @@ test('settings page shows provider and model directory failures returned by the 
     assert.match(text, /当前生效：Model A · Provider A · 推理强度 high/)
   } finally {
     globalThis.fetch = originalFetch
+  }
+})
+
+function findTreeNode(node, predicate) {
+  if (!node || typeof node !== 'object') return null
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findTreeNode(child, predicate)
+      if (found) return found
+    }
+    return null
+  }
+  if (predicate(node)) return node
+  for (const child of node.children ?? []) {
+    const found = findTreeNode(child, predicate)
+    if (found) return found
+  }
+  return null
+}
+
+test('accepting a tidy result only fills the composer draft and never submits it', async () => {
+  const originalFetch = globalThis.fetch
+  const originalDocument = globalThis.document
+  const hooks = createHookRuntime()
+  const tested = definition.factory((name) => {
+    if (name === 'react') return hooks.React
+    if (name === 'react-dom') return { createPortal: (node) => node }
+    if (name === '@deepseek-ai/dsh-client-ui-primitives/client') return { Button: 'button' }
+    return {}
+  })
+  const state = {
+    phase: 'plain',
+    draft: '原始草稿：把这件事说清楚。',
+    draftRev: 7,
+    attachmentIds: [],
+    occurrences: [],
+  }
+  const calls = []
+  const setDraft = []
+  globalThis.fetch = async () => eventResponse([
+    { type: 'phase', phase: 'tidy' },
+    { type: 'result', text: '整理后的草稿：保留原目标与范围。' },
+  ])
+  globalThis.document = {
+    querySelector: () => null,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }
+  try {
+    hooks.mount(() => tested.__test.TerminologizeControl({
+      useInput: (selector) => selector(state),
+      inputActions: {
+        setDraft: (value) => setDraft.push(value),
+        submit: () => calls.push('submit'),
+      },
+      sessionId: 'session-a',
+      resolveDraftAttachments: () => [],
+      serializeDraftAttachments: async () => ({ attachments: [] }),
+    }))
+    const trigger = findTreeNode(hooks.latest(), (node) => node.props && node.props['data-auraf-terminologize-button'] !== undefined)
+    assert.ok(trigger, 'tidy trigger was not rendered')
+    assert.equal(trigger.props['aria-label'], '整理')
+    trigger.props.onClick()
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    const accept = findTreeNode(hooks.latest(), (node) => node.props && node.props['data-auraf-terminologize-action'] === 'accept')
+    assert.ok(accept, 'tidy accept button was not rendered after completion')
+    assert.equal(accept.props.disabled, false)
+    assert.equal(treeText(accept), '填入输入框')
+    accept.props.onClick()
+    assert.deepEqual(setDraft, ['整理后的草稿：保留原目标与范围。'])
+    assert.deepEqual(calls, [])
+    const after = findTreeNode(hooks.latest(), (node) => node.props && node.props['data-auraf-terminologize-action'] === 'accept')
+    assert.equal(after, null, 'the dialog should close after filling the draft')
+  } finally {
+    globalThis.fetch = originalFetch
+    if (originalDocument === undefined) delete globalThis.document
+    else globalThis.document = originalDocument
   }
 })

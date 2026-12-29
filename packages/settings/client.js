@@ -109,6 +109,10 @@ window.__ModuleLoader__.load({
       React.useEffect(() => prefs.subscribe(setPrefsState), [prefs])
       const motionOn = prefsState.motion !== false
       const soundOn = prefsState.sound !== false
+      const prefillOn = prefsState.prefillEnabled !== false
+      const tidyOn = prefsState.tidyEnabled !== false
+      const alignmentOn = prefsState.alignmentEnabled !== false
+      const notesOn = prefsState.notesEnabled !== false
       const soundVolume = Number.isInteger(prefsState.soundVolume) ? prefsState.soundVolume : 60
       const soundAvailable = Boolean(sounds && typeof sounds.supported === 'function' && sounds.supported())
       const canPreview = soundAvailable && soundVolume > 0
@@ -182,6 +186,41 @@ window.__ModuleLoader__.load({
               h('span', { className: 'auraf-set-position', 'aria-live': 'polite' }, String(layers)),
               h('button', { type: 'button', className: 'auraf-set-btn', disabled: layers >= 8, 'aria-label': '增加纸叠厚度', onClick: () => prefs.set({ railLayers: layers + 1 }) }, '＋'),
             ),
+          ),
+        ),
+        h('section', { className: 'auraf-set-sec', 'aria-labelledby': 'auraf-input-title' },
+          h('h2', { id: 'auraf-input-title' }, '输入层'),
+          h('p', { className: 'auraf-set-lede' }, '输入层的「整理」「预填」「对齐」可以分别开关，互不影响。关闭后对应入口不再出现或不再请求；重新打开立即恢复。'),
+          h('div', { className: 'auraf-set-row' },
+            h('div', { className: 'auraf-set-copy' },
+              h('div', { className: 'auraf-set-label' }, '整理'),
+              h('div', { className: 'auraf-set-hint' }, '默认开启。输入框有草稿时在工具栏显示「整理」；点击后打开弹窗，可编辑结果并填入输入框，不自动发送。'),
+            ),
+            h(Switch, { checked: tidyOn, motionOn, label: '整理', onChange: (next) => prefs.set({ tidyEnabled: next }) }),
+          ),
+          h('div', { className: 'auraf-set-row' },
+            h('div', { className: 'auraf-set-copy' },
+              h('div', { className: 'auraf-set-label' }, '预填下一句'),
+              h('div', { className: 'auraf-set-hint' }, '默认开启。开启后只读取上一轮问答的必要内容，在输入框下方显示一条模型推测；接受、忽略与换一条使用图标按钮，不自动发送，不读取工作区笔记或完整历史，不写笔记。模型与推理强度可在设置页「预填」中单独选择，默认跟随共享默认模型。'),
+            ),
+            h(Switch, { checked: prefillOn, motionOn, label: '预填下一句', onChange: (next) => prefs.set({ prefillEnabled: next }) }),
+          ),
+          h('div', { className: 'auraf-set-row' },
+            h('div', { className: 'auraf-set-copy' },
+              h('div', { className: 'auraf-set-label' }, '对齐'),
+              h('div', { className: 'auraf-set-hint' }, '默认开启。输入区保留「对齐」入口，无草稿时也可从空开始；抽屉、阶段与问题在本次运行内存在，成稿只填入输入框，不自动发送。'),
+            ),
+            h(Switch, { checked: alignmentOn, motionOn, label: '对齐', onChange: (next) => prefs.set({ alignmentEnabled: next }) }),
+          ),
+        ),
+        h('section', { className: 'auraf-set-sec', 'aria-labelledby': 'auraf-workspace-title' },
+          h('h2', { id: 'auraf-workspace-title' }, '工作区'),
+          h('div', { className: 'auraf-set-row' },
+            h('div', { className: 'auraf-set-copy' },
+              h('div', { className: 'auraf-set-label' }, '工作区笔记'),
+              h('div', { className: 'auraf-set-hint' }, '默认开启。笔记保存在工作区目录内，不自动进入主 Agent 上下文；关闭后隐藏侧栏「笔记」入口，已保存内容不受影响。'),
+            ),
+            h(Switch, { checked: notesOn, motionOn, label: '工作区笔记', onChange: (next) => prefs.set({ notesEnabled: next }) }),
           ),
         ),
         h('section', { className: 'auraf-set-sec', 'aria-labelledby': 'auraf-sound-title' },
@@ -267,11 +306,12 @@ window.__ModuleLoader__.load({
               h('div', null, h('span', null, '阅读字形'), h('span', { 'data-diagnostic': 'fonts' }, conversationFontReport())),
               h('div', null, h('span', null, '动效'), h('span', null, motionOn ? '轻动效开启' : '仅保留必要的即时状态变化')),
               h('div', null, h('span', null, '提示音'), h('span', { 'data-diagnostic': 'sound' }, soundAvailable ? (soundOn ? '开启 · ' + soundVolume + '%' : '关闭') : 'Web Audio 不可用')),
+              h('div', null, h('span', null, '预填'), h('span', { 'data-diagnostic': 'prefill' }, prefillOn ? '开启' : '关闭')),
               h('div', null, h('span', null, '智能体'), h('span', null, '过程折叠由官方工作详情决定 · 无独立审查')),
             ),
           ),
         ),
-        h('div', { className: 'auraf-set-foot' }, '这些偏好只影响这台设备上的阅读界面，不会改写官方模型、工具或会话数据。'),
+        h('div', { className: 'auraf-set-foot' }, '这些偏好只影响这台设备上的界面与输入辅助，不会改写官方模型、工具或会话数据。'),
       )
     }
 

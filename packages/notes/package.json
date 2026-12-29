@@ -1,0 +1,29 @@
+{
+  "name": "@aurafolio/notes",
+  "version": "0.1.0",
+  "engines": {
+    "dsh": "0.4.0-rc.1"
+  },
+  "private": true,
+  "type": "module",
+  "description": "AuraFolio workspace notes: native structured note model with stable ids, tree order, cross-branch relations, term nodes, sources and workspace-scoped durable storage.",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib",
+    "locale/*.json",
+    "docs",
+    "icon.svg"
+  ],
+  "dsh": {
+    "client": {
+      "platform": "web"
+    }
+  }
+}

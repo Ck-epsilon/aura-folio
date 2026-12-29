@@ -1,0 +1,30 @@
+{
+  "name": "@aurafolio/alignment",
+  "version": "0.1.0",
+  "engines": {
+    "dsh": "0.4.0-rc.1"
+  },
+  "private": true,
+  "type": "module",
+  "description": "AuraFolio alignment: workspace-level five-stage intent alignment with controlled web research, structured questions, temporary in-memory state, core terms written to workspace notes, and a final draft filled into the composer.",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "prompts.js",
+    "lib",
+    "locale/*.json",
+    "docs",
+    "icon.svg"
+  ],
+  "dsh": {
+    "client": {
+      "platform": "web"
+    }
+  }
+}

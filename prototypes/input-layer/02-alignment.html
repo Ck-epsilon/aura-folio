@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Folio 输入层原型 · 对齐右侧抽屉</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body data-prototype-page="alignment">
+    <header class="prototype-bar">
+      <div class="prototype-brand">Folio Input Layer</div>
+      <span class="prototype-badge">原型 · 示例数据</span>
+      <nav class="proto-nav" aria-label="原型页面">
+        <a href="01-composer.html">01 输入区 · 整理 · 预填</a>
+        <a href="02-alignment.html" aria-current="page">02 对齐抽屉</a>
+        <a href="03-notes.html">03 工作区笔记</a>
+      </nav>
+      <div class="proto-actions">
+        <button type="button" class="proto-btn" data-annot-action="copy">复制全部标注</button>
+        <button type="button" class="proto-btn" data-annot-action="toggle-markers">隐藏界面标记</button>
+      </div>
+    </header>
+
+    <div class="mock-app with-drawer">
+      <aside class="side" aria-label="工作区侧栏（模拟）">
+        <div class="side-brand">
+          <div class="side-brand-mark" aria-hidden="true">f</div>
+          <div class="side-brand-copy"><strong>Folio</strong><span>0.3.7 · workspace prototype</span></div>
+        </div>
+        <div class="workspace-head">
+          <div class="workspace-head-row">
+            <strong>aura-folio</strong>
+            <a class="side-entry" href="03-notes.html">笔记</a>
+          </div>
+          <small>E:\aura\aura-folio</small>
+        </div>
+        <div class="side-section-label">会话</div>
+        <div class="side-sessions">
+          <button type="button" class="side-session active">意图对齐与输入层能力</button>
+          <button type="button" class="side-session">术语化重构讨论</button>
+          <button type="button" class="side-session">发布检查 0.3.7</button>
+        </div>
+        <div class="side-footer">
+          <span class="side-section-label">工作区面板</span>
+          <a class="side-panellist" href="#"><span class="dot"></span>交接与规则</a>
+          <a class="side-panellist" href="03-notes.html"><span class="dot" style="background: var(--brass)"></span>笔记</a>
+        </div>
+      </aside>
+
+      <main class="main">
+        <div class="chat-top">
+          <div>
+            <h1>意图对齐与输入层能力</h1>
+            <small>aura-folio · 当前会话 · 示例对话</small>
+          </div>
+          <span class="prototype-badge">对齐抽屉在右 · 不写入本会话历史</span>
+        </div>
+        <div class="chat-surface" aria-label="示例对话">
+          <div class="msg user">
+            <span class="msg-label">你</span>
+            <div class="msg-body"><p>给 Folio 加一个“对齐”流程：从一句话方向出发，通过领域测绘、术语提炼和反向提问，最后给我一份可以填入输入框的完整任务稿。</p></div>
+          </div>
+          <div class="msg assistant">
+            <span class="msg-label">Folio</span>
+            <div class="msg-body"><p>我在右侧打开了工作区级的对齐抽屉。你可以随时在输入框里改起点草稿，也可以直接在抽屉里补充回答；这里生成的问答不会写进当前会话。</p></div>
+          </div>
+        </div>
+        <div class="composer-wrap">
+          <div class="composer-card">
+            <label class="composer-label" for="alignComposer">当前会话输入框（填入目标）</label>
+            <textarea id="alignComposer" rows="2" placeholder="这里会接收成稿…">给 Folio 加一个“对齐”流程：从一句话方向出发，通过领域测绘、术语提炼和反向提问，最后给我一份可以填入输入框的完整任务稿。</textarea>
+            <div class="composer-toolbar">
+              <button type="button" class="tool-btn">整理</button>
+              <button type="button" class="tool-btn primary" aria-pressed="true">对齐</button>
+              <span class="composer-meta">对齐将替换这里已有的草稿（需确认）</span>
+            </div>
+          </div>
+          <div class="prefill-note">填入后由你编辑并自行发送；原型不会真的发送。</div>
+        </div>
+      </main>
+
+      <aside class="drawer" aria-label="对齐抽屉（模拟）">
+        <div class="drawer-head has-marker">
+          <div class="drawer-kicker">工作区 · Aura Folio · 临时对齐状态</div>
+          <div class="drawer-title-row">
+            <h2>对齐 <span class="ann-marker" data-ann="B2">B2</span></h2>
+            <button type="button" class="drawer-close" id="alignClose">关闭 × <span class="ann-marker" data-ann="B8">B8</span></button>
+          </div>
+          <p class="drawer-sub">模型驱动的五阶段，不是逐页向导。这里只保存本次对齐的临时状态；术语会写入工作区笔记。</p>
+        </div>
+
+        <div style="padding: 9px 16px 0">
+          <div class="term-strip has-marker" style="margin-bottom: 8px">
+            <span>起点：<strong>当前输入框草稿</strong> · 可随时在输入框修改</span>
+            <button type="button" class="prefill-btn">用空起点</button>
+            <span class="ann-marker" data-ann="B1">B1</span>
+          </div>
+          <div class="state-switch" aria-label="原型演示控件（不是产品界面）">
+            <span class="state-switch-label">原型演示阶段</span>
+            <button type="button" class="state-chip" data-align-stage="1" aria-pressed="true">1 领域测绘</button>
+            <button type="button" class="state-chip" data-align-stage="2" aria-pressed="false">2 术语提炼</button>
+            <button type="button" class="state-chip" data-align-stage="3" aria-pressed="false">3 问题重构</button>
+            <button type="button" class="state-chip" data-align-stage="4" aria-pressed="false">4 反向对齐</button>
+            <button type="button" class="state-chip" data-align-stage="5" aria-pressed="false">5 成稿收敛</button>
+          </div>
+        </div>
+
+        <div class="stage-rail has-marker" id="stageRail" role="list" aria-label="对齐阶段状态（只读）">
+          <div class="stage-cell current" data-stage-cell="1"><span class="num">01</span>领域测绘</div>
+          <div class="stage-cell" data-stage-cell="2"><span class="num">02</span>术语提炼</div>
+          <div class="stage-cell" data-stage-cell="3"><span class="num">03</span>问题重构</div>
+          <div class="stage-cell" data-stage-cell="4"><span class="num">04</span>反向对齐</div>
+          <div class="stage-cell" data-stage-cell="5"><span class="num">05</span>成稿收敛</div>
+          <span class="ann-marker" data-ann="B3">B3</span>
+        </div>
+
+        <div class="drawer-scroll">
+          <section data-align-stage="1">
+            <div class="drawer-block">
+              <h3>起点与领域假设</h3>
+              <p>你要的是 Folio 输入层里的工作区级“对齐”能力。它至少牵涉：输入层交互、模型多轮问答、工作区笔记/术语、DSH 会话边界。下列假设会随你的回答调整。</p>
+              <ul>
+                <li>首版优先服务桌面 Folio，暂不承诺手机端完整编辑；</li>
+                <li>领域包括 AI 协作工具的输入设计、结构化笔记与思维导图、软件需求澄清；</li>
+                <li>对齐不进入主 Agent 会话历史，也不把完整笔记库注入主 Agent。</li>
+              </ul>
+            </div>
+            <div class="drawer-block">
+              <h3>影响决策的关键维度</h3>
+              <ul>
+                <li>谁能修改对齐过程里的术语与笔记：只读、用户确认后写、还是模型自动写；</li>
+                <li>问题框架是“从零开始的新功能设计”，还是“给现有输入层做增量改造”；</li>
+                <li>首版范围是否包含 XMind 往返、协作与多端。</li>
+              </ul>
+            </div>
+            <div class="drawer-block has-marker">
+              <h3>已核实的公开事实与来源 <span class="ann-marker" data-ann="B5">B5</span></h3>
+              <p>模型只在需要时检索并核对；下面两条只是样张，不是本原型真的去联网查过。</p>
+              <div class="source-chips">
+                <div class="source-chip"><code>01</code><a href="#" onclick="return false">XMind 官方文件格式说明（示例）</a><span class="status">已核实</span></div>
+                <div class="source-chip"><code>02</code><a href="#" onclick="return false">DeepSeek Harness 插件文档（示例）</a><span class="status">已核实</span></div>
+              </div>
+              <button type="button" class="prefill-btn" style="margin-top: 7px">查看全部 4 条依据</button>
+            </div>
+            <div class="drawer-block">
+              <h3>尚未核实（不会伪装成用户偏好）</h3>
+              <ul>
+                <li>团队是否有 XMind 实际双端同时编辑需求；</li>
+                <li>是否已有现成的工作区笔记文件约定。</li>
+              </ul>
+            </div>
+          </section>
+
+          <section data-align-stage="2" hidden>
+            <div class="drawer-block">
+              <h3>术语提炼</h3>
+              <p>只选出会直接影响目标、约束或验收的概念；每个工作区/领域最多 10 条。下面的候选术语按来源与状态先写入工作区笔记，后续你可以编辑。</p>
+            </div>
+            <div class="drawer-block has-marker">
+              <h3>已写入工作区笔记 · 3 / 10 <span class="ann-marker" data-ann="B6">B6</span></h3>
+              <div class="term-strip">
+                <strong>术语节点</strong>
+                <span>来源与状态随节点保存；可在笔记中继续编辑</span>
+              </div>
+              <ul class="term-list">
+                <li><b>整理</b> 只清晰化已有草稿，不扩广度。<code>本次对齐 · 已确认</code></li>
+                <li><b>对齐</b> 工作区级、独立于 DSH 会话的多轮收敛流程。<code>本次对齐 · 已确认</code></li>
+                <li><b>术语节点</b> 工作区笔记中的一种节点类型，带来源与状态。<code>模型知识 · 未核实</code></li>
+              </ul>
+              <button type="button" class="prefill-btn" style="margin-top: 7px">在笔记中查看这些术语</button>
+            </div>
+            <div class="drawer-block">
+              <h3>下一步检查</h3>
+              <p>会影响目标、约束或验收的概念都有定义或明确标为未核实了吗？模型不会把“可公开查询的定义”丢给你回答。</p>
+            </div>
+          </section>
+
+          <section data-align-stage="3" hidden>
+            <div class="drawer-block">
+              <h3>推荐的问题框架</h3>
+              <p>“先给 Folio 的工作区输入层做一个独立的对齐与笔记最小闭环，让用户能把一句模糊方向收敛成可发送的输入稿，同时只把必要核心术语留在可编辑的工作区笔记里。”</p>
+              <ul>
+                <li>范围：输入区入口、对齐抽屉、术语入笔记、成稿填入输入框；</li>
+                <li>非目标：DSH 执行内部细节、自动化验收测试设计、完整长期记忆系统；</li>
+                <li>备选框架：先做笔记编辑器，再做对齐；或先做整理/预填，后做对齐。</li>
+              </ul>
+            </div>
+            <div class="question-card has-marker">
+              <h3>这一轮的对齐，最想先收敛哪一项？</h3>
+              <p class="why">这件事会改变首版交付边界。模型推荐先做最小闭环，但不会替你决定；选择后会更新后续问题。</p>
+              <div class="option-list" role="radiogroup" aria-label="选择首版范围">
+                <label class="option">
+                  <input type="radio" name="alignScope" />
+                  <span><strong>A · 输入层闭环<span class="rec">推荐</span></strong><span>整理、预填、对齐入口、术语入笔记与成稿填入一起交付，笔记编辑器只做最小可编辑版。</span></span>
+                </label>
+                <label class="option">
+                  <input type="radio" name="alignScope" />
+                  <span><strong>B · 先把笔记编辑器做完整</strong><span>先交付树/导图/关系编辑与 .xmind 交换，再接对齐抽屉；首版对齐延后。</span></span>
+                </label>
+                <label class="option">
+                  <input type="radio" name="alignScope" />
+                  <span><strong>C · 只做对齐抽屉</strong><span>先把五阶段和问题交互做出来，术语暂时只显示不入笔记。</span></span>
+                </label>
+                <label class="option">
+                  <input type="radio" name="alignScope" />
+                  <span><strong>其他（请填写）</strong><span>写出你想要的边界或优先级。</span></span>
+                </label>
+              </div>
+              <input type="text" class="other-input" placeholder="其他 / 补充说明（原型不保存）" aria-label="其他首版范围说明" />
+              <div class="modal-actions" style="margin-top: 9px">
+                <button type="button" class="btn quiet">不知道，先调查</button>
+                <button type="button" class="btn primary">提交这一答</button>
+              </div>
+              <span class="ann-marker" data-ann="B4" style="position: absolute; right: -7px; top: -8px">B4</span>
+            </div>
+          </section>
+
+          <section data-align-stage="4" hidden>
+            <div class="drawer-block has-marker">
+              <h3>反向对齐 · 临时确认清单 <span class="ann-marker" data-ann="B7">B7</span></h3>
+              <p>每项显示已确认、显式假设或待定；模型推荐不是用户决定，未解决事项不会被写成已确认。</p>
+              <div class="confirm-grid">
+                <div class="confirm-item"><span>目标：输入层最小闭环</span><span class="flag">已确认</span></div>
+                <div class="confirm-item pending"><span>私有事实：现有工作区笔记格式</span><span class="flag">待定</span></div>
+                <div class="confirm-item"><span>约束：不改 AGENTS.md</span><span class="flag">已确认</span></div>
+                <div class="confirm-item"><span>非目标：完整长期记忆</span><span class="flag">已确认</span></div>
+                <div class="confirm-item pending"><span>授权：对齐可写工作区笔记</span><span class="flag">显式假设</span></div>
+                <div class="confirm-item"><span>验收：可填入输入框</span><span class="flag">已确认</span></div>
+                <div class="confirm-item"><span>偏好：模型跟随共享默认</span><span class="flag">显式假设</span></div>
+                <div class="confirm-item pending"><span>首版是否含 .xmind</span><span class="flag">待定</span></div>
+              </div>
+            </div>
+            <div class="question-card">
+              <h3>“对齐可以写入工作区笔记”这项授权，你希望怎么给？</h3>
+              <p class="why">这会影响术语何时落盘、能否在笔记里继续编辑；没有你的授权，模型不会把术语写成已确认。</p>
+              <div class="option-list" role="radiogroup" aria-label="笔记写入授权">
+                <label class="option">
+                  <input type="radio" name="noteAuth" />
+                  <span><strong>A · 每次对齐确认后写入<span class="rec">推荐</span></strong><span>术语提炼完成先显示候选，你在反向对齐时确认后一次性写入笔记。</span></span>
+                </label>
+                <label class="option">
+                  <input type="radio" name="noteAuth" />
+                  <span><strong>B · 提炼完立即写入</strong><span>候选术语带来源和状态立刻进入笔记，后续再改；不需要单独授权。</span></span>
+                </label>
+                <label class="option">
+                  <input type="radio" name="noteAuth" />
+                  <span><strong>C · 只读，不自动写笔记</strong><span>术语只在对齐抽屉里展示，需要用户手动复制到笔记。</span></span>
+                </label>
+              </div>
+              <input type="text" class="other-input" placeholder="其他 / 先调查（原型不保存）" aria-label="笔记写入授权的其他说明" />
+              <div class="modal-actions" style="margin-top: 9px">
+                <button type="button" class="btn quiet">不知道，先调查</button>
+                <button type="button" class="btn primary">提交这一答</button>
+              </div>
+            </div>
+          </section>
+
+          <section data-align-stage="5" hidden>
+            <div class="drawer-block">
+              <h3>成稿收敛</h3>
+              <p>只整理和补全已确认内容；下面是一份自包含的最终输入稿，可直接填入当前输入框继续编辑。不包含自动化测试设计或对齐记录。</p>
+            </div>
+            <div class="final-draft has-marker">
+              <h3>最终输入稿</h3>
+              <p class="draft-text">在 Folio 的输入层里增加“对齐”能力：它是以工作区为单位的独立流程，从一句话或现有草稿出发，通过领域测绘、术语提炼、问题重构和反向对齐，收敛成一份最终输入稿。
+
+范围：输入区工具栏的“对齐”入口、工作区级右侧抽屉、五阶段模型驱动流程、把核心术语写入工作区笔记、成稿“填入输入框”。整理只处理已有草稿且不扩广度；预填是独立可关闭的第二行建议（默认关闭）。
+非目标：不写 AGENTS.md、不把笔记库或对齐过程注入主 Agent、不承诺首版 XMind 双向实时编辑。
+约束：对齐问答与确认状态只在本次对齐期间存在；笔记由用户编辑和保留；外部来源保存真实链接与支持的具体说法。
+验收条件：用户可以从空起点或草稿开始对齐，回答选择题后得到确认清单，并可把最终输入稿填入输入框继续编辑；核心术语保持为工作区笔记中的可编辑术语节点。</p>
+              <span class="ann-marker" data-ann="B9" style="position: absolute; right: -7px; top: -8px">B9</span>
+            </div>
+            <div class="drawer-block">
+              <h3>边界与限制</h3>
+              <ul>
+                <li>模型知识、未核实项会保持标注；不会冒充用户已确认。</li>
+                <li>对齐使用共享默认模型（原型假设，见 B10）。</li>
+              </ul>
+            </div>
+          </section>
+        </div>
+
+        <div class="drawer-foot has-marker">
+          <span class="hint" id="alignFootHint">模型可自行推进；只有真正需要私有事实、偏好、授权或取舍时才提问。</span>
+          <span class="ann-marker" data-ann="B10">B10</span>
+          <div class="drawer-actions">
+            <button type="button" class="btn danger" id="alignStop">停止对齐 <span class="ann-marker" data-ann="B8">B8</span></button>
+            <button type="button" class="btn quiet">重新开始</button>
+            <button type="button" class="btn primary" id="alignFill" disabled>填入输入框</button>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <section class="annotation-panel" id="annotationPanel" aria-labelledby="annTitle"></section>
+
+    <div class="prototype-note">原型边界：所有数据为示例，不连接 Folio 后端、DSH 或真实模型；阶段切换和“填入输入框”只演示交互，不会真的修改输入框或磁盘。</div>
+
+    <script src="annotations.js"></script>
+    <script src="nav.js"></script>
+    <script>
+      (function () {
+        var chips = document.querySelectorAll('.state-switch [data-align-stage]')
+        var sections = document.querySelectorAll('.drawer-scroll [data-align-stage]')
+        var cells = document.querySelectorAll('[data-stage-cell]')
+        var fillBtn = document.getElementById('alignFill')
+        var hint = document.getElementById('alignFootHint')
+        var current = '1'
+
+        function setStage(stage) {
+          current = String(stage)
+          chips.forEach(function (c) { c.setAttribute('aria-pressed', String(c.getAttribute('data-align-stage') === current)) })
+          sections.forEach(function (s) { s.hidden = s.getAttribute('data-align-stage') !== current })
+          cells.forEach(function (cell) {
+            var n = Number(cell.getAttribute('data-stage-cell'))
+            cell.classList.toggle('current', n === Number(current))
+            cell.classList.toggle('done', n < Number(current))
+          })
+          fillBtn.disabled = current !== '5'
+          hint.textContent = current === '5'
+            ? '成稿已自包含；填入后由你在输入框编辑并自行发送。原型演示不会真的改输入框。'
+            : '模型可自行推进；只有真正需要私有事实、偏好、授权或取舍时才提问。'
+        }
+        chips.forEach(function (c) { c.addEventListener('click', function () { setStage(c.getAttribute('data-align-stage')) }) })
+
+        document.getElementById('alignFill').addEventListener('click', function () {
+          var draft = document.querySelector('section[data-align-stage="5"] .draft-text').textContent
+          var composer = document.getElementById('alignComposer')
+          if (composer.value.trim()) {
+            if (!window.confirm('当前输入框已有草稿。用最终输入稿替换它并关闭对齐抽屉？（原型演示）')) return
+          }
+          composer.value = draft
+          composer.focus()
+          hint.textContent = '已填入当前输入框（原型演示）——实际使用时会关闭对齐抽屉，由你继续编辑并自行发送。'
+          fillBtn.textContent = '已填入 ✓'
+          setTimeout(function () { fillBtn.textContent = '填入输入框' }, 1800)
+        })
+
+        document.getElementById('alignStop').addEventListener('click', function () {
+          window.alert('停止对齐：领域图、问答与确认状态会丢弃；已写入笔记的术语保留。（原型演示）')
+        })
+        document.getElementById('alignClose').addEventListener('click', function () {
+          window.alert('关闭对齐：会提示将丢失本次未完成的领域图、问答与确认状态；已写入笔记的术语保留。（原型演示）')
+        })
+        setStage('1')
+      })()
+    </script>
+  </body>
+</html>

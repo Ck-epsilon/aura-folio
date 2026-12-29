@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Prefill",
+    "description": "A second-line composer suggestion, on by default: reads only the latest user/assistant exchange and guesses the user's likely next question. It shows one item marked as a model guess, with icon buttons to accept, ignore or refresh. Accepting only replaces an empty draft; it never auto-sends and does not read workspace notes or full history. Model and reasoning effort can be set separately under Settings → Prefill, following the shared default model by default."
+  }
+}

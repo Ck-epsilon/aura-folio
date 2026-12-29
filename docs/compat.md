@@ -4,12 +4,15 @@
 `docs/upgrade-guide/v<旧版本>/` 条目。
 
 > 这张表按**代码实际注册的槽位**维护，不按设计文档。2026-12-23 加入 `terminologize`、2026-12-27 再为它加入自己的
-> 设置页后，本表覆盖 **9 个不同槽位**（`settings.section` 由 `@aurafolio/settings` 与 `@aurafolio/terminologize`
-> 各注册一次，`main`、`sidebar.panellist`、`conversation.session.header.actions` 各有多个注册点）；
-> 其余槽位仍是 2026-12-14 的校验。旧表写的 `conversation.composer.dock` **从未注册**（只留在 theme 的
-> DETAIL.md 文案里）；旧表把 `openSession` / `formatRelative` 当成标准 prop，实际
+> 设置页、2026-12-29 加入 `prefill` 并按用户标注完成 `terminologize` / `prefill` / `alignment` / `notes` 后，本表覆盖
+> `settings.section`、`main`、`sidebar.panellist`、`sidebar.workspaces.header.action`、`conversation.input.left`、
+> `conversation.composer.dock` 等槽位；`settings.section` 由 `@aurafolio/settings` 与 `@aurafolio/terminologize`、`@aurafolio/prefill`、
+> `@aurafolio/alignment` 四个包注册，`main`、`sidebar.panellist`、`sidebar.workspaces.header.action`、
+> `conversation.session.header.actions` 各有多个注册点；其余槽位仍是 2026-12-14 的校验。旧表写的 `conversation.composer.dock` 在 2026-12-29 前从未注册，现在只由 `@aurafolio/prefill` 注册第二行预填；旧表把 `openSession` / `formatRelative` 当成标准 prop，实际
 > `openSession` 来自 `ctx.uiWorkspace.openSession`、`formatRelative` 来自
 > `ctx.aurafolio.formatRelative`，都是 rail 自己组装的 props，不是槽位契约。
+>
+> 隔离 Host 验证（2026-12-30 复核）：Folio 桌面启动器会在启动前扫描本机所有官方 DSH Web Host（`node.exe` 命令行含 `dsh\lib\bin.js`）并在找到时拒绝启动自己的 Host（`folio-desktop/src-tauri/src/host.rs`、`launcher.rs`）；这是启动器策略，不是官方 DSH CLI 的全机互斥锁。官方 CLI 可以在运行版 Folio Host（:28157）在线时另起隔离 Host：独立 `DSH_HOME`、`DSH_AGENTS_HOME`、全新 `web` profile、独立端口、本地模型桩，并把 `workspace-controller.documentsDirectory` 覆盖到临时目录——否则 DSH 的首次工作区会落在系统 `Documents\deepseek-harness\default-workspace`，不属于隔离。2026-12-29 的标注改动验证与 2026-12-30 的审查修复复验均按此隔离方式完成；复验覆盖 28px 图标头部入口、目标会话对齐自动打开、起点草稿摘要与用空起点、笔记离开保护/开关保草稿、术语落盘合并、预填设置保存与热重载。隔离运行期间不要重启/更新 Folio 桌面应用；结束后停止隔离 Host 并清理临时目录。详见 [隔离复验证据](evidence/2026-12-30-input-layer-isolated-verification.md)；真实外部 Provider、构建/安装和桌面壳仍未验证。
 
 | 表面 | 用到的槽位/服务 | 所属包 | 风险 | 状态（未另注时为 rc.1 证据；rc.4 隔离复核见下） |
 |---|---|---|---|---|
@@ -19,12 +22,19 @@
 | 主面板 | `main`（keyed `aurafolio` / `auraf-remote`） | `@aurafolio/rail` | 低 | ✅ 项目栈面板出内容（工作区/会话/时间） |
 | 官方侧栏入口 | `sidebar.panellist`（list；**不替换 `sidebar`**） | `@aurafolio/rail` | 中 | ✅ 项目栈 / 手机远程 两个入口 |
 | 设置页 | `settings.section`（list，none） | `@aurafolio/settings` | 低 | ✅ 设置里出现 AuraFolio 页（build 299） |
-| 术语化设置页 | `settings.section`（list；`aurafolio-terminologize` order 42；模块为 `@aurafolio/terminologize` 的插件行也会认领它作为该行配置入口） | `@aurafolio/terminologize` | 中（通过 `ctx.fiber.entry` 与可选的 `ctx.get('configEditor')` 把 `config.model` / `config.reasoningEffort` 写回该插件行；模型目录来自 `ctx.llm` 的提供方/模型列表与 `resolveModelInfo`，无编辑器时只读） | ✅ 2026-12-27 隔离 DSH 0.4.0-rc.1 真实验证：设置页显示、保存与刷新后回读正常，配置写回 profile，两阶段请求收到所选模型与 `reasoning_effort: max`（[记录](evidence/2026-12-27-folio-terminologize-model-settings.md)） |
+| 整理设置页 | `settings.section`（list；`aurafolio-terminologize` order 42；模块为 `@aurafolio/terminologize` 的插件行也会认领它作为该行配置入口） | `@aurafolio/terminologize` | 中（通过 `ctx.fiber.entry` 与可选的 `ctx.get('configEditor')` 把 `config.model` / `config.reasoningEffort` 写回该插件行；模型目录来自 `ctx.llm` 的提供方/模型列表与 `resolveModelInfo`，无编辑器时只读） | 2026-12-29 Node 测试通过（含 POST 保存/校验/清除）；隔离 DSH + 本地模拟 provider 中设置页成功展示「跟随共享默认 · AuraFolio Mock」及模型/推理下拉；隔离中未执行 POST 保存 |
 | 会话头左侧 | `conversation.header.leading`（**single**，0.3 契约） | `@aurafolio/rail` | 中（单座；与其它占位者冲突会抛错，当前官方无占位） | ✅ 会话头 chip 正常；长期自有座位或与官方协调策略待定 |
 | 会话头动作 | `conversation.session.header.actions`（list；`auraf-prev` order -6、`auraf-chip` order -4） | `@aurafolio/rail` | 中（窄行会被 `.titleCluster` 裁剪） | ✅ 窄屏已改 |
 | Chat 节点 | `conversation.chat.node`（keyed `turn-process`，`priority:-1`；读 `usePresentation`） | `@aurafolio/cardea` | 高（占位即替换） | ✅ 0.3.0-rc.1：四模式折叠语义接入；完全展开无隐藏规则、官方过程行与程序调用可见；台账用 `turnProcess.open`；Cardea 无独立折叠开关，官方策略让位时仍保留只读台账头。程序子调用纯逻辑通过，真实 `run_code` 浏览器回归待补；空闲 rAF 151→0（见 `evidence/2026-12-15-cardea-v2.md`） |
-| 输入区工具栏 | `conversation.input.left`（list；`auraf-terminologize` order -5；消费 `useInput` / `inputActions` / `sessionId`，并经 `ctx.conversation` 读取/串行化当前草稿附件及订阅上传状态） | `@aurafolio/terminologize` | 中（弹窗依赖官方输入状态、草稿附件与上传状态读取、快照与草稿/提交动作；不走原生发送按钮路径，样式挂在 portal 与主题 token 上） | ✅ 2026-12-25 隔离 UI 复核通过（[记录](evidence/2026-12-25-folio-terminologize-dialog-ui.md)）；2026-12-27 图片链路在隔离 DSH 0.4.0-rc.1 的 UI 与本地 loopback 模型上验证，限真实单图草稿、生成/上传等待/发送与普通文件禁用提示（[记录](evidence/2026-12-27-folio-terminologize-images.md)）。模型质量评测的效度边界见[评测](evidence/2026-12-24-folio-terminologize-real-eval.md) |
-| 术语化历史读取 | Host 服务 `ctx.sessions`（不新增客户端槽位；术语化请求体新增 `sessionId`，NDJSON 的 `context` 事件区分最近轮、相关旧轮、压缩摘要与未附带图片） | `@aurafolio/terminologize` | 中（只调用 `ctx.sessions.get(sessionId)` 读取请求指定的 **live** 会话的 `deriveMessages()`；按 DSH 对话来源集合过滤，排除注入上下文与 system/developer/tool 消息；最新 `compact-checkpoint` 按 DSH `frameSummary` 形状解析为单独标注的背景摘要，不混入 preamble/note，检查点后的助手最终回复单独保留；不枚举或读取 cold 会话、工作区文件；不校验 `sessionId` 与调用方当前界面的绑定，依赖 DSH Host 认证/单用户信任模型） | ✅ 2026-12-27 隔离 DSH 0.4.0-rc.1 + 真实多轮/图片会话 + 本地 loopback 模型复验：真实 `/compact` 后的压缩摘要干净进入两阶段；历史图片以 `image_url` 传入；提供方图片预算拒绝时仅去掉历史图片并以同一阶段重试；text-only 模型省略历史图片并保留文本；弹窗区分最近轮、相关旧轮、摘要与未附带图片（[记录](evidence/2026-12-27-folio-terminologize-history.md)） |
+| 输入区工具栏 | `conversation.input.left`（list；`auraf-terminologize` order -5；空草稿或仅图片时按钮置灰；消费 `useInput` / `inputActions` / `sessionId` 及草稿附件） | `@aurafolio/terminologize` | 中（弹窗依赖官方输入状态、草稿附件、草稿快照与 `setDraft` 动作；不走原生发送按钮路径，样式挂在 portal 与主题 token 上；接受结果只整段填入输入框，不调用 `submit`） | 2026-12-29 51 项 Node 测试通过；隔离 DSH + 本地模拟 provider 验证空输入按钮 disabled、有草稿可用、弹窗 done、填入替换草稿且不发送；第二次整理带当前会话历史 |
+| 会话历史读取（整理） | Host 服务 `ctx.sessions`（可选 `sessionId`；`deriveMessages()` 只读当前会话；`history.js` 选择历史文字/摘要与历史图片作为背景） | `@aurafolio/terminologize` | 中（忽略 system/developer/tool 与运行期注入；历史只作背景不得扩范围；不读工作区笔记；历史图片被拒时去掉历史图片重试；不读其他会话） | 2026-12-29 历史/图片单元与端点测试通过；隔离 DSH + 本地模拟 provider 验证第二次整理请求日志 `historyMarker` 由 false 变 true |
+| 预填第二行 | `conversation.composer.dock`（list；`auraf-prefill` order 30；消费 `useSession` / `useInput` / `inputActions` / `sessionId` 与 `ctx.aurafolio.prefs`） | `@aurafolio/prefill` | 中（默认开启；只有上一轮回答存在、会话空闲、空草稿 plain 无附件/引用时请求；接受/忽略/换一条为图标按钮；接受只 `setDraft`，不替换官方控件、不接管原生灰字或 Tab；关闭开关后不请求） | 2026-12-29 27 项 Node 测试通过；隔离 DSH + 本地模拟 provider 验证默认开启、上轮结束后出现一行「模型推测」内容、↑/↻/× 图标、换一条再次请求、接受只填草稿不发送 |
+| 预填上一轮读取 | Host 服务 `ctx.sessions`（`POST /auraf-prefill`，只取最后一轮 user/assistant 文本；支持 `refresh` 换一条；独立 `settings.section` 与 `/auraf-prefill/settings` 模型设置） | `@aurafolio/prefill` | 中（`ctx.sessions.get(sessionId).deriveMessages()` 读 live 会话；最后一条 user 后无 assistant 不回退旧轮；默认模型或插件行 `config.model`/`reasoningEffort` 调用；内存缓存 50 项，不写盘） | 2026-12-29 Node 单元/协议/设置测试通过（含 POST 保存、校验、清除与 Host 缓存/refresh 绕过）；隔离 DSH 中预填显示/刷新/接受成功；设置页「预填」成功展示并读取共享默认模型；隔离中未执行设置保存 POST |
+| 工作区笔记 | Host 接口 `GET/POST /auraf-notes`（工作区目录经 `ctx.workspaceRegistry.environments.mainDirectory` 解析；默认存 `<workspace>/.aurafolio/notes.json`）与 `GET /auraf-notes/xmind` 导出（`POST` 返回 405；首版只导出）；客户端 `main` keyed panel `auraf-notes` + `sidebar.panellist` id `auraf-notes` order 34 + `sidebar.workspaces.header.action` 的 28px 图标按钮（`aria-label`「笔记」）；`prefs.notesEnabled` 动态开关 | `@aurafolio/notes` | 中（原生结构化模型、原子写、单工作区串行；依赖 `useWorkspaces`、`layout` 与同源接口；支持拖拽/右键菜单/Ctrl+S；未保存保护覆盖按钮/链接、会话行 `role=treeitem` 及 Enter/Space，关闭开关保留当前草稿；术语合并保留已有字段并同步 `node.sources`/`term.sources`；不注入会话上下文） | 2026-12-30 Node 测试 35 项通过（含新增离开保护、开关保留草稿、来源同步）；2026-12-29 隔离 DSH + 本地模拟 provider 验证工作区文件 `.aurafolio/notes.json`、对齐术语写入、Ctrl+S、未保存提醒、入口开关、无导入按钮（早于本轮审查修复）；完整自由画布未实现 |
+| 对齐入口与抽屉 | `conversation.input.left`（list；`auraf-alignment` order -4）+ `sidebar.workspaces.header.action` 的 28px 图标按钮（`aria-label`「对齐」）+ `settings.section` id `aurafolio-alignment` order 44；消费 `sessionId` / `useInput` / `inputActions` / `useWorkspaces` / `useSessions` / `uiWorkspace` | `@aurafolio/alignment` | 中（按钮打开可拖宽/全屏的 portal 右侧抽屉；输入区按钮空输入仍可用；顶部显示起点草稿摘要与用空起点；阶段可点击查看；问题多选/自由文本；来源默认 2 条；成稿只 `setDraft`；头部入口在有会话控件挂载时用 `uiWorkspace.openWorkspace` 的 `beforeOpen(sessionId)` 定位目标会话，否则回退 `startSession` + 无目标请求，请求只匹配目标会话或请求后挂载的控件且 15 秒过期；`prefs.alignmentEnabled` 开关） | 2026-12-30 Node 客户端测试通过（含起点摘要、唯一 cwd 回退、自动打开请求匹配与过期）；2026-12-29 隔离 DSH + 本地模拟 provider 验证头部入口新建会话并自动打开、抽屉/单选问题/阶段查看/术语提示/最终填入、无不知道/先调查按钮，无 JS 异常（早于本轮审查修复）；真实模型未验证 |
+| 对齐 Host 能力 | Host 接口 `POST /auraf-alignment`（start/reply/snapshot/stop；reply 接受 `option` / `options` / `other` 与可选 `otherText`）；`/auraf-alignment/settings`；服务 `ctx.llm`、`ctx.agentDefaultModel`、`ctx.web.search`、`ctx.workspaceRegistry` 及 `@aurafolio/notes` 存储 | `@aurafolio/alignment` | 中（内存状态 TTL 2h、模型 JSON 协议、来源 URL 白名单、术语立即写入工作区笔记、独立模型/推理设置默认跟随共享默认；不写会话/磁盘） | 2026-12-30 Node Host/校验/设置/客户端测试 24 项通过（设置 POST 保存、校验、清除以新配置重启验证生效）；隔离 DSH + 本地模拟 provider 验证模型调用/自动推进/问题作答/成稿，术语写入工作区 `.aurafolio/notes.json`；真实外部 Provider 与真实联网检索未验证 |
+
+> 2026-12-30 隔离复验已覆盖上表中标注改动后的 28px 图标入口、目标会话对齐自动打开、起点草稿、笔记离开保护与开关保留草稿、术语落盘合并、预填设置热重载；详情见 [隔离复验证据](evidence/2026-12-30-input-layer-isolated-verification.md)。
 
 ## 标准 prop 依赖（不是槽位，但同样会变）
 
@@ -60,7 +70,7 @@
   package '@aurafolio/theme'`（移除 Loop 前该清单有 9 条，当时报错为 `9 entries...`）。
 - 因此 `@aurafolio/bundle` 的子包声明必须放在 `peerDependencies`（+ 本地 `devDependencies`
   用 `link:`），让行从 profile 解析。正确配方（一条命令）：
-  `dsh plugin --profile web add <core> <rail> <tools> <theme> <settings> <cardea> <handoff> <terminologize> <dafeiyu> <favilla> <bundle>`
+  `dsh plugin --profile web add <alignment> <core> <rail> <tools> <theme> <settings> <cardea> <handoff> <terminologize> <notes> <prefill> <dafeiyu> <favilla> <bundle>`
 - bundle 的 `link:` 依赖**不会**被自动装进 profile 根 → 必须显式 add 每个子包；
   子包不声明 `dsh.bundle` 时 CLI 会提示按普通依赖安装，不会被当作 profile 层。
 

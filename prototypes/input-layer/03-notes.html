@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Folio 输入层原型 · 工作区笔记</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body data-prototype-page="notes">
+    <header class="prototype-bar">
+      <div class="prototype-brand">Folio Input Layer</div>
+      <span class="prototype-badge">原型 · 示例数据</span>
+      <nav class="proto-nav" aria-label="原型页面">
+        <a href="01-composer.html">01 输入区 · 整理 · 预填</a>
+        <a href="02-alignment.html">02 对齐抽屉</a>
+        <a href="03-notes.html" aria-current="page">03 工作区笔记</a>
+      </nav>
+      <div class="proto-actions">
+        <button type="button" class="proto-btn" data-annot-action="copy">复制全部标注</button>
+        <button type="button" class="proto-btn" data-annot-action="toggle-markers">隐藏界面标记</button>
+      </div>
+    </header>
+
+    <div class="mock-app">
+      <aside class="side" aria-label="工作区侧栏（模拟）">
+        <div class="side-brand">
+          <div class="side-brand-mark" aria-hidden="true">f</div>
+          <div class="side-brand-copy"><strong>Folio</strong><span>0.3.7 · workspace prototype</span></div>
+        </div>
+        <div class="workspace-head has-marker">
+          <div class="workspace-head-row">
+            <strong>aura-folio</strong>
+            <a class="side-entry" href="03-notes.html" aria-current="page">笔记 <span class="ann-marker" data-ann="C1">C1</span></a>
+          </div>
+          <small>E:\aura\aura-folio</small>
+        </div>
+        <div class="side-section-label">会话</div>
+        <div class="side-sessions">
+          <button type="button" class="side-session">意图对齐与输入层能力</button>
+          <button type="button" class="side-session">术语化重构讨论</button>
+          <button type="button" class="side-session">发布检查 0.3.7</button>
+        </div>
+        <div class="side-footer">
+          <span class="side-section-label">工作区面板</span>
+          <a class="side-panellist" href="#"><span class="dot"></span>交接与规则</a>
+          <a class="side-panellist" href="03-notes.html" style="border-color: var(--line); background: var(--iron-raised); color: var(--bone)"><span class="dot" style="background: var(--red-hot)"></span>笔记 <span class="ann-marker" data-ann="C1">C1</span></a>
+        </div>
+      </aside>
+
+      <main class="notes-main">
+        <div class="notes-top has-marker">
+          <div class="notes-title-group">
+            <div class="breadcrumb">Aura Folio / Workspace / Notes <span class="ann-marker" data-ann="C2">C2</span></div>
+            <h1>笔记</h1>
+            <p>工作区级笔记 · 不自动进入 DSH 主 Agent · 可在会话之间保留</p>
+          </div>
+          <div class="notes-actions">
+            <button type="button" class="btn quiet">＋ 新建笔记 <span class="ann-marker" data-ann="C3">C3</span></button>
+            <button type="button" class="btn quiet">导入 .xmind <span class="ann-marker" data-ann="C8">C8</span></button>
+            <button type="button" class="btn quiet">导出 .xmind</button>
+            <span class="prototype-badge">视图状态与内容分开保存 <span class="ann-marker" data-ann="C9">C9</span></span>
+          </div>
+        </div>
+
+        <div class="notes-tabs" role="tablist" aria-label="笔记视图">
+          <button type="button" class="notes-tab" role="tab" id="tabMap" aria-selected="true" aria-controls="mapWorkspace">导图</button>
+          <button type="button" class="notes-tab" role="tab" id="tabTerms" aria-selected="false" aria-controls="termView">术语表 <span class="ann-marker" data-ann="C5">C5</span></button>
+        </div>
+
+        <div class="notes-workspace has-marker" id="mapWorkspace" role="tabpanel" aria-labelledby="tabMap">
+          <section class="notes-col" aria-labelledby="noteListTitle">
+            <h2 id="noteListTitle">笔记</h2>
+            <div class="note-list">
+              <button type="button" class="note-row active"><span>输入层对齐</span><small>当前</small></button>
+              <button type="button" class="note-row"><span>Folio 架构笔记</span><small>12 节点</small></button>
+              <button type="button" class="note-row"><span>术语候选（草稿）</span><small>3 术语</small></button>
+            </div>
+            <p class="hint" style="margin-top: 10px">示例：一个工作区可有多张笔记；名称、删除与排序请标注 C3。</p>
+          </section>
+
+          <section class="notes-col" aria-labelledby="outlineTitle">
+            <h2 id="outlineTitle">大纲</h2>
+            <ul class="outline" role="tree" aria-label="笔记树形大纲">
+              <li role="treeitem" aria-expanded="true">
+                <button type="button" aria-current="false"><span class="twig">▾</span><span class="type-dot"></span>Folio 输入层</button>
+                <ul role="group">
+                  <li role="treeitem"><button type="button"><span class="twig">·</span><span class="type-dot"></span>整理</button></li>
+                  <li role="treeitem" aria-expanded="true">
+                    <button type="button"><span class="twig">▾</span><span class="type-dot claim"></span>对齐</button>
+                    <ul role="group">
+                      <li role="treeitem"><button type="button"><span class="twig">·</span><span class="type-dot"></span>领域测绘</button></li>
+                      <li role="treeitem"><button type="button"><span class="twig">·</span><span class="type-dot"></span>术语提炼</button></li>
+                      <li role="treeitem"><button type="button"><span class="twig">·</span><span class="type-dot"></span>反向对齐</button></li>
+                      <li role="treeitem"><button type="button"><span class="twig">·</span><span class="type-dot"></span>成稿收敛</button></li>
+                    </ul>
+                  </li>
+                  <li role="treeitem"><button type="button"><span class="twig">·</span><span class="type-dot"></span>预填</button></li>
+                  <li role="treeitem" aria-expanded="true">
+                    <button type="button"><span class="twig">▾</span><span class="type-dot"></span>工作区笔记</button>
+                    <ul role="group">
+                      <li role="treeitem"><button type="button" aria-current="true"><span class="twig">·</span><span class="type-dot term"></span>术语节点</button></li>
+                      <li role="treeitem"><button type="button"><span class="twig">·</span><span class="type-dot"></span>来源与状态</button></li>
+                    </ul>
+                  </li>
+                </ul>
+              </li>
+            </ul>
+            <p class="hint" style="margin-top: 12px">可折叠导航；与画布共享同一份节点内容，不另存一份。</p>
+          </section>
+
+          <section class="canvas-wrap" aria-label="思维导图画布">
+            <div class="canvas" id="canvas">
+              <div class="canvas-legend"><span><i class="legend-swatch node"></i>节点</span><span><i class="legend-swatch term"></i>术语节点</span><span><i class="legend-swatch relation"></i>跨分支关系</span></div>
+              <svg class="edges" viewBox="0 0 540 560" aria-hidden="true">
+                <path d="M 150 261 C 172 261 170 81 190 81" />
+                <path d="M 150 261 C 172 261 170 201 190 201" />
+                <path d="M 150 261 C 172 261 170 356 190 356" />
+                <path d="M 150 261 C 172 261 170 476 190 476" />
+                <path d="M 290 201 C 318 201 322 161 350 161" />
+                <path d="M 290 201 C 318 201 322 236 350 236" />
+                <path d="M 290 201 C 318 201 322 311 350 311" />
+                <path d="M 290 201 C 318 201 322 386 350 386" />
+                <path d="M 290 476 C 318 476 322 461 350 461" />
+                <path d="M 290 476 C 318 476 322 511 350 511" />
+                <path class="relation" d="M 290 356 C 322 356 322 311 350 311" />
+              </svg>
+
+              <div class="node root" style="left: 24px; top: 240px" role="treeitem" tabindex="0"><span class="kind">root</span><span class="node-title">Folio 输入层</span><button type="button" class="fold" aria-label="折叠 Folio 输入层">−</button></div>
+
+              <div class="node" style="left: 190px; top: 60px" role="treeitem" tabindex="0"><span class="kind">node</span><span class="node-title">整理</span></div>
+              <div class="node" style="left: 190px; top: 180px" role="treeitem" tabindex="0"><span class="kind">node</span><span class="node-title">对齐</span><button type="button" class="fold" aria-label="折叠对齐分支">−</button></div>
+              <div class="node" style="left: 190px; top: 335px" role="treeitem" tabindex="0"><span class="kind">node</span><span class="node-title">预填</span></div>
+              <div class="node" style="left: 190px; top: 455px" role="treeitem" tabindex="0"><span class="kind">node</span><span class="node-title">工作区笔记</span><button type="button" class="fold" aria-label="折叠工作区笔记分支">−</button></div>
+
+              <div class="node" style="left: 350px; top: 140px" role="treeitem" tabindex="0"><span class="kind">node</span><span class="node-title">领域测绘</span></div>
+              <div class="node" style="left: 350px; top: 215px" role="treeitem" tabindex="0"><span class="kind">node</span><span class="node-title">术语提炼</span></div>
+              <div class="node" style="left: 350px; top: 290px" role="treeitem" tabindex="0"><span class="kind">node</span><span class="node-title">反向对齐</span></div>
+              <div class="node" style="left: 350px; top: 365px" role="treeitem" tabindex="0"><span class="kind">node</span><span class="node-title">成稿收敛</span></div>
+
+              <div class="node term selected" style="left: 350px; top: 440px" role="treeitem" tabindex="0" aria-current="true"><span class="kind">term</span><span class="node-title">术语节点</span><button type="button" class="fold" aria-label="折叠术语节点">−</button></div>
+              <div class="node" style="left: 350px; top: 490px" role="treeitem" tabindex="0"><span class="kind">node</span><span class="node-title">来源与状态</span></div>
+
+              <div class="context-menu" style="left: 8px; top: 20px" role="menu" aria-label="节点右键菜单示例">
+                <button type="button" role="menuitem">新建子节点</button>
+                <button type="button" role="menuitem">重命名</button>
+                <button type="button" role="menuitem">添加跨分支关系</button>
+                <button type="button" role="menuitem">折叠 / 展开分支</button>
+                <div class="sep"></div>
+                <button type="button" role="menuitem">删除（需确认）</button>
+              </div>
+              <span class="ann-marker" data-ann="C6" style="position: absolute; left: 186px; top: 24px">C6</span>
+              <span class="ann-marker" data-ann="C4" style="position: absolute; left: 8px; top: 536px">C4</span>
+            </div>
+          </section>
+
+          <section class="detail" aria-labelledby="detailTitle">
+            <h2 id="detailTitle">节点详情</h2>
+            <div class="detail-field">
+              <dt>节点类型</dt>
+              <dd><span class="term-badge">术语节点</span> <span class="hint">（来自对齐 · 术语提炼）</span></dd>
+            </div>
+            <label class="detail-field" for="termName"><dt>规范名称</dt><dd><input class="detail-input" id="termName" value="术语节点" /></dd></label>
+            <span class="ann-marker" data-ann="C5" style="float: right; margin-top: -20px">C5</span>
+            <label class="detail-field" for="termAlias"><dt>别名</dt><dd><input class="detail-input" id="termAlias" value="术语 / term node" /></dd></label>
+            <label class="detail-field" for="termDef"><dt>一句话工作定义</dt><dd><textarea class="detail-input" id="termDef">工作区笔记中的一种节点类型，用于把影响目标、约束或验收的概念固定下来，可被引用和编辑。</textarea></dd></label>
+            <label class="detail-field" for="termScope"><dt>适用范围</dt><dd><input class="detail-input" id="termScope" value="Folio 工作区笔记 · 对齐提炼" /></dd></label>
+            <div class="detail-field has-marker">
+              <dt>来源与状态 <span class="ann-marker" data-ann="C7">C7</span></dt>
+              <dd>
+                <div class="source-block">
+                  <a href="#" onclick="return false">XMind 官方文件格式说明（示例链接）</a>
+                  <span class="meta">发布者：示例发布者 · 访问时间：2026-12-29 23:20</span>
+                  <span>支持的说法：笔记交换格式可包含层级节点与关系。</span>
+                  <span class="status">已核实 · 外部来源</span>
+                </div>
+                <div class="source-block" style="margin-top: 6px">
+                  <a href="#" onclick="return false">没有可靠来源的示例</a>
+                  <span class="meta">来源：模型知识</span>
+                  <span>支持的说法：术语视图可以筛选出带类型的节点。</span>
+                  <span class="status" style="border-color: var(--red-hot); color: var(--red-hot)">模型知识，未核实</span>
+                </div>
+              </dd>
+            </div>
+            <label class="detail-field" for="termWhy"><dt>为何需要它</dt><dd><textarea class="detail-input" id="termWhy">对齐提炼出的核心概念需要一个稳定存放位置，后续对齐和用户编辑都能继续使用，而不是散落在一个临时对话里。</textarea></dd></label>
+            <div class="detail-field">
+              <dt>跨分支关系</dt>
+              <dd>
+                <div class="source-block" style="border-left-color: var(--red-hot)">由「工作区笔记」包含</div>
+                <div class="source-block" style="border-left-color: var(--red-hot)">关联到「反向对齐」（示例虚线）</div>
+              </dd>
+            </div>
+            <p class="hint">原型：输入框只是样张，不会保存；编辑操作范围请标注 C6。</p>
+          </section>
+        </div>
+
+        <section class="term-view" id="termView" role="tabpanel" aria-labelledby="tabTerms" hidden>
+          <div class="drawer-block" style="margin-bottom: 12px">
+            <h3>术语表 — 笔记中的术语节点集合（不是另一套存储）</h3>
+            <p>每条术语至少保留：规范名称、别名、一句话工作定义、适用范围、来源与状态；另保留“为何需要它”。可在导图中点节点编辑同一份内容。</p>
+            <span class="ann-marker" data-ann="C5" style="float: right; margin-top: -28px">C5</span>
+          </div>
+          <table class="term-table">
+            <thead>
+              <tr>
+                <th>规范名称</th>
+                <th>别名</th>
+                <th>一句话工作定义</th>
+                <th>适用范围</th>
+                <th>来源与状态</th>
+                <th>为何需要它</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>整理</strong></td>
+                <td>clarify</td>
+                <td>把输入框中已有的草稿转述得更清楚、更深，但不扩展广度。</td>
+                <td>输入层 · 当前草稿</td>
+                <td>本次对齐 · 已确认</td>
+                <td>与对齐的“从零扩展”区分，避免一个按钮承担两种用途。</td>
+              </tr>
+              <tr>
+                <td><strong>术语节点</strong></td>
+                <td>术语 / term node</td>
+                <td>工作区笔记中的一种节点类型，用于固定会影响目标、约束或验收的概念。</td>
+                <td>Folio 工作区笔记 · 对齐提炼</td>
+                <td><span style="color: var(--red-hot)">模型知识，未核实</span></td>
+                <td>让核心术语有稳定位置，可继续编辑与引用。</td>
+              </tr>
+              <tr>
+                <td><strong>对齐</strong></td>
+                <td>alignment</td>
+                <td>工作区级、独立于 DSH 会话的多轮收敛流程。</td>
+                <td>输入层 · 工作区</td>
+                <td>本次对齐 · 已确认</td>
+                <td>把模糊方向收敛为可发送的最终输入稿。</td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="hint" style="margin-top: 12px">原型：仅样张；来源字段、未核实状态与编辑优先级请标注 C5/C7。</p>
+        </section>
+      </main>
+    </div>
+
+    <section class="annotation-panel" id="annotationPanel" aria-labelledby="annTitle"></section>
+
+    <div class="prototype-note">原型边界：所有节点、术语、来源与数字均为示例，不连接 Folio 后端或真实文件；树、画布与详情是同一批示例数据的多种视图，不会真的保存或导出。</div>
+
+    <script src="annotations.js"></script>
+    <script src="nav.js"></script>
+    <script>
+      (function () {
+        var tabMap = document.getElementById('tabMap')
+        var tabTerms = document.getElementById('tabTerms')
+        var map = document.getElementById('mapWorkspace')
+        var terms = document.getElementById('termView')
+        function select(which) {
+          var mapOn = which === 'map'
+          tabMap.setAttribute('aria-selected', String(mapOn))
+          tabTerms.setAttribute('aria-selected', String(!mapOn))
+          map.hidden = !mapOn
+          terms.hidden = mapOn
+        }
+        tabMap.addEventListener('click', function () { select('map') })
+        tabTerms.addEventListener('click', function () { select('terms') })
+      })()
+    </script>
+  </body>
+</html>
