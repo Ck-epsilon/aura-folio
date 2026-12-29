@@ -9,8 +9,7 @@ window.__ModuleLoader__.load({
     const ROUTE = '/auraf-terminologize'
     const SETTINGS_ROUTE = '/auraf-terminologize/settings'
     const STAGES = [
-      { id: 'reframe', name: '补全需求' },
-      { id: 'sharpen', name: '细化任务' },
+      { id: 'tidy', name: '整理' },
     ]
     const TITLE_ID = 'auraf-terminologize-title'
     const DESCRIPTION_ID = 'auraf-terminologize-description'
@@ -38,7 +37,7 @@ window.__ModuleLoader__.load({
       if (ids.length === 0) return ''
       if (!attachments || attachments.length !== ids.length) return '图片附件尚未就绪，请稍候再试'
       if (attachments.some((attachment) => attachment?.kind !== 'image')) {
-        return '术语化目前只支持图片附件，其他文件请使用原生发送'
+        return '整理目前只支持图片附件，其他文件请使用原生发送'
       }
       return ''
     }
@@ -49,10 +48,10 @@ window.__ModuleLoader__.load({
       if (typeof input.draft !== 'string' || !input.draft.trim()) {
         return input.attachmentIds?.length ? '带图片时仍需先写好提示词' : '请先写好提示词'
       }
-      if (input.draft.trimStart().startsWith('/')) return 'slash 命令不经过术语化'
+      if (input.draft.trimStart().startsWith('/')) return 'slash 命令不经过整理'
       const attachmentReason = attachmentEligibility(input, attachments)
       if (attachmentReason) return attachmentReason
-      if (input.occurrences?.length) return '带引用或文件引用的草稿暂不术语化'
+      if (input.occurrences?.length) return '带引用或文件引用的草稿暂不整理'
       return ''
     }
 
@@ -196,7 +195,7 @@ window.__ModuleLoader__.load({
           throw new Error('本地服务返回了无法解析的进度')
         }
         if (event?.type === 'phase') {
-          if ((event.phase === 'reframe' || event.phase === 'sharpen') && onPhase) onPhase(event.phase)
+          if (event.phase === 'tidy' && onPhase) onPhase(event.phase)
         } else if (event?.type === 'context') {
           const messages = Number(event.history?.messages)
           const images = Number(event.history?.images)
@@ -215,7 +214,7 @@ window.__ModuleLoader__.load({
           if (typeof event.text !== 'string' || !event.text.trim()) throw new Error('本地服务没有返回最终稿')
           finalText = event.text
         } else if (event?.type === 'error') {
-          serverError = typeof event.message === 'string' && event.message ? event.message : '术语化失败'
+          serverError = typeof event.message === 'string' && event.message ? event.message : '整理失败'
         }
       }
 
@@ -237,7 +236,7 @@ window.__ModuleLoader__.load({
       return finalText
     }
 
-    async function requestTerminologize(text, images, signal, onPhase, sessionId, onContext) {
+    async function requestTerminologize(text, images, signal, onPhase, sessionId) {
       const payload = { text }
       if (sessionId) payload.sessionId = sessionId
       if (images?.length) {
@@ -255,7 +254,7 @@ window.__ModuleLoader__.load({
         body: JSON.stringify(payload),
         signal,
       })
-      return consumeProgress(response, onPhase, onContext)
+      return consumeProgress(response, onPhase)
     }
 
     function modelKeyFor(route) {
@@ -308,7 +307,7 @@ window.__ModuleLoader__.load({
       if (!response.ok) {
         throw new Error(typeof payload?.error === 'string' && payload.error ? payload.error : `本地服务返回 ${response.status}`)
       }
-      if (!payload || typeof payload !== 'object') throw new Error('本地服务没有返回术语化设置')
+      if (!payload || typeof payload !== 'object') throw new Error('本地服务没有返回整理设置')
       return payload
     }
 
@@ -778,7 +777,7 @@ html[data-auraf-theme-motion='off'] .auraf-term-spinner { animation: none !impor
             modelKey: modelKeyFor(result.saved?.model),
             reasoningEffort: result.saved?.reasoningEffort ?? '',
           })
-          setNotice('已保存；后续术语化请求会使用这里的模型与推理强度。')
+          setNotice('已保存；后续整理请求会使用这里的模型与推理强度。')
         } catch (saveError) {
           setError(errorText(saveError))
         } finally {
@@ -826,15 +825,15 @@ html[data-auraf-theme-motion='off'] .auraf-term-spinner { animation: none !impor
       return h('div', { className: 'auraf-term-settings', 'data-auraf-terminologize-settings': '' },
         h('style', { 'data-auraf-terminologize-settings-style': '' }, SETTINGS_CSS),
         h('header', { className: 'auraf-term-settings-head' },
-          h('div', { className: 'auraf-term-settings-kicker' }, 'AURAFOLIO · TERMINOLOGIZE'),
-          h('h1', { className: 'auraf-term-settings-title' }, '术语化'),
+          h('div', { className: 'auraf-term-settings-kicker' }, 'AURAFOLIO · 整理'),
+          h('h1', { className: 'auraf-term-settings-title' }, '整理'),
           h('p', { className: 'auraf-term-settings-lede' },
-            '为「术语化」单独选择模型和推理强度。这里的设置不改变主对话、当前会话或新建会话的默认模型。')),
+            '为「整理」单独选择模型和推理强度。这里的设置不改变主对话、当前会话或新建会话的默认模型。')),
         loading && !view
-          ? h('p', { className: 'auraf-term-settings-status', role: 'status' }, '正在读取术语化模型设置…')
+          ? h('p', { className: 'auraf-term-settings-status', role: 'status' }, '正在读取整理模型设置…')
           : !view
             ? h('div', null,
-                h('p', { className: 'auraf-term-settings-alert', role: 'alert' }, error || '无法读取术语化模型设置'),
+                  h('p', { className: 'auraf-term-settings-alert', role: 'alert' }, error || '无法读取整理模型设置'),
                 h('div', { className: 'auraf-term-settings-actions' },
                   h('button', {
                     type: 'button',
@@ -857,12 +856,12 @@ html[data-auraf-theme-motion='off'] .auraf-term-spinner { animation: none !impor
                   : null,
                 view.configError
                   ? h('p', { className: 'auraf-term-settings-alert', role: 'alert' },
-                      `已保存的术语化模型配置无效：${view.configError}。重新保存会清除无效字段。`)
+                      `已保存的整理模型配置无效：${view.configError}。重新保存会清除无效字段。`)
                   : null,
                 h('div', { className: 'auraf-term-settings-row' },
-                  h('label', { className: 'auraf-term-settings-label', htmlFor: 'auraf-term-settings-model' }, '术语化模型'),
+                  h('label', { className: 'auraf-term-settings-label', htmlFor: 'auraf-term-settings-model' }, '整理模型'),
                   h('span', { className: 'auraf-term-settings-hint' },
-                    '选择「跟随共享默认」时，术语化继续使用 DSH 的共享默认模型。模型列表来自本机当前可用的提供方目录。'),
+                    '选择「跟随共享默认」时，整理继续使用 DSH 的共享默认模型。模型列表来自本机当前可用的提供方目录。'),
                   h('select', {
                     id: 'auraf-term-settings-model',
                     className: 'auraf-term-settings-select',
@@ -875,8 +874,8 @@ html[data-auraf-theme-motion='off'] .auraf-term-spinner { animation: none !impor
                   h('label', { className: 'auraf-term-settings-label', htmlFor: 'auraf-term-settings-reasoning' }, '推理强度'),
                   h('span', { className: 'auraf-term-settings-hint' },
                     draft.modelKey
-                      ? '只作用于术语化。选择「模型默认」时使用该模型提供方的默认强度。'
-                      : '未单独指定时跟随共享默认模型的推理强度；也可以只覆盖术语化的推理强度。'),
+                      ? '只作用于整理。选择「模型默认」时使用该模型提供方的默认强度。'
+                      : '未单独指定时跟随共享默认模型的推理强度；也可以只覆盖整理的推理强度。'),
                   h('select', {
                     id: 'auraf-term-settings-reasoning',
                     className: 'auraf-term-settings-select',
@@ -888,7 +887,7 @@ html[data-auraf-theme-motion='off'] .auraf-term-spinner { animation: none !impor
                 view.writable
                   ? null
                   : h('p', { className: 'auraf-term-settings-status' },
-                      '当前环境没有可用的配置编辑器，只能查看术语化模型设置。'),
+                      '当前环境没有可用的配置编辑器，只能查看整理模型设置。'),
                 h('div', { className: 'auraf-term-settings-actions' },
                   h('button', {
                     type: 'submit',
@@ -911,14 +910,8 @@ html[data-auraf-theme-motion='off'] .auraf-term-spinner { animation: none !impor
         sessionId,
         resolveDraftAttachments,
         serializeDraftAttachments,
-        fileUploads,
       } = props
       const input = useInput((state) => state)
-      const uploads = React.useSyncExternalStore(
-        fileUploads?.subscribe ?? subscribeNoUploads,
-        fileUploads?.getSnapshot ?? getNoUploads,
-        fileUploads?.getSnapshot ?? getNoUploads,
-      )
       const [dialog, setDialog] = React.useState(null)
       const dialogRef = React.useRef(null)
       const inputRef = React.useRef(input)
@@ -930,6 +923,7 @@ html[data-auraf-theme-motion='off'] .auraf-term-spinner { animation: none !impor
       const triggerRef = React.useRef(null)
       const modalRef = React.useRef(null)
       const restoreFocusRef = React.useRef(false)
+      const focusComposerRef = React.useRef(false)
       const wasOpenRef = React.useRef(false)
       dialogRef.current = dialog
       inputRef.current = input
@@ -968,18 +962,12 @@ html[data-auraf-theme-motion='off'] .auraf-term-spinner { animation: none !impor
                 ? { ...current, stage }
                 : current)
             },
-            attempt.sessionId,
-            (history) => {
-              if (runRef.current !== attempt) return
-              setDialog((current) => current && current.id === attempt.id && current.status === 'working'
-                ? { ...current, history }
-                : current)
-            },
+            sessionRef.current,
           )
           if (runRef.current !== attempt) return
           runRef.current = null
           setDialog((current) => current && current.id === attempt.id
-            ? { ...current, status: 'done', stage: 'sharpen', result: finalText, edited: finalText, error: '', sendError: '' }
+            ? { ...current, status: 'done', stage: 'tidy', result: finalText, edited: finalText, error: '', sendError: '' }
             : current)
         } catch (error) {
           if (runRef.current !== attempt) return
@@ -999,8 +987,7 @@ html[data-auraf-theme-motion='off'] .auraf-term-spinner { animation: none !impor
         setDialog({
           ...snapshot,
           status: 'working',
-          stage: 'reframe',
-          history: null,
+          stage: 'tidy',
           result: '',
           edited: '',
           error: '',
@@ -1043,27 +1030,25 @@ html[data-auraf-theme-motion='off'] .auraf-term-spinner { animation: none !impor
         setDialog(null)
       }
 
-      function sendResult() {
+      function acceptResult() {
         const current = dialogRef.current
         if (!current || current.status !== 'done' || sendingRef.current) return
         if (!current.edited.trim()) return
         const currentInput = inputRef.current
         const attachments = resolvedAttachments(currentInput)
         if (!snapshotIsCurrent(current, currentInput, sessionRef.current, attachments)) return
-        if (imageUploadIssue(currentInput, attachments, fileUploads?.getSnapshot?.() ?? EMPTY_UPLOADS)) return
         sendingRef.current = true
         const actions = actionsRef.current
         try {
           actions.setDraft(current.edited)
-          actions.submit()
         } catch (error) {
           sendingRef.current = false
           setDialog((previous) => previous && previous.id === current.id
-            ? { ...previous, sendError: `无法发送到当前会话：${errorText(error)}。` }
+            ? { ...previous, sendError: `无法填入输入框：${errorText(error)}。原稿未被修改。` }
             : previous)
           return
         }
-        restoreFocusRef.current = true
+        focusComposerRef.current = true
         setDialog(null)
       }
 
@@ -1085,7 +1070,7 @@ html[data-auraf-theme-motion='off'] .auraf-term-spinner { animation: none !impor
         if (snapshotIsCurrent(current, input, sessionId, resolvedAttachments(input))) return
         abortRun()
         setDialog((previous) => previous && previous.id === current.id
-          ? { ...previous, status: 'error', error: '输入框中的草稿、图片或会话已变化，本次术语化已取消；当前草稿和图片未被改写，也未发送。' }
+          ? { ...previous, status: 'error', error: '输入框中的草稿、图片或会话已变化，本次整理已取消；当前草稿和图片未被改写，也未发送。' }
           : previous)
       }, [input, sessionId])
 
@@ -1109,15 +1094,21 @@ html[data-auraf-theme-motion='off'] .auraf-term-spinner { animation: none !impor
       }, [dialog?.id, dialog?.status])
 
       React.useEffect(() => {
-        if (wasOpenRef.current && !dialog && restoreFocusRef.current) {
-          restoreFocusRef.current = false
-          const trigger = triggerRef.current
-          if (trigger && !trigger.disabled) {
-            trigger.focus({ preventScroll: true })
-          } else {
-            const composer = document.querySelector('[data-composer-input][contenteditable="true"]')
-              || document.querySelector('[data-composer-input]')
+        if (wasOpenRef.current && !dialog) {
+          const composer = document.querySelector('[data-composer-input][contenteditable="true"]')
+            || document.querySelector('[data-composer-input]')
+          if (focusComposerRef.current) {
+            focusComposerRef.current = false
+            restoreFocusRef.current = false
             if (composer && typeof composer.focus === 'function') composer.focus({ preventScroll: true })
+          } else if (restoreFocusRef.current) {
+            restoreFocusRef.current = false
+            const trigger = triggerRef.current
+            if (trigger && !trigger.disabled) {
+              trigger.focus({ preventScroll: true })
+            } else if (composer && typeof composer.focus === 'function') {
+              composer.focus({ preventScroll: true })
+            }
           }
         }
         wasOpenRef.current = Boolean(dialog)
@@ -1163,15 +1154,13 @@ html[data-auraf-theme-motion='off'] .auraf-term-spinner { animation: none !impor
       }, [dialog?.id])
 
       const currentAttachments = resolvedAttachments(input)
-      const reason = dialog ? '术语化弹窗已打开' : !sessionId ? '当前会话尚未就绪' : inputEligibility(input, currentAttachments)
+      const reason = dialog ? '整理弹窗已打开' : !sessionId ? '当前会话尚未就绪' : inputEligibility(input, currentAttachments)
       const canOpen = !reason
       const snapshotOkay = !dialog || snapshotIsCurrent(dialog, input, sessionId, currentAttachments)
-      const uploadIssue = imageUploadIssue(input, currentAttachments, uploads)
-      const canSend = Boolean(dialog)
+      const canAccept = Boolean(dialog)
         && dialog.status === 'done'
         && Boolean(dialog.edited.trim())
         && snapshotOkay
-        && !uploadIssue
 
       const trigger = h(Button, {
         ref: triggerRef,
@@ -1179,9 +1168,9 @@ html[data-auraf-theme-motion='off'] .auraf-term-spinner { animation: none !impor
         size: 'sm',
         className: 'auraf-term-trigger',
         disabled: !canOpen,
-        'aria-label': canOpen ? '术语化' : `术语化，不可用：${reason}`,
+        'aria-label': canOpen ? '整理' : `整理，不可用：${reason}`,
         'aria-haspopup': 'dialog',
-        title: canOpen ? '打开术语化窗口，查看流程并编辑最终稿' : reason,
+        title: canOpen ? '打开整理窗口，查看并编辑整理结果' : reason,
         'data-auraf-terminologize-button': '',
         onClick: openFlow,
         style: {
@@ -1190,7 +1179,7 @@ html[data-auraf-theme-motion='off'] .auraf-term-spinner { animation: none !impor
           color: canOpen ? 'var(--auraf-accent-text, var(--dsw-alias-label-secondary))' : undefined,
           fontWeight: 500,
         },
-      }, '术语化')
+      }, '整理')
 
       if (!dialog) {
         return h(React.Fragment, null, h('style', { 'data-auraf-terminologize-style': '' }, MODAL_CSS), trigger)
@@ -1199,35 +1188,30 @@ html[data-auraf-theme-motion='off'] .auraf-term-spinner { animation: none !impor
       const stages = stagesFor(dialog.status, dialog.stage)
       const editorId = `auraf-terminologize-editor-${dialog.id}`
       const stageLive = dialog.status === 'working'
-        ? dialog.stage === 'sharpen' ? '正在细化任务。' : '正在补全需求。'
+        ? '正在整理草稿。'
         : dialog.status === 'done'
-          ? canSend
-            ? '术语化完成。最终稿可以编辑，右下角的发送按钮已可用。'
-            : uploadIssue
-              ? '术语化完成。最终稿可以编辑；图片上传尚未就绪，暂时不能发送。'
-              : '术语化完成。最终稿可以编辑；当前暂时不能发送，原因见底部提示。'
+          ? canAccept
+            ? '整理完成。结果可以编辑，右下角的「填入输入框」按钮已可用。'
+            : '整理完成。结果可以编辑；当前暂时不能填入输入框，原因见底部提示。'
           : ''
       const stale = !snapshotOkay
       let hint = ''
       let hintTone = ''
       if (dialog.status === 'working') {
-        hint = '关闭弹窗会取消本次生成，原稿不会被修改。'
+        hint = '关闭弹窗会取消本次整理，原稿不会被修改。'
       } else if (dialog.status === 'error') {
-        hint = stale ? '草稿、图片或会话已变化，请关闭弹窗后重新开始。' : '本次没有改写或发送；可以重试。'
+        hint = stale ? '草稿、图片或会话已变化，请关闭弹窗后重新开始。' : '本次没有改写输入框；可以重试。'
         if (stale) hintTone = 'warning'
       } else if (stale) {
-        hint = '当前输入框的草稿、图片或会话已变化，不能发送这份结果；可以复制文本后关闭弹窗。'
+        hint = '当前输入框的草稿、图片或会话已变化，不能填入这份结果；可以复制文本后关闭弹窗。'
         hintTone = 'warning'
       } else if (!dialog.edited.trim()) {
-        hint = '最终稿不能为空。'
-        hintTone = 'warning'
-      } else if (uploadIssue) {
-        hint = uploadIssue
+        hint = '整理结果不能为空。'
         hintTone = 'warning'
       } else {
         hint = /Mac|iPod|iPhone|iPad/.test(navigator.platform || '')
-          ? 'Enter 或 ⌘+Enter 发送 · Shift+Enter 换行'
-          : 'Enter 或 Ctrl+Enter 发送 · Shift+Enter 换行'
+          ? 'Enter 或 ⌘+Enter 填入输入框 · Shift+Enter 换行'
+          : 'Enter 或 Ctrl+Enter 填入输入框 · Shift+Enter 换行'
       }
 
       const stepChildren = []
@@ -1260,32 +1244,21 @@ html[data-auraf-theme-motion='off'] .auraf-term-spinner { animation: none !impor
       const steps = h('div', {
         className: 'auraf-term-steps',
         role: 'list',
-        'aria-label': '术语化流程',
+        'aria-label': '整理状态',
       }, stepChildren)
       const imageCount = dialog.originalAttachmentIds?.length ?? 0
       const imageNote = imageCount > 0
         ? h('p', {
-            className: 'auraf-term-attachments',
-            'data-auraf-terminologize-images': imageCount,
-          }, `本次会连同 ${imageCount} 张图片一起理解；最终只改写文字，发送时原图片仍保留。`)
-        : null
-      const historyNoteText = historySummary(dialog.history)
-      const historyNote = historyNoteText
-        ? h('p', {
-            className: 'auraf-term-attachments',
-            role: 'status',
-            'data-auraf-terminologize-history': dialog.history.messages,
-            'data-auraf-terminologize-history-images': dialog.history.images,
-            'data-auraf-terminologize-history-summary': dialog.history.summary ?? 0,
-            'data-auraf-terminologize-history-omitted': dialog.history.omittedImages ?? 0,
-          }, historyNoteText)
+          className: 'auraf-term-attachments',
+          'data-auraf-terminologize-images': imageCount,
+          }, `本次会连同 ${imageCount} 张图片一起理解；只改写文字，原图片仍保留。`)
         : null
 
       let bodyContent
       if (dialog.status === 'done') {
         bodyContent = h('div', { className: 'auraf-term-result' },
           h('div', { className: 'auraf-term-result-head' },
-            h('label', { className: 'auraf-term-label', htmlFor: editorId }, '术语化结果'),
+            h('label', { className: 'auraf-term-label', htmlFor: editorId }, '整理结果'),
             h('span', { className: 'auraf-term-meta' }, '可手动修改')),
           h('textarea', {
             id: editorId,
@@ -1307,20 +1280,20 @@ html[data-auraf-theme-motion='off'] .auraf-term-spinner { animation: none !impor
               event.preventDefault()
               if (event.repeat) return
               event.stopPropagation()
-              sendResult()
+              acceptResult()
             },
           }),
-          stale ? h('div', { className: 'auraf-term-notice', role: 'status' }, '当前输入框的草稿、图片或会话已变化。为免覆盖新草稿，发送已停用；你仍可复制结果。') : null,
+          stale ? h('div', { className: 'auraf-term-notice', role: 'status' }, '当前输入框的草稿、图片或会话已变化。为免覆盖新草稿，填入输入框已停用；你仍可复制结果。') : null,
           dialog.sendError ? h('div', { className: 'auraf-term-notice', role: 'alert' }, dialog.sendError) : null
         )
       } else if (dialog.status === 'error') {
         bodyContent = h('div', { className: 'auraf-term-error', role: 'alert' },
-          h('p', { className: 'auraf-term-error-title' }, '术语化没有完成'),
-          h('p', { className: 'auraf-term-error-copy' }, dialog.error || '术语化失败'))
+          h('p', { className: 'auraf-term-error-title' }, '整理没有完成'),
+          h('p', { className: 'auraf-term-error-copy' }, dialog.error || '整理失败'))
       } else {
         bodyContent = h('div', { className: 'auraf-term-placeholder', 'aria-busy': 'true' },
-          h('p', { className: 'auraf-term-placeholder-title' }, '最终稿会显示在这里'),
-          h('p', { className: 'auraf-term-placeholder-copy' }, '完成后可以逐字检查、手动修改，再发送到当前会话。'))
+          h('p', { className: 'auraf-term-placeholder-title' }, '整理结果会显示在这里'),
+          h('p', { className: 'auraf-term-placeholder-copy' }, '完成后可以逐字检查、手动修改，再填入输入框。'))
       }
 
       const actions = h('div', { className: 'auraf-term-actions' },
@@ -1341,21 +1314,21 @@ html[data-auraf-theme-motion='off'] .auraf-term-spinner { animation: none !impor
         h('button', {
           type: 'button',
           className: 'auraf-term-button auraf-term-send',
-          'data-auraf-terminologize-action': 'send',
-          'aria-label': '发送到当前会话',
+          'data-auraf-terminologize-action': 'accept',
+          'aria-label': '填入输入框',
           'aria-describedby': HINT_ID,
-          title: canSend
-            ? '发送到当前会话（Enter）'
+          title: canAccept
+            ? '填入输入框（Enter）'
             : dialog.status === 'working'
-              ? '术语化完成后才可发送'
+              ? '整理完成后才可填入'
               : stale
-                ? '原稿已变化，不能发送'
+                ? '原稿已变化，不能填入'
                 : !dialog.edited.trim()
                   ? '请先输入结果'
-                  : uploadIssue || '暂时不能发送',
-          disabled: !canSend,
-          onClick: sendResult,
-        }, '发送')
+                  : '暂时不能填入',
+          disabled: !canAccept,
+          onClick: acceptResult,
+        }, '填入输入框')
       )
 
       const modal = h('div', {
@@ -1379,17 +1352,17 @@ html[data-auraf-theme-motion='off'] .auraf-term-spinner { animation: none !impor
           h('div', { className: 'auraf-term-sr', role: 'status', 'aria-live': 'polite' }, stageLive),
           h('div', { className: 'auraf-term-header' },
             h('div', { className: 'auraf-term-heading' },
-              h('h2', { id: TITLE_ID, className: 'auraf-term-title' }, '术语化'),
-              h('p', { id: DESCRIPTION_ID, className: 'auraf-term-subtitle' }, '补出没说出口的需求，把任务写到可以直接开工。')),
+              h('h2', { id: TITLE_ID, className: 'auraf-term-title' }, '整理'),
+              h('p', { id: DESCRIPTION_ID, className: 'auraf-term-subtitle' }, '把原目标说得更清楚、更深；不扩展广度，不增加新目标、新问题或新方案。')),
             h('button', {
               type: 'button',
               className: 'auraf-term-close',
-              'aria-label': '关闭术语化弹窗',
+              'aria-label': '关闭整理弹窗',
               title: '关闭（Esc）',
               'data-auraf-terminologize-action': 'dismiss',
               onClick: () => dismiss(true),
             }, '×')),
-          h('div', { className: 'auraf-term-body' }, steps, imageNote, historyNote, bodyContent),
+          h('div', { className: 'auraf-term-body' }, steps, imageNote, bodyContent),
           h('div', { className: 'auraf-term-footer' },
             h('p', {
               id: HINT_ID,
@@ -1409,15 +1382,15 @@ html[data-auraf-theme-motion='off'] .auraf-term-spinner { animation: none !impor
 
     function apply(ctx) {
       const conversation = ctx.conversation || (typeof ctx.get === 'function' ? ctx.get('conversation') : undefined)
-      const liveUploads = conversation?.fileUploads
-      const uploadStore = liveUploads
-        && typeof liveUploads.subscribe === 'function'
-        && typeof liveUploads.getSnapshot === 'function'
-        ? {
-            subscribe: (listener) => liveUploads.subscribe(listener),
-            getSnapshot: () => liveUploads.getSnapshot(),
-          }
-        : undefined
+      const prefs = ctx.aurafolio?.prefs
+      function TidyControlGated(props) {
+        const [prefsState, setPrefsState] = React.useState(() => (prefs && typeof prefs.get === 'function' ? prefs.get() : {}))
+        React.useEffect(() => (
+          prefs && typeof prefs.subscribe === 'function' ? prefs.subscribe(setPrefsState) : undefined
+        ), [prefs])
+        if (prefsState && prefsState.tidyEnabled === false) return null
+        return h(TerminologizeControl, props)
+      }
       const attachmentApi = () => ({
         resolveDraftAttachments: (ids) => (
           conversation && typeof conversation.resolveDraftAttachments === 'function'
@@ -1430,24 +1403,23 @@ html[data-auraf-theme-motion='off'] .auraf-term-spinner { animation: none !impor
           }
           return conversation.serializeDraftAttachments(ids)
         },
-        fileUploads: uploadStore,
       })
       ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
         name: 'conversation.input.left',
         id: 'auraf-terminologize',
         order: -5,
         inject: attachmentApi,
-      }, TerminologizeControl))
+      }, TidyControlGated))
       ctx.slots.inject('settings.section', () => ctx.slots.register({
         name: 'settings.section',
         id: 'aurafolio-terminologize',
         order: 42,
-        label: () => '术语化',
+        label: () => '整理',
       }, TerminologizeSettingsPage))
     }
 
     return {
-      inject: ['slots', 'conversation'],
+      inject: ['slots', 'conversation', 'aurafolio'],
       apply,
       __test: {
         attachmentEligibility,
@@ -1467,6 +1439,7 @@ html[data-auraf-theme-motion='off'] .auraf-term-spinner { animation: none !impor
         serializeImages,
         snapshotIsCurrent,
         stagesFor,
+        TerminologizeControl,
         TerminologizeSettingsPage,
       },
     }

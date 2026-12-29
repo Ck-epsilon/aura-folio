@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Terminologize",
-    "description": "Opens a dedicated dialog from the composer toolbar that uses relevant current-session history, compaction summaries, and available images to expand implied needs, sharpen the task, edit the result, and send deliberately. Settings → Terminologize configures its own model and reasoning effort."
+    "title": "Tidy",
+    "description": "Opens a dedicated dialog from the composer toolbar that clarifies the current draft (with optional current draft images) within its original goal and scope, previews an editable result, and fills it back into the input without sending. Settings → Tidy configures its own model and reasoning effort."
   }
 }

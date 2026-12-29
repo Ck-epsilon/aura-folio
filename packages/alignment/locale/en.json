@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Alignment",
+    "description": "Workspace-level alignment: from a sentence or an existing draft, through domain mapping, term extraction, question reframing, reverse alignment and final convergence, produce a final input draft ready to fill into the composer. Core terms go to workspace notes; alignment state exists only for this run."
+  }
+}

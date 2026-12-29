@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Folio 输入层原型 · 输入区 / 整理 / 预填</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body data-prototype-page="composer">
+    <header class="prototype-bar">
+      <div class="prototype-brand">Folio Input Layer</div>
+      <span class="prototype-badge">原型 · 示例数据</span>
+      <nav class="proto-nav" aria-label="原型页面">
+        <a href="01-composer.html" aria-current="page">01 输入区 · 整理 · 预填</a>
+        <a href="02-alignment.html">02 对齐抽屉</a>
+        <a href="03-notes.html">03 工作区笔记</a>
+      </nav>
+      <div class="proto-actions">
+        <button type="button" class="proto-btn" data-annot-action="copy">复制全部标注</button>
+        <button type="button" class="proto-btn" data-annot-action="toggle-markers">隐藏界面标记</button>
+      </div>
+    </header>
+
+    <div class="mock-app">
+      <aside class="side" aria-label="工作区侧栏（模拟）">
+        <div class="side-brand">
+          <div class="side-brand-mark" aria-hidden="true">f</div>
+          <div class="side-brand-copy"><strong>Folio</strong><span>0.3.7 · workspace prototype</span></div>
+        </div>
+
+        <div class="workspace-head has-marker">
+          <div class="workspace-head-row">
+            <strong>aura-folio</strong>
+            <a class="side-entry" href="03-notes.html">笔记 <span class="ann-marker" data-ann="C1">C1</span></a>
+          </div>
+          <small>E:\aura\aura-folio</small>
+        </div>
+
+        <div class="side-section-label">会话</div>
+        <div class="side-sessions">
+          <button type="button" class="side-session active">意图对齐与输入层能力</button>
+          <button type="button" class="side-session">术语化重构讨论</button>
+          <button type="button" class="side-session">发布检查 0.3.7</button>
+          <button type="button" class="side-session">卡片布局修复</button>
+        </div>
+
+        <div class="side-footer">
+          <span class="side-section-label">工作区面板</span>
+          <a class="side-panellist" href="#"><span class="dot" aria-hidden="true"></span>交接与规则</a>
+          <a class="side-panellist" href="03-notes.html"><span class="dot" aria-hidden="true" style="background: var(--brass)"></span>笔记</a>
+          <div class="side-session" style="color: var(--muted); font-size: 11px">＋ 新会话（模拟）</div>
+        </div>
+      </aside>
+
+      <main class="main">
+        <div class="chat-top">
+          <div>
+            <h1>意图对齐与输入层能力</h1>
+            <small>aura-folio · 默认工作区 · 示例对话</small>
+          </div>
+          <span class="prototype-badge">会话历史在左 · 对齐在右</span>
+        </div>
+
+        <div class="chat-surface" aria-label="示例对话">
+          <div class="msg user">
+            <span class="msg-label">你</span>
+            <div class="msg-body"><p>把术语化改成整理，再帮我做一个可以从零开始对齐意图的流程。流程结束时把最后的稿子填回输入框。</p></div>
+          </div>
+          <div class="msg assistant">
+            <span class="msg-label">Folio</span>
+            <div class="msg-body">
+              <p>好。整理只处理你输入框里已有的草稿，不扩展到新目标；对齐是工作区级的独立流程，会写入核心术语到笔记，但不会把整个笔记库拿给主 Agent 读。</p>
+              <p>下面是我对输入区排布的初稿。预填现在默认关闭，需要的话可以在 Folio 设置里打开。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="composer-wrap">
+          <div class="state-switch" aria-label="原型演示控件（不是产品界面）">
+            <span class="state-switch-label">原型演示</span>
+            <button type="button" class="state-chip" data-prefill-state="generated" aria-pressed="true">预填 · 已生成</button>
+            <button type="button" class="state-chip" data-prefill-state="loading" aria-pressed="false">预填 · 生成中</button>
+            <button type="button" class="state-chip" data-prefill-state="accepted" aria-pressed="false">预填 · 已接受</button>
+            <button type="button" class="state-chip" data-prefill-state="hidden" aria-pressed="false">预填 · 隐藏</button>
+            <button type="button" class="state-chip" data-open-tidy="1">打开整理弹窗</button>
+          </div>
+
+          <div class="composer-card has-marker">
+            <label class="composer-label" for="composerInput">输入给 Agent</label>
+            <textarea id="composerInput" rows="3">给 Folio 加一个“对齐”流程：从一句话方向出发，通过领域测绘、术语提炼和反向提问，最后给我一份可以填入输入框的完整任务稿。</textarea>
+            <div class="composer-toolbar">
+              <button type="button" class="tool-btn" data-open-tidy="1" aria-describedby="tidyHint">
+                整理 <span class="ann-marker" data-ann="A1">A1</span>
+              </button>
+              <button type="button" class="tool-btn primary" onclick="location.href='02-alignment.html'">对齐</button>
+              <span class="composer-meta">当前会话 · 整理不读历史 · 对齐在右侧打开</span>
+            </div>
+            <div class="prefill-note" id="tidyHint">整理会就地改写你已有的草稿，输出先给你看，填入输入框后仍可编辑；不会自动发送。</div>
+            <span class="ann-marker floating" data-ann="A2">A2</span>
+          </div>
+
+          <div class="prefill-row has-marker" id="prefillRow">
+            <span class="prefill-tag">模型推测 <span class="ann-marker" data-ann="A5">A5</span></span>
+            <span class="prefill-text" id="prefillText">你可能想接着问：「对齐抽屉要不要固定宽度，以及它和会话右栏同时出现时怎么排？」</span>
+            <span class="prefill-actions">
+              <button type="button" class="prefill-btn accept" id="prefillAccept">接受 <span class="ann-marker" data-ann="A7">A7</span></button>
+              <button type="button" class="prefill-btn" id="prefillDismiss">忽略</button>
+            </span>
+            <span class="ann-marker floating" data-ann="A6">A6</span>
+          </div>
+          <div class="prefill-note" id="prefillNote">第二行 · 模型根据上一轮问答推测 · 独立于 DSH 原生灰字与 Tab · 不会自动发送</div>
+        </div>
+      </main>
+    </div>
+
+    <section class="section" aria-labelledby="settingsTitle">
+      <div class="section-inner">
+        <div class="section-kicker">Folio 设置样张</div>
+        <h2 id="settingsTitle">设置 → AuraFolio</h2>
+        <p>文档要求预填“在 Folio 设置中提供独立开关，不放进 DSH 设置”。这里按 Folio 自己的 AuraFolio 设置 section 画样张，请确认这是否就是你要的“Folio 设置”，以及开关文案和默认值。</p>
+        <div class="settings-grid">
+          <div class="settings-card has-marker">
+            <h3>输入层</h3>
+            <p>决定输入区是否显示模型推测和额外建议。默认关闭；关闭时不读取会话、不生成、不显示任何建议。</p>
+            <div class="setting-row">
+              <div>
+                <strong>预填下一句</strong>
+                <small>开启后只读取上一轮问答的必要内容，在输入框下方显示一条模型推测的下一句建议；需要你明确接受才进入输入框，不接受、不自动发送。不读取工作区笔记或完整历史。</small>
+              </div>
+              <button type="button" class="switch" role="switch" aria-checked="false" aria-label="预填下一句" id="prefillSwitch"></button>
+            </div>
+            <span class="ann-marker floating" data-ann="A8">A8</span>
+            <p class="hint" style="margin-top: 10px">原型：默认关；只显示开关与说明，不显示其他输入层设置。</p>
+          </div>
+
+          <div class="settings-card has-marker">
+            <h3>整理模型与推理强度</h3>
+            <p>沿用现有 terminologize 的专属模型设置思路，改名为“整理”。未配置时跟随共享默认模型，只影响整理请求，不改主对话模型。</p>
+            <label class="field-label" for="tidyModelSelect">整理模型</label>
+            <select class="setting-select" id="tidyModelSelect">
+              <option>跟随共享默认模型</option>
+              <option>deepseek-v4-flash</option>
+              <option>deepseek-v4-pro</option>
+            </select>
+            <label class="field-label" for="tidyReasonSelect" style="margin-top: 10px">推理强度</label>
+            <select class="setting-select" id="tidyReasonSelect">
+              <option>跟随共享默认</option>
+              <option>低</option>
+              <option>中</option>
+              <option>高</option>
+            </select>
+            <p class="hint" style="margin-top: 10px">预填与对齐的模型归属仍待标注：预填 <span class="ann-marker" data-ann="A9">A9</span>，对齐见 B10。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="annotation-panel" id="annotationPanel" aria-labelledby="annTitle"></section>
+
+    <div class="prototype-note">原型边界：所有数据为示例，不连接 Folio 后端、DSH 或真实模型；「整理」「对齐」「预填」「笔记」按钮仅演示页面跳转或局部显隐，不会改任何真实文件。</div>
+
+    <div class="modal-backdrop" id="tidyModal" hidden>
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="tidyTitle" aria-describedby="tidyDesc">
+        <div class="modal-head">
+          <div>
+            <div class="modal-kicker">Folio · 整理</div>
+            <h2 id="tidyTitle">整理</h2>
+            <p class="modal-sub" id="tidyDesc">把原目标说得更清楚、更深一些；不扩展广度，不增加新目标、新问题或新方案。</p>
+          </div>
+          <button type="button" class="icon-close" aria-label="关闭整理弹窗" id="tidyCloseBtn">×</button>
+        </div>
+        <div class="modal-body">
+          <span class="ann-marker" data-ann="A2" style="float: right">A2</span>
+          <span class="ann-marker" data-ann="A4" style="float: right; margin-right: 4px">A4</span>
+          <label class="field-label">你输入框里的原稿</label>
+          <div class="original-draft">我想到一个点：术语化现在有两个阶段，我想把“对齐”做成一个工作区能力，用户可以多轮回答；还要有一个笔记，里面的术语可以继续编辑。先帮我把需求理清楚。</div>
+          <div class="result-label-row" style="margin-top: 12px">
+            <label class="field-label" for="tidyResult">整理结果（可编辑）</label>
+            <span class="hint">一次整理 · 不显示 reframe / sharpen 两步</span>
+          </div>
+          <textarea class="result-area" id="tidyResult">
+我需要在 Folio 中输入层增加一个工作区级的“对齐”能力：用户可以从一句话或现有草稿开始，通过多轮提问把意图收敛成一份最终输入稿；对齐过程应独立于 DSH 会话，领域图、问答和确认状态只在本次对齐期间存在，核心术语提炼后写入工作区笔记。
+
+我还需要一个可编辑的工作区笔记：术语是笔记中的一种节点，不是独立系统；术语至少记录规范名称、别名、一句话工作定义、适用范围、来源与状态。
+
+本次要处理的是输入层与工作区笔记之间的边界和交互，不涉及 AGENTS.md 重构、DSH 内部执行或自动化验收测试设计。请先整理出需要确认的交互和范围，不要直接开始实现。</textarea>
+          <p class="hint" style="margin-top: 8px">原型：本稿会连同你当前草稿里的 1 张图片一起阅读；不带入完整会话历史。当前图片是否应参与整理，请标注 A4。</p>
+        </div>
+        <div class="modal-foot">
+          <span class="modal-foot-note">接受后会替换输入框里的草稿；原图片留在输入框，仍由你编辑并自行发送。</span>
+          <div class="modal-actions">
+            <button type="button" class="btn quiet" id="tidyCancelBtn">关闭</button>
+            <button type="button" class="btn primary" id="tidyAcceptBtn">填入输入框 <span class="ann-marker" data-ann="A3">A3</span></button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script src="annotations.js"></script>
+    <script src="nav.js"></script>
+    <script>
+      (function () {
+        var body = document.body
+        var modal = document.getElementById('tidyModal')
+        var openers = document.querySelectorAll('[data-open-tidy]')
+        var acceptBtn = document.getElementById('tidyAcceptBtn')
+        var cancelBtn = document.getElementById('tidyCancelBtn')
+        var closeBtn = document.getElementById('tidyCloseBtn')
+        var tidyResult = document.getElementById('tidyResult')
+        var composerInput = document.getElementById('composerInput')
+        var lastFocus = null
+
+        function openModal() {
+          lastFocus = document.activeElement
+          modal.hidden = false
+          document.body.style.overflow = 'hidden'
+          tidyResult.focus()
+        }
+        function closeModal() {
+          modal.hidden = true
+          document.body.style.overflow = ''
+          if (lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus()
+        }
+        openers.forEach(function (el) { el.addEventListener('click', openModal) })
+        cancelBtn.addEventListener('click', closeModal)
+        closeBtn.addEventListener('click', closeModal)
+        modal.addEventListener('click', function (e) { if (e.target === modal) closeModal() })
+        document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !modal.hidden) closeModal() })
+        acceptBtn.addEventListener('click', function () {
+          composerInput.value = tidyResult.value.trim()
+          closeModal()
+          composerInput.focus()
+        })
+
+        var prefillRow = document.getElementById('prefillRow')
+        var prefillText = document.getElementById('prefillText')
+        var prefillNote = document.getElementById('prefillNote')
+        var prefillAccept = document.getElementById('prefillAccept')
+        var prefillDismiss = document.getElementById('prefillDismiss')
+        var chips = document.querySelectorAll('[data-prefill-state]')
+        var suggestion = '你可能想接着问：「对齐抽屉要不要固定宽度，以及它和会话右栏同时出现时怎么排？」'
+        function setState(state) {
+          chips.forEach(function (c) { c.setAttribute('aria-pressed', String(c.getAttribute('data-prefill-state') === state)) })
+          prefillRow.hidden = false
+          if (state === 'hidden') {
+            prefillRow.hidden = true
+            prefillNote.textContent = '预填已关闭：不显示第二行，不读取会话，不生成建议。'
+            return
+          }
+          if (state === 'loading') {
+            prefillText.textContent = '正在根据上一轮问答推测下一句…'
+            prefillAccept.disabled = true
+            prefillDismiss.disabled = true
+            prefillNote.textContent = '生成中 · 第二行占位只说明正在等什么，不显示虚假文案'
+            return
+          }
+          prefillAccept.disabled = false
+          prefillDismiss.disabled = false
+          if (state === 'accepted') {
+            prefillText.textContent = '已将推测内容填入输入框（示例）。'
+            prefillNote.textContent = '接受后进入输入框，仍可继续编辑；不接受、不自动发送。'
+            return
+          }
+          prefillText.textContent = suggestion
+          prefillNote.textContent = '第二行 · 模型根据上一轮问答推测 · 独立于 DSH 原生灰字与 Tab · 不会自动发送'
+        }
+        chips.forEach(function (c) { c.addEventListener('click', function () { setState(c.getAttribute('data-prefill-state')) }) })
+        prefillAccept.addEventListener('click', function () {
+          composerInput.value = suggestion.replace(/^你可能想接着问：/, '')
+          setState('accepted')
+          composerInput.focus()
+        })
+        prefillDismiss.addEventListener('click', function () { setState('hidden') })
+
+        var sw = document.getElementById('prefillSwitch')
+        sw.addEventListener('click', function () {
+          var on = sw.getAttribute('aria-checked') === 'true'
+          sw.setAttribute('aria-checked', String(!on))
+        })
+      })()
+    </script>
+  </body>
+</html>

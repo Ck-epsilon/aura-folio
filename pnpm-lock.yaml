@@ -6,8 +6,13 @@ settings:
 
 importers:
 
+  packages/alignment: {}
+
   packages/bundle:
     devDependencies:
+      '@aurafolio/alignment':
+        specifier: link:../alignment
+        version: link:../alignment
       '@aurafolio/cardea':
         specifier: link:../cardea
         version: link:../cardea
@@ -20,6 +25,12 @@ importers:
       '@aurafolio/handoff':
         specifier: link:../handoff
         version: link:../handoff
+      '@aurafolio/notes':
+        specifier: link:../notes
+        version: link:../notes
+      '@aurafolio/prefill':
+        specifier: link:../prefill
+        version: link:../prefill
       '@aurafolio/rail':
         specifier: link:../rail
         version: link:../rail
@@ -45,6 +56,10 @@ importers:
   packages/folio: {}
 
   packages/handoff: {}
+
+  packages/notes: {}
+
+  packages/prefill: {}
 
   packages/rail: {}
 

@@ -18,6 +18,9 @@ window.__ModuleLoader__.load({
     const PREFS_KEY = 'aurafolio.prefs'
 // railLayers caps the deck's physical thickness (3..8); six is the default.
 // sound/soundVolume gate and scale the two synthesized cues (0..100, 60 default).
+// prefillEnabled is the second-line suggestion (on by default per annotation A8).
+// tidyEnabled / alignmentEnabled / notesEnabled let each Folio capability be
+// switched off independently without disabling the others.
 // Theme lives in the theme service; workspace documents live in @aurafolio/handoff.
 // Unknown keys in an older localStorage snapshot are deliberately ignored.
 const DEFAULTS = {
@@ -25,6 +28,10 @@ const DEFAULTS = {
   motion: true,
   sound: true,
   soundVolume: 60,
+  prefillEnabled: true,
+  tidyEnabled: true,
+  alignmentEnabled: true,
+  notesEnabled: true,
 }
 
     /**
@@ -70,7 +77,16 @@ const DEFAULTS = {
      */
     function createPrefs() {
       const listeners = new Set()
-      let stored = { motion: true, railLayers: DEFAULTS.railLayers, sound: DEFAULTS.sound, soundVolume: DEFAULTS.soundVolume }
+      let stored = {
+        motion: true,
+        railLayers: DEFAULTS.railLayers,
+        sound: DEFAULTS.sound,
+        soundVolume: DEFAULTS.soundVolume,
+        prefillEnabled: DEFAULTS.prefillEnabled,
+        tidyEnabled: DEFAULTS.tidyEnabled,
+        alignmentEnabled: DEFAULTS.alignmentEnabled,
+        notesEnabled: DEFAULTS.notesEnabled,
+      }
       try {
         const raw = window.localStorage.getItem(PREFS_KEY)
         const parsed = raw ? JSON.parse(raw) : null
@@ -81,6 +97,10 @@ const DEFAULTS = {
           if (typeof parsed.sound === 'boolean') stored.sound = parsed.sound
           const volume = Number(parsed.soundVolume)
           if (Number.isInteger(volume) && volume >= 0 && volume <= 100) stored.soundVolume = volume
+          if (typeof parsed.prefillEnabled === 'boolean') stored.prefillEnabled = parsed.prefillEnabled
+          if (typeof parsed.tidyEnabled === 'boolean') stored.tidyEnabled = parsed.tidyEnabled
+          if (typeof parsed.alignmentEnabled === 'boolean') stored.alignmentEnabled = parsed.alignmentEnabled
+          if (typeof parsed.notesEnabled === 'boolean') stored.notesEnabled = parsed.notesEnabled
         }
       } catch (_read) { /* unavailable or malformed storage: defaults */ }
       const snapshot = () => ({ ...stored })
@@ -94,6 +114,10 @@ const DEFAULTS = {
           if (typeof patch.sound === 'boolean') stored.sound = patch.sound
           const volume = Number(patch.soundVolume)
           if (Number.isInteger(volume) && volume >= 0 && volume <= 100) stored.soundVolume = volume
+          if (typeof patch.prefillEnabled === 'boolean') stored.prefillEnabled = patch.prefillEnabled
+          if (typeof patch.tidyEnabled === 'boolean') stored.tidyEnabled = patch.tidyEnabled
+          if (typeof patch.alignmentEnabled === 'boolean') stored.alignmentEnabled = patch.alignmentEnabled
+          if (typeof patch.notesEnabled === 'boolean') stored.notesEnabled = patch.notesEnabled
           try { window.localStorage.setItem(PREFS_KEY, JSON.stringify(stored)) } catch (_write) {}
           const next = snapshot()
           for (const listener of [...listeners]) { try { listener(next) } catch (_listener) {} }

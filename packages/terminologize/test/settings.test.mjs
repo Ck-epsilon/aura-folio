@@ -94,10 +94,9 @@ async function createApp(config, options = {}) {
       },
       async *stream(request) {
         streamCalls.push(request)
-        const stage = request.system.includes('第一阶段 reframe') ? 'reframe' : 'sharpen'
-        const marker = new RegExp(`<<<AURAF_TERMINOLOGIZE_[0-9a-f]+_${stage.toUpperCase()}_(OPEN|CLOSE)>>>`, 'g')
+        const marker = new RegExp('<<<AURAF_TERMINOLOGIZE_[0-9a-f]+_TIDY_(OPEN|CLOSE)>>>', 'g')
         const [open, close] = request.system.match(marker)
-        const text = `${open}\n${stage === 'reframe' ? '中间稿' : '最终稿'}\n${close}`
+        const text = `${open}\n整理稿\n${close}`
         yield { type: 'text-delta', index: 0, text }
         yield { type: 'finish', reason: { kind: 'stop' } }
       },
@@ -205,8 +204,8 @@ test('saving a specific model and effort persists it and future term requests us
   try {
     const term = await restarted.termRequest('请整理这段需求。')
     assert.equal(term.status, 200)
-    assert.deepEqual(term.events.map((event) => event.type), ['phase', 'phase', 'result'])
-    assert.equal(restarted.streamCalls.length, 2)
+    assert.deepEqual(term.events.map((event) => event.type), ['phase', 'result'])
+    assert.equal(restarted.streamCalls.length, 1)
     for (const call of restarted.streamCalls) {
       assert.equal(call.provider, 'vision-provider')
       assert.equal(call.model, 'flash')
@@ -245,7 +244,7 @@ test('model changes clear no effort silently, unsupported effort is rejected, an
   }
 })
 
-test('a reasoning-only override keeps the shared default route and passes its effort to the stages', async () => {
+test('a reasoning-only override keeps the shared default route and passes its effort to the tidy call', async () => {
   const app = await createApp({ reasoningEffort: 'low' })
   try {
     const before = await app.settingsGet()
@@ -284,7 +283,7 @@ test('settings are read-only without a config editor and invalid saved config fa
     const term = await invalid.termRequest('请整理这段需求。')
     assert.equal(term.status, 200)
     assert.equal(term.events.at(-1).type, 'error')
-    assert.match(term.events.at(-1).message, /术语化模型配置无效/)
+    assert.match(term.events.at(-1).message, /整理模型配置无效/)
     assert.equal(invalid.streamCalls.length, 0)
   } finally {
     invalid.close()
@@ -299,7 +298,7 @@ test('a custom image-capable model is preflighted for both reasoning and image s
   try {
     const term = await app.termRequest('请看图。', [{ type: 'image', mediaType: 'image/png', data: 'AA==', name: '图.png' }])
     assert.equal(term.status, 200)
-    assert.deepEqual(term.events.map((event) => event.type), ['phase', 'phase', 'result'])
+    assert.deepEqual(term.events.map((event) => event.type), ['phase', 'result'])
     assert.equal(app.streamCalls[0].provider, 'vision-provider')
     assert.equal(app.streamCalls[0].reasoningEffort, 'max')
   } finally {

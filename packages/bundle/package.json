@@ -13,7 +13,7 @@
     "aurafolio"
   ],
   "type": "module",
-  "description": "AuraFolio bundle: one profile entry declares the theme, core, rail, settings, tools, Cardea, Da Fei Yu chat, workspace handoff, and terminology send packages, plus four deep subagent presets; its patch also sets authentication-token cookieMaxAgeDays to 365 and lets the official instruction loader read HANDOFF.md.",
+  "description": "AuraFolio bundle: one profile entry declares the theme, core, rail, settings, tools, Cardea, Da Fei Yu chat, workspace handoff, tidy, prefill, workspace notes, and alignment packages, plus four deep subagent presets; its patch also sets authentication-token cookieMaxAgeDays to 365 and lets the official instruction loader read HANDOFF.md.",
   "exports": {
     ".": "./index.js",
     "./locale/*.json": "./locale/*.json",
@@ -47,6 +47,9 @@
     "@aurafolio/tools": "*",
     "@aurafolio/theme": "*",
     "@aurafolio/terminologize": "*",
+    "@aurafolio/prefill": "*",
+    "@aurafolio/notes": "*",
+    "@aurafolio/alignment": "*",
     "@aurafolio/dafeiyu": "*"
   },
   "devDependencies": {
@@ -58,6 +61,9 @@
     "@aurafolio/tools": "link:../tools",
     "@aurafolio/theme": "link:../theme",
     "@aurafolio/terminologize": "link:../terminologize",
+    "@aurafolio/prefill": "link:../prefill",
+    "@aurafolio/notes": "link:../notes",
+    "@aurafolio/alignment": "link:../alignment",
     "@aurafolio/dafeiyu": "link:../dafeiyu"
   },
   "dsh": {

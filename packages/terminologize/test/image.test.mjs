@@ -58,11 +58,9 @@ async function runPipeline(body, options = {}) {
           yield { type: 'finish', reason: { kind: 'error', failure: options.finishFailure } }
           return
         }
-        const stage = request.system.includes('第一阶段 reframe') ? 'reframe' : 'sharpen'
-        const markerName = stage === 'reframe' ? 'REFRAME' : 'SHARPEN'
-        const marker = new RegExp(`<<<AURAF_TERMINOLOGIZE_[0-9a-f]+_${markerName}_(OPEN|CLOSE)>>>`, 'g')
+        const marker = new RegExp('<<<AURAF_TERMINOLOGIZE_[0-9a-f]+_TIDY_(OPEN|CLOSE)>>>', 'g')
         const [open, close] = request.system.match(marker)
-        const text = `${open}\n${stage === 'reframe' ? '中间稿' : '最终稿'}\n${close}`
+        const text = `${open}\n整理稿\n${close}`
         yield { type: 'text-delta', index: 0, text }
         yield { type: 'finish', reason: { kind: 'stop' } }
       },
@@ -100,20 +98,20 @@ async function runPipeline(body, options = {}) {
 const png = { type: 'image', mediaType: 'image/png', data: 'iVBORw0KGgo=', name: '界面.png' }
 const webp = { type: 'image', mediaType: 'image/webp', data: 'UklGRg==' }
 
-test('images are admitted once and passed to both stages while the returned final text stays unchanged', async () => {
+test('images are admitted once and passed to the single tidy call while the returned text stays unchanged', async () => {
   const result = await runPipeline({ text: '请按截图调整布局，保留现有文案。', images: [png, webp] })
   assert.equal(result.status, 200)
   assert.match(result.contentType, /^application\/x-ndjson/)
   assert.deepEqual(result.events, [
-    { type: 'phase', phase: 'reframe' },
-    { type: 'phase', phase: 'sharpen' },
-    { type: 'result', text: '最终稿' },
+    { type: 'phase', phase: 'tidy' },
+    { type: 'result', text: '整理稿' },
   ])
   assert.deepEqual(result.modelInfoRequest, { provider: 'test-provider', model: 'test-model' })
   assert.equal(result.admitted.length, 1)
   assert.deepEqual(result.admitted[0], [png, webp])
-  assert.equal(result.calls.length, 2)
-  for (const request of result.calls) {
+  assert.equal(result.calls.length, 1)
+  {
+    const request = result.calls[0]
     assert.equal(request.reasoningEffort, 'high')
     assert.equal(request.messages[0].content.length, 3)
     assert.deepEqual(request.messages[0].content[0], {
@@ -164,7 +162,7 @@ test('an explicitly text-only default model rejects images before admitting or c
   )
   assert.equal(result.status, 200)
   assert.deepEqual(result.events.map((event) => event.type), ['error'])
-  assert.match(result.events[0].message, /当前术语化模型“文本模型”未声明支持图片输入/)
+  assert.match(result.events[0].message, /当前整理模型“文本模型”未声明支持图片输入/)
   assert.match(result.events[0].message, /移除图片后重试/)
   assert.match(result.events[0].message, /原生发送/)
   assert.equal(result.admitted.length, 0)
@@ -179,7 +177,7 @@ test('an unknown modality is passed through instead of being treated as known te
   assert.equal(result.status, 200)
   assert.equal(result.events.at(-1).type, 'result')
   assert.equal(result.admitted.length, 1)
-  assert.equal(result.calls.length, 2)
+  assert.equal(result.calls.length, 1)
 })
 
 test('attachment admission failures become a user-facing error without a model call', async () => {
@@ -188,7 +186,7 @@ test('attachment admission failures become a user-facing error without a model c
   assert.equal(result.status, 200)
   assert.equal(result.events.length, 1)
   assert.equal(result.events[0].type, 'error')
-  assert.match(result.events[0].message, /图片未能用于术语化：单张图片超过当前环境上限/)
+  assert.match(result.events[0].message, /图片未能用于整理：单张图片超过当前环境上限/)
   assert.match(result.events[0].message, /原稿和图片均未改动/)
   assert.match(result.events[0].message, /原生发送/)
   assert.equal(result.calls.length, 0)

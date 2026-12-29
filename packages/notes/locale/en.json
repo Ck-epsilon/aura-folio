@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Workspace notes",
+    "description": "Workspace-level native structured notes: nodes, stable ids, parent/order tree, cross-branch relations, types, sources and state. Terms are term nodes in the same note, not a separate system."
+  }
+}
