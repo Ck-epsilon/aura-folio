@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Folio</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: transparent;
+        color-scheme: dark;
+      }
+      #splash-layer {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+      }
+      #splash-layer canvas {
+        position: fixed;
+        inset: 0;
+        width: 100vw;
+        height: 100vh;
+        display: block;
+        pointer-events: none;
+      }
+      #splash-hole2d {
+        z-index: 1;
+      }
+      #splash-gl {
+        z-index: 2;
+      }
+      #splash-mask {
+        z-index: 3;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="splash-layer" aria-hidden="true">
+      <canvas id="splash-hole2d"></canvas>
+      <canvas id="splash-gl"></canvas>
+      <canvas id="splash-mask"></canvas>
+    </div>
+    <script type="module" src="/src/splash.js"></script>
+  </body>
+</html>

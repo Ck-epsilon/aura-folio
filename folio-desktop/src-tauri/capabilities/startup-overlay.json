@@ -1,0 +1,18 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "startup-overlay",
+  "description": "仅独立启动覆盖层：读取启动快照并上报它自己的视觉阶段。它不能上报首页就绪、主窗口首帧或 CRT 完成。",
+  "windows": ["splash-overlay"],
+  "local": true,
+  "remote": {
+    "urls": ["http://127.0.0.1:1420/*", "http://localhost:1420/*"]
+  },
+  "permissions": [
+    "allow-get-startup-snapshot",
+    "allow-report-phase-complete",
+    "allow-report-reveal-complete",
+    "allow-report-overlay-cleared",
+    "allow-startup-overlay-ready",
+    "allow-report-metrics"
+  ]
+}

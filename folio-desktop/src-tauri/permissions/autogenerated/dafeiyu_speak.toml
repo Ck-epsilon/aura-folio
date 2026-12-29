@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-dafeiyu-speak"
+description = "Enables the dafeiyu_speak command without any pre-configured scope."
+commands.allow = ["dafeiyu_speak"]
+
+[[permission]]
+identifier = "deny-dafeiyu-speak"
+description = "Denies the dafeiyu_speak command without any pre-configured scope."
+commands.deny = ["dafeiyu_speak"]

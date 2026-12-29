@@ -9,6 +9,11 @@
     "core:window:allow-toggle-maximize",
     "core:window:allow-close",
     "core:window:allow-start-dragging",
-    "core:window:allow-internal-toggle-maximize"
+    "core:window:allow-internal-toggle-maximize",
+    "allow-launcher-status",
+    "allow-launcher-shell-ready",
+    "allow-launcher-retry",
+    "allow-launcher-start-upgrade",
+    "allow-launcher-open-existing"
   ]
 }

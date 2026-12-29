@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-dafeiyu-speech-output-status"
+description = "Enables the dafeiyu_speech_output_status command without any pre-configured scope."
+commands.allow = ["dafeiyu_speech_output_status"]
+
+[[permission]]
+identifier = "deny-dafeiyu-speech-output-status"
+description = "Denies the dafeiyu_speech_output_status command without any pre-configured scope."
+commands.deny = ["dafeiyu_speech_output_status"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-report-home-ready"
+description = "Enables the report_home_ready command without any pre-configured scope."
+commands.allow = ["report_home_ready"]
+
+[[permission]]
+identifier = "deny-report-home-ready"
+description = "Denies the report_home_ready command without any pre-configured scope."
+commands.deny = ["report_home_ready"]

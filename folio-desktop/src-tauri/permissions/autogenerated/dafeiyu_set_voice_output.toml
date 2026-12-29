@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-dafeiyu-set-voice-output"
+description = "Enables the dafeiyu_set_voice_output command without any pre-configured scope."
+commands.allow = ["dafeiyu_set_voice_output"]
+
+[[permission]]
+identifier = "deny-dafeiyu-set-voice-output"
+description = "Denies the dafeiyu_set_voice_output command without any pre-configured scope."
+commands.deny = ["dafeiyu_set_voice_output"]

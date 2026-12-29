@@ -146,7 +146,12 @@ test('the updater uses Folio surfaces instead of native Windows dialogs', () => 
 test('the update window capability cannot touch files, processes, dialogs, or the main window', () => {
   const capability = JSON.parse(read('src-tauri', 'capabilities', 'folio-updater.json'));
   assert.deepEqual(capability.windows, ['folio-updater']);
-  assert.deepEqual(capability.permissions, ['core:event:default', 'core:window:allow-start-dragging']);
+  assert.deepEqual(capability.permissions, [
+    'core:event:default',
+    'core:window:allow-start-dragging',
+    'allow-updater-state',
+    'allow-updater-action',
+  ]);
   assert.doesNotMatch(JSON.stringify(capability), /plugin:dialog|plugin:fs|plugin:shell|launcher_|main/);
 });
 

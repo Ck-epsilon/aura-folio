@@ -6,6 +6,24 @@
   "permissions": [
     "core:window:allow-start-dragging",
     "core:event:allow-listen",
-    "core:event:allow-unlisten"
+    "core:event:allow-unlisten",
+    "allow-dafeiyu-state",
+    "allow-dafeiyu-save-profile",
+    "allow-dafeiyu-send",
+    "allow-dafeiyu-greet",
+    "allow-dafeiyu-operator",
+    "allow-dafeiyu-operator-wait",
+    "allow-dafeiyu-operator-cancel",
+    "allow-dafeiyu-clear-memory",
+    "allow-dafeiyu-set-voice-output",
+    "allow-dafeiyu-set-size",
+    "allow-dafeiyu-set-enabled",
+    "allow-dafeiyu-set-proactive-greeting",
+    "allow-dafeiyu-take-disable-request",
+    "allow-dafeiyu-set-hit-region",
+    "allow-dafeiyu-speech-status",
+    "allow-dafeiyu-transcribe",
+    "allow-dafeiyu-speech-output-status",
+    "allow-dafeiyu-speak"
   ]
 }

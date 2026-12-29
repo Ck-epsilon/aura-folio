@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-report-overlay-cleared"
+description = "Enables the report_overlay_cleared command without any pre-configured scope."
+commands.allow = ["report_overlay_cleared"]
+
+[[permission]]
+identifier = "deny-report-overlay-cleared"
+description = "Denies the report_overlay_cleared command without any pre-configured scope."
+commands.deny = ["report_overlay_cleared"]

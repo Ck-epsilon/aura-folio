@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-report-crt-complete"
+description = "Enables the report_crt_complete command without any pre-configured scope."
+commands.allow = ["report_crt_complete"]
+
+[[permission]]
+identifier = "deny-report-crt-complete"
+description = "Denies the report_crt_complete command without any pre-configured scope."
+commands.deny = ["report_crt_complete"]

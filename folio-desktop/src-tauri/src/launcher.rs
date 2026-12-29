@@ -22,6 +22,7 @@ use url::Url;
 use crate::bridge::Bridge;
 use crate::owned_process::OwnedChild;
 use crate::remote::RemoteService;
+use crate::startup::StartupCoordinator;
 use crate::{bootstrap, dsh_setup, dsh_upgrade, host, host_memory};
 
 pub const WINDOW: &str = "main";
@@ -117,6 +118,7 @@ pub struct Launcher {
     resource_dir: PathBuf,
     home: PathBuf,
     remote: RemoteService,
+    startup: Arc<StartupCoordinator>,
 }
 
 impl Launcher {
@@ -128,6 +130,7 @@ impl Launcher {
         home: PathBuf,
         remote: RemoteService,
         dafeiyu_token: String,
+        startup: Arc<StartupCoordinator>,
     ) -> Self {
         let host_origin = bridge.origin_handle();
         Self {
@@ -148,6 +151,7 @@ impl Launcher {
             resource_dir,
             home,
             remote,
+            startup,
         }
     }
 
@@ -197,8 +201,42 @@ impl Launcher {
         if changed {
             let detail = self.view().detail;
             crate::log(&format!("launch stopped: {title}: {detail}"));
+            self.startup.interrupt_startup("launcher_failure");
             self.return_to_shell();
         }
+    }
+
+    /// Rust's bounded startup coordinator could not hand the screen back to a
+    /// usable page (home probe timeout, WebView/first-frame timeout, illegal
+    /// state). Stop this launch's owned Host and return to the local recovery
+    /// surface so Retry is meaningful and no overlay/input gate remains.
+    pub(crate) fn startup_fallback(&self, reason: &str) {
+        let generation = self.inner.lock().unwrap().generation;
+        let detail = match reason {
+            "home_ready_timeout" => {
+                "官方首页在 20 秒内没有同时满足路由、挂载、水合与关键资源就绪".to_string()
+            }
+            "main_presented_timeout" => "主窗口显示后没有在首帧时限内确认可见".to_string(),
+            "reveal_timeout" => "径向孔径揭示没有在时限内完成".to_string(),
+            "crt_arm_timeout" | "crt_timeout" => {
+                "首页的 CRT 后处理没有在时限内完成或清理".to_string()
+            }
+            "collapse_timeout" | "singularity_timeout" => {
+                "启动覆盖层动画没有在时限内报告阶段完成".to_string()
+            }
+            other => format!("启动状态无效或视觉阶段超时（{other}）"),
+        };
+        crate::log(&format!(
+            "startup fallback reason={reason}; stopping owned Host and returning to local shell"
+        ));
+        self.stop_owned_for(generation);
+        self.fail(
+            generation,
+            "启动过渡未能完成",
+            format!(
+                "{detail}。已停止本次启动拥有的官方 Host 并回到本地恢复界面；没有接管或结束其他进程。"
+            ),
+        );
     }
 
     fn automatic_rollback_gate_from_probe(probe: Result<Vec<u16>, String>) -> Result<(), String> {
@@ -290,13 +328,22 @@ impl Launcher {
 
     fn return_to_shell(&self) {
         let target = self.inner.lock().unwrap().splash_url.clone();
-        let Some(target) = target else { return };
+        let Some(target) = target else {
+            crate::log("no local shell URL registered; cannot return the main window");
+            return;
+        };
         let handle = self.app.clone();
         let _ = self.app.run_on_main_thread(move || {
             if let Some(window) = handle.get_webview_window(WINDOW) {
                 if let Err(err) = window.navigate(target) {
                     crate::log(&format!("could not return to Folio shell: {err}"));
                 }
+                let _ = window.unminimize();
+                if let Err(err) = window.show() {
+                    crate::log(&format!("could not show main window after returning to shell: {err}"));
+                }
+                let _ = window.set_focus();
+                crate::log("main window returned to the local Folio shell");
             }
         });
     }
@@ -314,6 +361,7 @@ impl Launcher {
             inner.pending_upgrade = None;
             inner.generation
         };
+        self.startup.begin_session();
         *self.host_origin.lock().unwrap() = None;
         let launcher = self.clone();
         thread::spawn(move || launcher.run(generation));
@@ -340,6 +388,8 @@ impl Launcher {
                         view.port = Some(port);
                     }) {
                         crate::log(&format!("existing official Host on loopback port {port}; no profile or process touched"));
+                        self.startup.interrupt_startup("existing_host");
+                        self.return_to_shell();
                     }
                     return;
                 }
@@ -426,6 +476,8 @@ impl Launcher {
                             inner.view.upgrade = None;
                             inner.pending_upgrade = Some(plan);
                             drop(inner);
+                            self.startup.interrupt_startup("dsh_upgrade");
+                            self.return_to_shell();
                             if let Err(error) = self.begin_upgrade() {
                                 self.fail(
                                     generation,
@@ -489,6 +541,9 @@ impl Launcher {
                         inner.view.port = None;
                         inner.view.upgrade = Some(offer);
                         inner.pending_upgrade = Some(plan);
+                        drop(inner);
+                        self.startup.interrupt_startup("upgrade_offer");
+                        self.return_to_shell();
                     }
                     Ok(dsh_upgrade::UpgradeAvailability::Unavailable(reason)) => {
                         self.fail(
@@ -846,6 +901,10 @@ impl Launcher {
         // Once the new Host is ready, later failures are ordinary Host exits.
         // Do not replace data the user may already be writing in this version.
         drop(upgrade);
+        // The existing version/dependency/Host checks have all passed. The
+        // overlay now owns the visible transition while the hidden main
+        // WebView navigates to the official page.
+        self.startup.preflight_passed(generation);
         crate::log(&format!(
             "official Host reported ready on loopback port {port}; opening official UI"
         ));
@@ -1007,6 +1066,7 @@ impl Launcher {
             plan.target_version,
             plan.installation.prefix.to_string_lossy()
         ));
+        self.startup.interrupt_startup("upgrade");
         let launcher = self.clone();
         thread::spawn(move || launcher.run_upgrade(generation, plan, packages_dir));
         Ok(())

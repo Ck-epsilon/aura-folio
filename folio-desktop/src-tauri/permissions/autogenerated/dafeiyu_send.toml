@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-dafeiyu-send"
+description = "Enables the dafeiyu_send command without any pre-configured scope."
+commands.allow = ["dafeiyu_send"]
+
+[[permission]]
+identifier = "deny-dafeiyu-send"
+description = "Denies the dafeiyu_send command without any pre-configured scope."
+commands.deny = ["dafeiyu_send"]
