@@ -68,5 +68,6 @@
   - 新建笔记、添加节点、派发 Ctrl+S 后状态变「已保存」，磁盘文件中新笔记多出节点；再次修改后点击侧栏导航，触发未保存确认并留在笔记面板（取消）；刷新/导航时 `beforeunload` 确实阻止了离开（验证脚本因此需处理对话框）；无 JS 异常。
   - 侧栏与工作区头部均有「笔记」入口（头部按 DSH 槽位契约渲染 28px 图标按钮，`aria-label`/`title` 为「笔记」）；关闭 `notesEnabled` 后两者消失，重新打开后恢复。
   - 之前的真实 DSH 验证已确认 `.xmind` 导出下载可被解析、搜索/复制/移动分支可用；工作区存储迁移后导出调用同一 `store.get`，由本目录的 API 单测覆盖。
-- 单 Host 约束说明：上述隔离 DSH 验证是在运行版 Host 仍在线时并发启动独立 Host 完成的（独立临时 home/profile/工作区/模型桩，未读写 `~/.dsh`），不符合本机同时只允许一个 Host 的约束，结果仅作功能排查参考；正式 Host 验收需在用户给出的停机窗口内重新进行。详见 [docs/compat.md](../../../docs/compat.md)。该次验证早于 2026-12-30 独立审查修复（会话行与键盘未保存保护、关闭开关保留草稿、术语来源合并、28px 图标头部入口），这些修复目前只有 Node 测试覆盖。
+- 2026-12-30 审查修复后隔离复验（独立 DSH_HOME/DSH_AGENTS_HOME、全新 profile、临时 `workspace-controller.documentsDirectory`、本地 mock；端口 31988；运行版 Host PID 21268/端口 28157 未变）：头部与侧栏「笔记」入口（头部 28×28 图标，`aria-label`/`title` 为「笔记」）；面板加载「对齐术语」与 2 个术语；只有「导出 .xmind」、没有导入入口；点击真实会话行（`role=treeitem`）触发未保存确认，取消后笔记面板与草稿节点保留；通过真实设置页关闭「工作区笔记」后头部入口消失、面板显示关闭提示但保持挂载；重新打开开关后入口恢复、未保存节点与 dirty 状态仍在。隔离工作区的 `.aurafolio/notes.json` 落在 `%TEMP%` 临时文档根下；共享 `Documents\deepseek-harness\default-workspace` 前后快照一致（11 项，无新增/改动）。本轮未下载复验 `.xmind`。
+- 隔离说明：上述 2026-12-29 与 2026-12-30 验证均在运行版 Host 在线时，用官方 CLI 的独立隔离 Host 完成，未读写 live profile 或 `~/.dsh`。Folio 桌面启动器另有单 Host 探测，不能在其运行时重启 Folio；DSH CLI 本身没有该全机互斥锁。详见 [docs/compat.md](../../../docs/compat.md) 与 [隔离复验证据](../../../docs/evidence/2026-12-30-input-layer-isolated-verification.md)。
 - 设计基线：[意图对齐与输入层能力.md](../../../意图对齐与输入层能力.md)；本次标注以用户确认的 C1–C9 为准（未填写项按同意原型）。

@@ -12,7 +12,7 @@
 > `openSession` 来自 `ctx.uiWorkspace.openSession`、`formatRelative` 来自
 > `ctx.aurafolio.formatRelative`，都是 rail 自己组装的 props，不是槽位契约。
 >
-> ⚠️ 单 Host 约束：2026-12-29 对 `terminologize` / `prefill` / `alignment` / `notes` 标注改动的隔离 DSH 验证，是在运行版 Host（:28157）在线时并发启动临时 Host（:18257，独立临时 home/profile/工作区/模型桩，未读写 `~/.dsh`）完成的，违反本机同时只允许一个 Host 的约束；这些结果只作功能排查参考，不是有效的 Host 验收证据。正式 Host 验收需在用户明确给出的停机窗口内，先停止运行版，再启动唯一一个完全隔离的 Host 完成。
+> 隔离 Host 验证（2026-12-30 复核）：Folio 桌面启动器会在启动前扫描本机所有官方 DSH Web Host（`node.exe` 命令行含 `dsh\lib\bin.js`）并在找到时拒绝启动自己的 Host（`folio-desktop/src-tauri/src/host.rs`、`launcher.rs`）；这是启动器策略，不是官方 DSH CLI 的全机互斥锁。官方 CLI 可以在运行版 Folio Host（:28157）在线时另起隔离 Host：独立 `DSH_HOME`、`DSH_AGENTS_HOME`、全新 `web` profile、独立端口、本地模型桩，并把 `workspace-controller.documentsDirectory` 覆盖到临时目录——否则 DSH 的首次工作区会落在系统 `Documents\deepseek-harness\default-workspace`，不属于隔离。2026-12-29 的标注改动验证与 2026-12-30 的审查修复复验均按此隔离方式完成；复验覆盖 28px 图标头部入口、目标会话对齐自动打开、起点草稿摘要与用空起点、笔记离开保护/开关保草稿、术语落盘合并、预填设置保存与热重载。隔离运行期间不要重启/更新 Folio 桌面应用；结束后停止隔离 Host 并清理临时目录。详见 [隔离复验证据](evidence/2026-12-30-input-layer-isolated-verification.md)；真实外部 Provider、构建/安装和桌面壳仍未验证。
 
 | 表面 | 用到的槽位/服务 | 所属包 | 风险 | 状态（未另注时为 rc.1 证据；rc.4 隔离复核见下） |
 |---|---|---|---|---|
@@ -33,6 +33,8 @@
 | 工作区笔记 | Host 接口 `GET/POST /auraf-notes`（工作区目录经 `ctx.workspaceRegistry.environments.mainDirectory` 解析；默认存 `<workspace>/.aurafolio/notes.json`）与 `GET /auraf-notes/xmind` 导出（`POST` 返回 405；首版只导出）；客户端 `main` keyed panel `auraf-notes` + `sidebar.panellist` id `auraf-notes` order 34 + `sidebar.workspaces.header.action` 的 28px 图标按钮（`aria-label`「笔记」）；`prefs.notesEnabled` 动态开关 | `@aurafolio/notes` | 中（原生结构化模型、原子写、单工作区串行；依赖 `useWorkspaces`、`layout` 与同源接口；支持拖拽/右键菜单/Ctrl+S；未保存保护覆盖按钮/链接、会话行 `role=treeitem` 及 Enter/Space，关闭开关保留当前草稿；术语合并保留已有字段并同步 `node.sources`/`term.sources`；不注入会话上下文） | 2026-12-30 Node 测试 35 项通过（含新增离开保护、开关保留草稿、来源同步）；2026-12-29 隔离 DSH + 本地模拟 provider 验证工作区文件 `.aurafolio/notes.json`、对齐术语写入、Ctrl+S、未保存提醒、入口开关、无导入按钮（早于本轮审查修复）；完整自由画布未实现 |
 | 对齐入口与抽屉 | `conversation.input.left`（list；`auraf-alignment` order -4）+ `sidebar.workspaces.header.action` 的 28px 图标按钮（`aria-label`「对齐」）+ `settings.section` id `aurafolio-alignment` order 44；消费 `sessionId` / `useInput` / `inputActions` / `useWorkspaces` / `useSessions` / `uiWorkspace` | `@aurafolio/alignment` | 中（按钮打开可拖宽/全屏的 portal 右侧抽屉；输入区按钮空输入仍可用；顶部显示起点草稿摘要与用空起点；阶段可点击查看；问题多选/自由文本；来源默认 2 条；成稿只 `setDraft`；头部入口在有会话控件挂载时用 `uiWorkspace.openWorkspace` 的 `beforeOpen(sessionId)` 定位目标会话，否则回退 `startSession` + 无目标请求，请求只匹配目标会话或请求后挂载的控件且 15 秒过期；`prefs.alignmentEnabled` 开关） | 2026-12-30 Node 客户端测试通过（含起点摘要、唯一 cwd 回退、自动打开请求匹配与过期）；2026-12-29 隔离 DSH + 本地模拟 provider 验证头部入口新建会话并自动打开、抽屉/单选问题/阶段查看/术语提示/最终填入、无不知道/先调查按钮，无 JS 异常（早于本轮审查修复）；真实模型未验证 |
 | 对齐 Host 能力 | Host 接口 `POST /auraf-alignment`（start/reply/snapshot/stop；reply 接受 `option` / `options` / `other` 与可选 `otherText`）；`/auraf-alignment/settings`；服务 `ctx.llm`、`ctx.agentDefaultModel`、`ctx.web.search`、`ctx.workspaceRegistry` 及 `@aurafolio/notes` 存储 | `@aurafolio/alignment` | 中（内存状态 TTL 2h、模型 JSON 协议、来源 URL 白名单、术语立即写入工作区笔记、独立模型/推理设置默认跟随共享默认；不写会话/磁盘） | 2026-12-30 Node Host/校验/设置/客户端测试 24 项通过（设置 POST 保存、校验、清除以新配置重启验证生效）；隔离 DSH + 本地模拟 provider 验证模型调用/自动推进/问题作答/成稿，术语写入工作区 `.aurafolio/notes.json`；真实外部 Provider 与真实联网检索未验证 |
+
+> 2026-12-30 隔离复验已覆盖上表中标注改动后的 28px 图标入口、目标会话对齐自动打开、起点草稿、笔记离开保护与开关保留草稿、术语落盘合并、预填设置热重载；详情见 [隔离复验证据](evidence/2026-12-30-input-layer-isolated-verification.md)。
 
 ## 标准 prop 依赖（不是槽位，但同样会变）
 

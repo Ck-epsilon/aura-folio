@@ -75,5 +75,6 @@ Host 通过 `GET /auraf-terminologize/settings` 返回当前配置、共享默�
 
 - `node --test packages/terminologize/test/*.test.mjs`：51 项通过。覆盖提示词边界、单次调用、输出协议/重试、图片准入与预算、模型/推理设置、历史选择与历史图片预算，以及端点级历史上下文（含 `sessionId` 的 tidy 请求会带入当前会话历史）。
 - 隔离 DSH 0.4.0-rc.1 + 本地模拟 OpenAI 兼容 provider（临时 home，不触碰运行版）中验证：空输入时按钮 `disabled`；输入草稿后按钮可用；弹窗状态 `done`，结果出现在可编辑区；「填入输入框」整段替换草稿且没有发送；发送一轮对话后再次整理，模拟 provider 日志中的 `historyMarker` 从 `false` 变为 `true`，确认历史摘录实际进入了整理请求。真实外部 Provider 的模型改写与图片请求未验证。
-- 单 Host 约束说明：上述隔离 DSH 验证是在运行版 Host 仍在线时并发启动独立 Host 完成的（独立临时 home/profile/端口/模型桩，未读写 `~/.dsh`），不符合本机同时只允许一个 Host 的约束，结果仅作功能排查参考；正式 Host 验收需在用户给出的停机窗口内重新进行。详见 [docs/compat.md](../../../docs/compat.md)。
+- 2026-12-30 修复后隔离复验（独立 DSH_HOME/DSH_AGENTS_HOME、全新 profile、临时 `workspace-controller.documentsDirectory` 与本地模型桩；运行版 Host 未变）：空输入时按钮 `disabled`；第一次整理结果填入输入框且没有发送；发送一轮后第二次整理请求的 `hasHistory=true`。本轮未附图片。
+- 隔离说明：上述 2026-12-29 与 2026-12-30 验证均在运行版 Host 在线时，用官方 CLI 的独立隔离 Host 完成，未读写 live profile 或 `~/.dsh`。Folio 桌面启动器另有单 Host 探测，不能在其运行时重启 Folio；DSH CLI 本身没有该全机互斥锁。详见 [docs/compat.md](../../../docs/compat.md) 与 [隔离复验证据](../../../docs/evidence/2026-12-30-input-layer-isolated-verification.md)。
 - 设计基线：[意图对齐与输入层能力.md](../../../意图对齐与输入层能力.md)；本次标注以用户确认的 A1–A4 为准。

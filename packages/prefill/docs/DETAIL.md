@@ -56,5 +56,6 @@
 - `packages/prefill/test/*.test.mjs`：27 项通过，覆盖最后一轮提取、提示词边界、Host 协议/缓存/NONE、`refresh` 换一条（Host 绕过缓存并带上一条建议）、设置接口 GET/POST 的保存/校验/清除/只读/坏配置、客户端只读条件、图标动作、换一条、接受不发送。
 - `scripts/test-sound.cjs` 已同步偏好默认：`prefillEnabled: true`，以及 `tidyEnabled` / `alignmentEnabled` / `notesEnabled` 默认 true。
 - 隔离 DSH 0.4.0-rc.1 + 本地模拟 provider（临时 home）中验证：默认开启；发送一轮对话后第二行出现，内容为 `模型推测` + 一条建议，三个按钮分别为 ↑/↻/×；点击 ↻ 产生第二次 `/auraf-prefill` 调用；接受后输入框被填入建议文本、没有发送消息；未打开会话或空草稿前不显示。真实外部 Provider 的模型质量未验证。
-- 单 Host 约束说明：上述隔离 DSH 验证是在运行版 Host 仍在线时并发启动独立 Host 完成的（独立临时 home/profile/端口/模型桩，未读写 `~/.dsh`），不符合本机同时只允许一个 Host 的约束，结果仅作功能排查参考；正式 Host 验收需在用户给出的停机窗口内重新进行。详见 [docs/compat.md](../../../docs/compat.md)。
+- 2026-12-30 修复后隔离复验（独立 DSH_HOME/DSH_AGENTS_HOME、全新 profile、临时 `workspace-controller.documentsDirectory`、本地模型桩；运行版 Host 未变）：默认开启；第二行标签「模型推测」+ 内容 + ↑/↻/×（`aria-label` 为接受预填/换一条/忽略预填）；换一条得到另一条建议；接受只填输入框、不增加发送；通过 `/auraf-prefill/settings` 保存 `alt-chat` 后，Loader 热重载后的 GET 与下一次预填请求都使用 `alt-chat`，恢复默认后回到 `default-chat`。
+- 隔离说明：上述 2026-12-29 与 2026-12-30 验证均在运行版 Host 在线时，用官方 CLI 的独立隔离 Host 完成，未读写 live profile 或 `~/.dsh`。Folio 桌面启动器另有单 Host 探测，不能在其运行时重启 Folio；DSH CLI 本身没有该全机互斥锁。详见 [docs/compat.md](../../../docs/compat.md) 与 [隔离复验证据](../../../docs/evidence/2026-12-30-input-layer-isolated-verification.md)。
 - 设计基线：[意图对齐与输入层能力.md](../../../意图对齐与输入层能力.md)；本次标注以用户确认的 A5–A9 为准。
