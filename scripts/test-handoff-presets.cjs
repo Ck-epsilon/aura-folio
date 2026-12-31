@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const testedDshVersion = '0.4.0-rc.1';
+const testedDshVersion = '0.4.0-rc.2';
 const root = path.resolve(__dirname, '..');
 const bundleDir = path.join(root, 'packages', 'bundle');
 const install = process.env.DSH_INSTALL_DIR;

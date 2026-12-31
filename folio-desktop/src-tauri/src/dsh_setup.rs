@@ -206,6 +206,19 @@ fn normalize_range_group(group: &str) -> String {
         if is_bare_operator(tokens[index]) && index + 1 < tokens.len() {
             parts.push(format!("{}{}", tokens[index], tokens[index + 1]));
             index += 2;
+        } else if Version::parse(
+            tokens[index]
+                .strip_prefix('v')
+                .or_else(|| tokens[index].strip_prefix('V'))
+                .unwrap_or(tokens[index]),
+        )
+        .is_ok()
+        {
+            // npm treats a bare version as an exact comparator; semver::VersionReq
+            // would otherwise parse it as a caret range and admit later
+            // prereleases or the final release.
+            parts.push(format!("={}", tokens[index]));
+            index += 1;
         } else {
             parts.push(tokens[index].to_string());
             index += 1;
@@ -412,13 +425,13 @@ mod tests {
 
     #[test]
     fn dsh_requires_the_exact_tested_candidate() {
-        let range = "0.4.0-rc.1";
-        assert!(range_matches(range, &v("0.4.0-rc.1"), true).unwrap());
+        let range = "0.4.0-rc.2";
+        assert!(range_matches(range, &v("0.4.0-rc.2"), true).unwrap());
         for rejected in [
             "0.3.0-rc.4",
             "0.3.0",
             "0.4.0-rc.0",
-            "0.4.0-rc.2",
+            "0.4.0-rc.1",
             "0.4.0-rc.10",
             "0.4.0",
         ] {
@@ -455,7 +468,7 @@ mod tests {
         assert_eq!(support_range(temp.path()).unwrap(), "1.2.3");
         assert_eq!(
             support_range(&temp.path().join("missing")).unwrap(),
-            "0.4.0-rc.1"
+            "0.4.0-rc.2"
         );
     }
 
@@ -463,43 +476,43 @@ mod tests {
     fn classification_only_blocks_versions_outside_the_supported_candidate() {
         let base = Probe {
             shim: Some(PathBuf::from("dsh.cmd")),
-            version: Some(v("0.4.0-rc.1")),
+            version: Some(v("0.4.0-rc.2")),
             version_error: None,
         };
         assert_eq!(
-            classify(&base, "0.4.0-rc.1").unwrap(),
-            Compatibility::Supported(v("0.4.0-rc.1"))
+            classify(&base, "0.4.0-rc.2").unwrap(),
+            Compatibility::Supported(v("0.4.0-rc.2"))
         );
         let mut next = base.clone();
-        next.version = Some(v("0.4.0-rc.2"));
+        next.version = Some(v("0.4.0-rc.1"));
         assert_eq!(
-            classify(&next, "0.4.0-rc.1").unwrap(),
-            Compatibility::Unsupported(v("0.4.0-rc.2"))
+            classify(&next, "0.4.0-rc.2").unwrap(),
+            Compatibility::Unsupported(v("0.4.0-rc.1"))
         );
         let mut old = base.clone();
         old.version = Some(v("0.3.0-rc.4"));
         assert_eq!(
-            classify(&old, "0.4.0-rc.1").unwrap(),
+            classify(&old, "0.4.0-rc.2").unwrap(),
             Compatibility::Unsupported(v("0.3.0-rc.4"))
         );
         let mut unsupported = base.clone();
         unsupported.version = Some(v("0.4.0"));
         assert_eq!(
-            classify(&unsupported, "0.4.0-rc.1").unwrap(),
+            classify(&unsupported, "0.4.0-rc.2").unwrap(),
             Compatibility::Unsupported(v("0.4.0"))
         );
         let mut missing = base.clone();
         missing.shim = None;
         missing.version = None;
         assert_eq!(
-            classify(&missing, "0.4.0-rc.1").unwrap(),
+            classify(&missing, "0.4.0-rc.2").unwrap(),
             Compatibility::Missing
         );
         let mut broken = base.clone();
         broken.version = None;
         broken.version_error = Some("exited 1".into());
         assert_eq!(
-            classify(&broken, "0.4.0-rc.1").unwrap(),
+            classify(&broken, "0.4.0-rc.2").unwrap(),
             Compatibility::Broken("exited 1".into())
         );
         assert!(classify(&base, "not a range").is_err());

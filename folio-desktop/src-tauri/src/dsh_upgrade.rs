@@ -24,7 +24,7 @@ const DSH_PACKAGE: &str = "@deepseek-ai/dsh";
 /// The exact DSH release paired with this Folio development build. A normal
 /// update installs this version once from the first launch of the new Folio;
 /// it never follows the mutable npm `latest` tag at runtime.
-pub(crate) const PINNED_DSH_TARGET: &str = "0.4.0-rc.1";
+pub(crate) const PINNED_DSH_TARGET: &str = "0.4.0-rc.2";
 const BACKUP_SCHEMA: u32 = 1;
 // Old DSH backups and downloaded speech models are expensive user state, so
 // they stay in the snapshot. Only disposable caches, logs and scratch dirs are

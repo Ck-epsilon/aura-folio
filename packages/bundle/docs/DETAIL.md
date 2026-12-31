@@ -4,7 +4,7 @@
 
 ## 本包实际交付什么
 
-- `package.json` 声明 `private: true`、`type: "module"`，要求 DSH `0.4.0-rc.1`（精确候选）。其他预发布版和正式版都不在声明范围内；下面三份官方预设副本和四个新角色预设已按 DSH `0.4.0-rc.1` 的官方预设核对（`scripts/test-handoff-presets.cjs`），升级时须先复测，再同时更新精确候选与基线。
+- `package.json` 声明 `private: true`、`type: "module"`，要求 DSH `0.4.0-rc.2`（精确候选）。其他预发布版和正式版都不在声明范围内；下面三份官方预设副本和四个新角色预设已按 DSH `0.4.0-rc.2` 的官方预设核对（`scripts/test-handoff-presets.cjs`），升级时须先复测，再同时更新精确候选与基线。
 - `dsh.bundle.patch` 是有序数组：先 `./cordis.patch.yml` 汇总 AuraFolio 行及官方 cookie 配置，再依次覆盖 `./presets/standard.patch.yml`、`./presets/ptc.patch.yml`、`./presets/cordis.patch.yml`，最后用 `./presets/deep-roles.patch.yml` 插入四个角色预设。
 - 发布清单含入口 `index.js`、根补丁、`presets/*.patch.yml`、locale、本详情所在的 `docs` 与图标。`index.js` 的 `apply()` 为空；包本身不注册工具、槽位、命令、服务、路由或存储。
 - 当前 bundle 声明十三个实现包：`theme`、`core`、`cardea`、`rail`、`tools`、`settings`、`handoff`、`terminologize`、`dafeiyu`、`favilla`、`prefill`、`notes`、`alignment`。记忆由 `@aurafolio/favilla` 以工作区 `.favilla/` 文件和极薄常驻索引提供，不是已移除的 `@aurafolio/memory`。
@@ -32,14 +32,14 @@
 根补丁还配置两类官方已有行：
 
 - `authentication-token.config.cookieMaxAgeDays: 365`：延长官方 token 会话 cookie 有效期；校验、吊销仍归官方。
-- 三个 `standard.patch.yml`、`ptc.patch.yml`、`cordis.patch.yml` 不是新增的重复预设：它们按官方 `preset-standard`、`preset-ptc`、`preset-cordis` 的 id 覆盖完整预设行，逐项保留官方 `0.4.0-rc.1` 的配置，只给嵌套的官方 `agent-instructions` 添加 `instructionFileCandidates: [HANDOFF.md, AGENTS.md, CLAUDE.md]`（保留 `maxBytes: 65536`），并在这三份 preset 的 `tool-subagent`（spawn）上添加同一份角色选择配置。这样才能改变实际生效的嵌套加载器；bundle 不创建顶层 `agent-instructions` 行，也不改官方原本没有该加载器的 `chat`、`minimal`。`node scripts/test-handoff-presets.cjs` 在 `DSH_INSTALL_DIR` 指向 0.4.0-rc.1 时逐行校验三份副本除该候选块和这段 spawn 角色选择外与官方一致。普通升级不会自动同步这些静态副本，须先刷新并重验。
+- 三个 `standard.patch.yml`、`ptc.patch.yml`、`cordis.patch.yml` 不是新增的重复预设：它们按官方 `preset-standard`、`preset-ptc`、`preset-cordis` 的 id 覆盖完整预设行，逐项保留官方 `0.4.0-rc.2` 的配置，只给嵌套的官方 `agent-instructions` 添加 `instructionFileCandidates: [HANDOFF.md, AGENTS.md, CLAUDE.md]`（保留 `maxBytes: 65536`），并在这三份 preset 的 `tool-subagent`（spawn）上添加同一份角色选择配置。这样才能改变实际生效的嵌套加载器；bundle 不创建顶层 `agent-instructions` 行，也不改官方原本没有该加载器的 `chat`、`minimal`。`node scripts/test-handoff-presets.cjs` 在 `DSH_INSTALL_DIR` 指向 0.4.0-rc.2 时逐行校验三份副本除该候选块和这段 spawn 角色选择外与官方一致。普通升级不会自动同步这些静态副本，须先刷新并重验。
 - 候选由官方 DSH 在首个符合条件的步骤读取并放入持久会话上下文，属于工作区指导；Folio 不把交接文件当作高于系统指令或用户要求的权限。官方也会读取用户全局、父目录链和嵌套同名候选。本源码分支的 `handoff` 插件在合格轮次自然收尾时通过模型路由生成摘要，有效自动区块原位更新，手改正文保留并在文末追加新区块，保持区块外手写文字（混合或裸 CR 换行按共享保存器统一为 LF）；失败保留旧稿。完整边界见 [交接说明](../../handoff/docs/DETAIL.md)。
 
 `handoff` API 对每份文档设置独立的 1 MiB 字节上限，以保留换行和原始字节哈希作版本比较；保存时检测冲突，不自动覆盖外部更新。自动更新也先读 revision、生成后再校验，并在保存时以同一队列与原子替换落盘；自动区块正文上限 24 KiB，写入后的整个 `HANDOFF.md` 上限 60 KiB。`AGENTS.md` 的官方加载预算与 Folio 编辑上限是两个不同限制。
 
 ## 四个默认子智能体角色
 
-`presets/deep-roles.patch.yml` 用 `insert` 新增四个 `@deepseek-ai/dsh-agent-preset`，复用 0.4.0-rc.1 已安装的官方 persona、指令、技能、文件和网页工具；Folio 没有另写工具执行器。`preset-standard`、`preset-ptc`、`preset-cordis` 的 spawn `subagent` 工具都列出这四个 id，调用方显式选择角色；省略 `agent_preset` 时保持 DSH 原生继承行为，不强制默认某个新角色，以免改变已有子智能体的权限和工具面。`subagent_fork` 不支持独立 preset，仍继承父 preset。角色 `id` 是模型可见的稳定名称，中文 `name` 和用途 `description` 只用于展示。
+`presets/deep-roles.patch.yml` 用 `insert` 新增四个 `@deepseek-ai/dsh-agent-preset`，复用 0.4.0-rc.2 已安装的官方 persona、指令、技能、文件和网页工具；Folio 没有另写工具执行器。`preset-standard`、`preset-ptc`、`preset-cordis` 的 spawn `subagent` 工具都列出这四个 id，调用方显式选择角色；省略 `agent_preset` 时保持 DSH 原生继承行为，不强制默认某个新角色，以免改变已有子智能体的权限和工具面。`subagent_fork` 不支持独立 preset，仍继承父 preset。角色 `id` 是模型可见的稳定名称，中文 `name` 和用途 `description` 只用于展示。
 
 | preset id | 名称 | 角色职责与工具选择 |
 |---|---|---|

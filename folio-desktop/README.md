@@ -11,13 +11,13 @@ Folio 是 Windows x64 上官方 DeepSeek Harness（DSH）Web 的桌面入口。�
 ## 打开之后
 
 1. **先看有没有官方 Host 在运行。** 若已有一个，Folio 停在只读提示页，显示它的回环端口，不停止、重启或改写它，也不会向它注入本次增强。若没有，Folio 检查当前用户可用的官方 `dsh`，再让官方 CLI 把随包插件链接到共用的 `web` profile，最后由 Folio 启动并监管一个属于自己的 `dsh web` Host。正常启动不会同时拉起第二个 Host。
-2. **启动页是 Folio 自己的 React 界面。** 它只显示检查、准备、启动、等待或失败恢复；准备完成后，同一个 WebView 导航到刚才那个官方 Host 的回环地址。正在用或可重试的失败会在本地界面说明原因，环境缺失或不兼容不会偷偷安装或升级官方组件；版本低于支持候选 `0.4.0-rc.1` 且可确认 npm 所有权时，只有用户显式点击升级按钮才会开始受保护升级。
+2. **启动页是 Folio 自己的 React 界面。** 它只显示检查、准备、启动、等待或失败恢复；准备完成后，同一个 WebView 导航到刚才那个官方 Host 的回环地址。正在用或可重试的失败会在本地界面说明原因，环境缺失或不兼容不会偷偷安装或升级官方组件；版本低于支持候选 `0.4.0-rc.2` 且可确认 npm 所有权时，只有用户显式点击升级按钮才会开始受保护升级。
 3. **看到的是官方界面，加上随包增强。** 当前源码中官方 Host 加载 `@aurafolio/bundle` 及清单里的十三个增强包：`rail`、`cardea`、`tools`、`theme`、`settings`、`core`、`handoff`、`terminologize`、`dafeiyu`、`favilla`、`prefill`、`notes`、`alignment`。`favilla` 在会话工作区 `.favilla/` 中记录结论并注入极薄索引，不依赖旧 `@aurafolio/memory`；详见 [Favilla 说明](../packages/favilla/docs/DETAIL.md)。`handoff` 在 Folio「交接」面板中编辑工作区根的 `HANDOFF.md` 与 `AGENTS.md`，官方指令加载器负责读取；当前源码分支会在普通顶层轮次收尾时额外调用模型，自动整理并写入 `HANDOFF.md`（不在已签名 0.3.5 包内，会把 role／source 为 `user/user` 和 `assistant/model` 的文字块、已有交接再次发给当前模型提供方；`user` 是来源类别，可能包括官方插件生成的续跑／附注，不是亲手输入的证明；不发送其他来源注入的规则或运行时上下文）。当前源码中的 `terminologize` 在输入区工具栏提供「整理」按钮，点开独立弹窗以单次模型调用清晰化当前草稿（按标注 A4 读取当前会话历史与图片作为背景、不读取工作区笔记、不扩展广度；空输入时按钮置灰），手动修改后填入输入框，不自动发送；不拦截原生发送，也不读取或依赖 pstack 技能。旧的「术语化」两阶段弹窗流程属于 0.3.5 的签名安装包发布范围，不再代表当前源码，历史说明见 [RELEASE-0.3.5.md](RELEASE-0.3.5.md)。聊天、模型循环、权限、会话与插件插槽仍由官方实现。另一个试验目录 `@aurafolio/folio` 不在安装资源内。
 4. **无边框窗口由 Folio 接管窗框。** 本地启动/恢复页和官方页面右上角都有最小化、最大化/还原、关闭三个真实按钮。拖动官方 Host 顶栏的空白区可移动窗口，双击可切换最大化，拖边缘仍交给 Windows 调整大小。Folio 给官方顶栏预留右侧空间，右侧边栏展开时的操作组也会让位，不替换官方按钮。官方页面尚未画出顶栏时，只在顶部提供隐形拖动条。外观和权限边界见[设计说明](DESIGN.md)。
 
 ## 受保护的官方 DSH 升级与默认插件
 
-- **先只读检测。** 只有当前 `dsh` 版本低于支持候选 `0.4.0-rc.1`，且命令入口经 npm 所有权与该前缀下 package.json 核对确认为 npm 管理的全局安装，Folio 才在启动时通过现有 npm 只读查询该官方包的 `latest` 元数据（沿用 npm 配置的 registry），并仅在目标就是该精确候选且当前 Node 满足其引擎要求时显示“备份并升级 DSH”。缺失、检测失败或其他工具管理的入口只说明原因，不由 Folio 改写。精确匹配 `0.4.0-rc.1` 的版本直接沿用，不提示升级；发现已有官方 Host 时仍只读，不检测或修改其安装。
+- **先只读检测。** 只有当前 `dsh` 版本低于支持候选 `0.4.0-rc.2`，且命令入口经 npm 所有权与该前缀下 package.json 核对确认为 npm 管理的全局安装，Folio 才在启动时通过现有 npm 只读查询该官方包的 `latest` 元数据（沿用 npm 配置的 registry），并仅在目标就是该精确候选且当前 Node 满足其引擎要求时显示“备份并升级 DSH”。缺失、检测失败或其他工具管理的入口只说明原因，不由 Folio 改写。精确匹配 `0.4.0-rc.2` 的版本直接沿用，不提示升级；发现已有官方 Host 时仍只读，不检测或修改其安装。
 - **只有点按钮才写入。** 点击后先再次确认没有官方 Host 运行且真实 `dsh --version` 仍是先前版本。随后将 DSH 持久数据（除顶层 `cache`、`logs`、`.tmp`、`tmp` 外的全部条目）连同旧程序树和 shim 复制到 `%APPDATA%\dev.aurafolio.folio\backups\dsh-upgrades`；清单记下文件、字节与 SHA-256，备份读回校验通过后才在同一个 npm 前缀运行 `npm install --global … @deepseek-ai/dsh@<计划目标版本>`。之后以真实 `dsh --version` 重探目标版本，再继续原有的插件准备与 Host 启动。
 - **失败与数据边界。** npm 安装失败只恢复旧程序，不回滚 DSH 数据。安装成功后的版本不符会恢复旧程序与数据；Host 就绪前的准备失败也尝试从校验过的快照恢复两者，并在恢复后重探。若此时另一个 Host 出现或状态无法确认，则不自动恢复，以免覆盖该 Host 正在使用的数据；Host 就绪后的写入不自动回退。顶层的 `cache`、`logs`、`.tmp`、`tmp` 不在备份中；成功恢复 home 会用快照整体替换当前 home，因此这些排除项的当前内容会被移除而不会放回。备份始终保留，未加密，可能含会话和凭据；其保留与清理由用户决定。
 - **一次性官方插件默认值。** 没有已有 Host 且由 Folio 准备与启动时，Folio 会在共用 `web` profile 的选择尚未包含它们时加入 `@deepseek-ai/dsh-timeline` 与 `@deepseek-ai/dsh-experimental-session-search`，并以 `%APPDATA%\dev.aurafolio.folio\dsh-default-bundles-v1.json` 按规范化 DSH home 记录一次。此后用户删除任一项选择不会被重新加回；对无法读取或不符合安全形状的 profile 会拒绝写入并阻断启动。已有官方 Host 的启动分支不执行这一步。
@@ -40,7 +40,7 @@ Folio 是 Windows x64 上官方 DeepSeek Harness（DSH）Web 的桌面入口。�
 
 ## 从源码验证
 
-要求 Windows x64、Node 24（本机锁定依赖使用 Node 24.22.3）、Rust 1.90+ 和 Tauri 的 Windows 构建工具。官方 DSH 需另行安装并满足随包 `engines.dsh`；当前精确为 `0.4.0-rc.1`，推荐基线记在 `launcher/known-good.json`。Folio 不打包 DSH、Node、pnpm 或模型凭据。
+要求 Windows x64、Node 24（本机锁定依赖使用 Node 24.22.3）、Rust 1.90+ 和 Tauri 的 Windows 构建工具。官方 DSH 需另行安装并满足随包 `engines.dsh`；当前精确为 `0.4.0-rc.2`，推荐基线记在 `launcher/known-good.json`。Folio 不打包 DSH、Node、pnpm 或模型凭据。
 
 ```powershell
 # 在 aura-folio/folio-desktop，依赖已按 pnpm-lock.yaml 安装时：

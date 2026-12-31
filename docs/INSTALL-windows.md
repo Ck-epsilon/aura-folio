@@ -5,7 +5,7 @@
 ## 1. 安装前
 
 - **系统与 WebView2。** 面向 Windows x64，只产出 NSIS 安装包，没有当前便携 zip 或 macOS 入口。窗口用系统 Microsoft Edge WebView2；当前配置为 `downloadBootstrapper`，缺失时由 Tauri／安装器触发 Microsoft 获取机制，需要网络并适用 Microsoft 条款，不随包携带完整运行时。
-- **官方 DSH 要另行准备。** 确认当前用户的官方 `dsh` 可运行（可查 `dsh --version`）。随包插件只兼容精确的 **`0.4.0-rc.1`**，推荐基线也是 `0.4.0-rc.1`。Folio 不随包分发 DSH、Node、pnpm 或模型凭据。只有受保护升级条件满足且你按下升级按钮时，才由现有 npm 在同一前缀安装该精确候选；不会自动或后台升级。
+- **官方 DSH 要另行准备。** 确认当前用户的官方 `dsh` 可运行（可查 `dsh --version`）。随包插件只兼容精确的 **`0.4.0-rc.2`**，推荐基线也是 `0.4.0-rc.2`。Folio 不随包分发 DSH、Node、pnpm 或模型凭据。只有受保护升级条件满足且你按下升级按钮时，才由现有 npm 在同一前缀安装该精确候选；不会自动或后台升级。
 - **两种签名不同。** 更新安装包由项目生产 Tauri minisign 密钥签名，由内置更新器以随包公钥验签；它不是 Windows Authenticode，Windows 仍可能显示未知发布者或 SmartScreen 警告。SignPath/其他 Authenticode 签名未被声称为本版已启用。
 
 ## 2. 安装
@@ -18,7 +18,7 @@
 
 1. **先看有没有官方 Host。** 正常启动先探测已有官方 Host；若存在，Folio 只显示其回环端口的只读提示，不接管、不停止、不重启、不修改或注入，也不会另起第二个 Host。回到原入口，关闭它后再让 Folio 自建 Host。状态无法确认时同样停下。0.3.5 默认构建不读取测试环境覆盖；`folio-test-harness` 只在显式启用的测试构建中存在。
 2. **仅清理指定的已退役 Folio 插件。** 无已有 Host 时，受控启动路径会在准备前处理旧 manifest 中选择的 `@aurafolio/review`／`@aurafolio/loop` 与对应的 `packages/review`／`packages/loop` 链接：匹配的依赖/选择移除，链接本身解除（即使目标还存在），真实文件/目录跳过，manifest 备份并原子写回。它不是全盘清理，也不删除官方会话或记忆；真实升级路径的故障恢复仍有文档列出的边界。
-3. **检查官方 DSH。** 只有找到可用且精确匹配 `0.4.0-rc.1` 的官方 `dsh` 才继续。缺失、不兼容或版本检测失败时，启动页说明原因并停下，不静默安装、升级或降级。若当前版本低于该精确候选，且命令入口经确认是 npm 管理的全局安装，Folio 会通过现有 npm 只读查询该官方包的 `latest` 元数据；目标就是该精确候选且当前 Node 满足其引擎要求时，启动页会提供“备份并升级 DSH”。只有点击后才备份、在同一 npm 前缀安装、用真实入口重探并继续准备；备份、恢复与失败边界见[受保护升级说明](../folio-desktop/README.md#受保护的官方-dsh-升级与默认插件)。
+3. **检查官方 DSH。** 只有找到可用且精确匹配 `0.4.0-rc.2` 的官方 `dsh` 才继续。缺失、不兼容或版本检测失败时，启动页说明原因并停下，不静默安装、升级或降级。若当前版本低于该精确候选，且命令入口经确认是 npm 管理的全局安装，Folio 会通过现有 npm 只读查询该官方包的 `latest` 元数据；目标就是该精确候选且当前 Node 满足其引擎要求时，启动页会提供“备份并升级 DSH”。只有点击后才备份、在同一 npm 前缀安装、用真实入口重探并继续准备；备份、恢复与失败边界见[受保护升级说明](../folio-desktop/README.md#受保护的官方-dsh-升级与默认插件)。
 4. **准备并启动。** 通过官方 CLI 的插件机制把随包 bundle 与增强链接到共用的 `web` profile，启动并监管本进程拥有的官方 `dsh web` Host，随后同一窗口进入其回环界面。没有已有 Host 且由 Folio 自己准备时，也会按规范化 DSH home 一次性选中官方可选 bundle `@deepseek-ai/dsh-timeline` 与 `@deepseek-ai/dsh-experimental-session-search`，记入 `%APPDATA%\dev.aurafolio.folio\dsh-default-bundles-v1.json`；之后你移除的选择不会被再加回。聊天、工具、权限、会话和模型仍由官方 Host 负责。准备或启动失败时留在 Folio 恢复页。
 
 点击主窗口关闭按钮，首次会询问「最小化到托盘」或「退出 Folio」，可勾选记住选择。不选择而关掉询问或按 Esc 会保持窗口打开；询问中的两个选项不会替用户默认选择。记住最小化后，关闭只隐藏窗口，Folio、它拥有的官方 Host 与手机远程继续运行；记住退出后，关闭会先回收本进程拥有的 Host、远程与子进程再退出。托盘 **关闭窗口时重新询问** 清除记忆；托盘 **退出 Folio** 始终直接退出。安装版的托盘 **开机自动启动** 默认关闭，勾选后写当前用户 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 的 `Folio Desktop`（带引号的当前 exe 路径）并清除同名 `StartupApproved\Run` 禁用记录，取消只删除 Run 值；Folio 按回读而非点击结果报告警告或失败。便携版没有这两个可写入口。异常终止、强杀或安装器启动后的行为不被正常退出保证覆盖。

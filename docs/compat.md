@@ -76,8 +76,8 @@
 
 ## dsh 基线与精确支持版本
 
-- **限制**来自随包 `packages/bundle/package.json` 的 `engines.dsh`：当前精确为 `0.4.0-rc.1`。DSH 以精确 SemVer 匹配；`0.4.0-rc.2`、其他预发布版、正式版和旧版本都不在支持范围。`engines.dsh` 是判断兼容与否的唯一来源。
-- **推荐**来自 `launcher/known-good.json`：`dsh 0.4.0-rc.1`、Node `^24.22.3 || >=26.13.1`、pnpm `11.22.0`。rc.1 已在隔离的全新/复制 profile 上复核（[2026-12-27 证据](evidence/2026-12-27-folio-0.3.7-dsh-0.4.0-rc.1.md)）。该文件只是推荐基线；是否接受由 bundle 的精确 `engines.dsh` 决定。Node/pnpm 字段只为历史实验外壳的旧 helper 保留建议值，当前 `folio-desktop` 不读取该文件（也不校验或安装 Node/pnpm），见下条。
+- **限制**来自随包 `packages/bundle/package.json` 的 `engines.dsh`：当前精确为 `0.4.0-rc.2`。DSH 以精确 SemVer 匹配；`0.4.0-rc.1`、其他预发布版、正式版和旧版本都不在支持范围。`engines.dsh` 是判断兼容与否的唯一来源。Rust 启动器与 JS 兼容检查都把裸版本按精确比较处理，不会把 rc.2 的要求放宽成 caret 范围。
+- **推荐**来自 `launcher/known-good.json`：`dsh 0.4.0-rc.2`、Node `^24.22.3 || >=26.13.1`、pnpm `11.22.0`。rc.2 已在固定隔离影子里完成首轮适配验证（[2027-01-01 证据](evidence/2027-01-01-folio-dsh-0.4.0-rc.2-shadow-adaptation.md)）；正式发布仍须经过 `release-gate` 与 `release-run`。该文件只是推荐基线；是否接受由 bundle 的精确 `engines.dsh` 决定。Node/pnpm 字段只为历史实验外壳的旧 helper 保留建议值，当前 `folio-desktop` 不读取该文件（也不校验或安装 Node/pnpm），见下条。
 - 精确候选直接沿用，其他版本或无法读取版本时阻断；当前 `folio-desktop` 通过 `dsh_setup::probe` / `classify` / `support_range` 读取同一个精确候选。仅当前版本低于支持候选、入口经确认是 npm 在该前缀管理的全局安装，且升级目标就是该精确候选并满足当前 Node 的引擎要求时，启动页才提供“备份并升级 DSH”。它不是自动/静默升级：点击后重新确认无官方 Host 且版本未变，校验持久数据与旧程序快照，在同一前缀安装并真实入口重探；恢复范围与限制见 [0.3.5 发布说明](../folio-desktop/RELEASE-0.3.5.md)，不是降级、跨通道切换或兼容矩阵签名推荐。`known-good.json` 未被当前启动器读取，只是仓库推荐基线资料。历史实验性 `launcher-tauri` 的 `main.rs` 仍调用其同目录旧 `dsh_setup.rs` 副本中的安装函数，不属于当前应用；没有重跑或改动旧实验路径。Electron 当前也只做同一精确候选的阻断与手动修复提示。
 - 会话落盘格式未变（`session.v4.jsonl.zstd`）。
 

@@ -39,7 +39,7 @@
 
 旧的「术语化」两阶段流程（参考会话历史、`reframe → sharpen`）的预注册评测与证据作为历史保留，见[评测记录](docs/evidence/2026-12-24-folio-terminologize-real-eval.md)、[2026-12-27 历史/图片证据](docs/evidence/2026-12-27-folio-terminologize-history.md) 与[旧弹窗 UI 复核](docs/evidence/2026-12-25-folio-terminologize-dialog-ui.md)。当前源码的「整理」使用单次提示词，并按标注 A4 读取当前会话历史与图片作为背景（不扩范围）；旧评测、证据与 0.3.5 发布范围不再代表当前实现；这些记录只描述各自评测时点。
 
-`packages/folio` 是另一个试验性的总体层 mock，不属于上面十四个包，也不在 0.3.5 的安装资源内。增强的源码和官方兼容版本仍是真实接口：bundle 的 `engines.dsh = "0.4.0-rc.1"`，推荐基线见 [launcher/known-good.json](launcher/known-good.json)，维护映射见 [docs/compat.md](docs/compat.md)。不匹配该精确候选的官方 DSH 不会被启动器暗装或强升；只有确认是 npm 管理的全局安装且当前版本低于支持候选时，Folio 才可在用户按下按钮后按受保护的备份、安装、重探与回滚流程升级到该精确候选。完整契约与边界见 [0.3.5 发布说明](folio-desktop/RELEASE-0.3.5.md)。
+`packages/folio` 是另一个试验性的总体层 mock，不属于上面十四个包，也不在 0.3.5 的安装资源内。增强的源码和官方兼容版本仍是真实接口：bundle 的 `engines.dsh = "0.4.0-rc.2"`，推荐基线见 [launcher/known-good.json](launcher/known-good.json)，维护映射见 [docs/compat.md](docs/compat.md)。不匹配该精确候选的官方 DSH 不会被启动器暗装或强升；只有确认是 npm 管理的全局安装且当前版本低于支持候选时，Folio 才可在用户按下按钮后按受保护的备份、安装、重探与回滚流程升级到该精确候选。完整契约与边界见 [0.3.5 发布说明](folio-desktop/RELEASE-0.3.5.md)。
 
 **本版包含的提示音：** 没有音频文件，两枚木槌式三音由浏览器实时合成，共用根音、八度和三音轮廓。待决策用 D4–G♯4–D5 的三全音与短余韵，已完成用 D4–A4–D5 的纯五度、八度收束；「已完成」实际是运行稳定回落的回合收束提醒，不是成功回执。设置页「AuraFolio → 声音与提示」提供总开关、音量和两枚试听；默认开启、60%，首次页面点击或按键解锁后才会自动出声。触发规则、频率与分音设计、验证证据和未验范围见 [docs/SOUND.md](docs/SOUND.md)；源码与浏览器验证不等于安装版上的真实听感验收。
 
