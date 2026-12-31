@@ -1,6 +1,8 @@
-# 发布记录：Folio Desktop
+# 发布记录：Folio Desktop（0.3.8 归档）
 
-> 项目级固定参数见 [RELEASE_PROFILE.md](RELEASE_PROFILE.md)。本文件只记录当前交付版本。
+> **归档：0.3.8 未发布，保留失败历史。** 0.3.8 的 V1（run [53014591275](https://github.com/Ck-epsilon/aura-folio/actions/runs/53014591275)）在 Rust 测试 `owned_process::tests::child_cannot_execute_during_the_pre_assignment_gap` 因测试同步竞态失败，未进入签名构建，未发布任何 0.3.8 资产。按不可变规则，tag `folio-desktop-v0.3.8` 保留在 `0511c4be1f8828d51b4cba2f785ea8a80c8e2042`，它不是回滚点或发布基线。当前交付版本与发布记录见 [RELEASE.md](RELEASE.md)；上一公开版本仍为 0.3.6。
+>
+> 以下为 0.3.8 原始记录，保持不改写。项目级固定参数见 [RELEASE_PROFILE.md](RELEASE_PROFILE.md)。
 
 ## 0.3.8
 
