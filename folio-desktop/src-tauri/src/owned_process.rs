@@ -424,21 +424,28 @@ mod tests {
 
         assert!(child.active_process_ids().contains(&child.id()));
         let deadline = Instant::now() + Duration::from_secs(5);
-        while !marker.exists() && Instant::now() < deadline {
+        let contents = loop {
+            if let Ok(text) = std::fs::read_to_string(&marker) {
+                if text.trim() == "started" {
+                    break text;
+                }
+            }
+            if Instant::now() >= deadline {
+                let detail = std::fs::read_to_string(&marker)
+                    .unwrap_or_else(|error| format!("<unreadable: {error}>"));
+                panic!(
+                    "resumed child wrote no complete marker {:?}: {detail}; entries {:?}",
+                    marker,
+                    std::fs::read_dir(root.path())
+                        .expect("read tempdir")
+                        .collect::<Vec<_>>()
+                );
+            }
             if let Some(status) = child.try_wait().expect("query resumed child") {
                 panic!("resumed child exited {status} without marker {:?}", marker);
             }
             thread::sleep(Duration::from_millis(20));
-        }
-        let contents = std::fs::read_to_string(&marker).unwrap_or_else(|error| {
-            panic!(
-                "resumed child wrote no marker {:?}: {error}; entries {:?}",
-                marker,
-                std::fs::read_dir(root.path())
-                    .expect("read tempdir")
-                    .collect::<Vec<_>>()
-            )
-        });
+        };
         assert_eq!(contents.trim(), "started");
     }
 
