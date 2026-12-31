@@ -667,7 +667,7 @@ async function main() {
       )
     })
 
-    await check('real 0.4.0-rc.1 LocalFileSystem integration path works end to end', async () => {
+    await check('real 0.4.0-rc.2 LocalFileSystem integration path works end to end', async () => {
       const workspace = await newWorkspace()
       const app = new Context()
       const fiber = app.plugin(LocalFileSystem, { cwd: workspace })

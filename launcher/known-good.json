@@ -1,6 +1,6 @@
 {
-  "dsh": "0.4.0-rc.1",
+  "dsh": "0.4.0-rc.2",
   "node": "^24.22.3 || >=26.13.1",
   "pnpm": "11.22.0",
-  "note": "Recommended DSH baseline for Folio Desktop 0.3.7. 2026-12-27: 0.4.0-rc.1 validated against the patched bundles on an isolated fresh/copied profile and via the local one-update rollout. Compatibility is the shipped bundle's exact engines.dsh candidate; this file is advisory and current folio-desktop does not read it. The node and pnpm fields remain advisory for the legacy experimental launcher-tauri helper. AuraFolio bundles neither."
+  "note": "Recommended DSH baseline for Folio Desktop 0.3.7. 2027-01-01: 0.4.0-rc.2 is the shadow adaptation candidate; compatibility is the shipped bundle's exact engines.dsh candidate. This file is advisory and current folio-desktop does not read it. The node and pnpm fields remain advisory for the legacy experimental launcher-tauri helper. AuraFolio bundles neither."
 }

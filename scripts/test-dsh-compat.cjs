@@ -42,9 +42,9 @@ check('parseVersion takes the first valid semver token', () => {
 })
 
 check('DSH requires the exact tested candidate and rejects every other version', () => {
-  const range = '0.4.0-rc.1'
-  assert.equal(satisfiesDsh('0.4.0-rc.1', range), true)
-  for (const version of ['0.2.2-rc.5', '0.3.0-rc.4', '0.3.0', '0.4.0-rc.0', '0.4.0-rc.2', '0.4.0-rc.10', '0.4.0', '1.0.0']) {
+  const range = '0.4.0-rc.2'
+  assert.equal(satisfiesDsh('0.4.0-rc.2', range), true)
+  for (const version of ['0.2.2-rc.5', '0.3.0-rc.4', '0.3.0', '0.4.0-rc.0', '0.4.0-rc.1', '0.4.0-rc.10', '0.4.0', '1.0.0']) {
     assert.equal(satisfiesDsh(version, range), false, version)
   }
   assert.equal(satisfiesDsh('garbage', range), false)
@@ -63,11 +63,11 @@ check('Node ranges keep npm default prerelease exclusion', () => {
 })
 
 check('support candidate comes from the shipped bundle manifest', () => {
-  assert.equal(readSupportRange(path.join(root, 'packages')), '0.4.0-rc.1')
+  assert.equal(readSupportRange(path.join(root, 'packages')), '0.4.0-rc.2')
   withTemp((dir) => {
     fs.mkdirSync(path.join(dir, 'bundle'), { recursive: true })
-    fs.writeFileSync(path.join(dir, 'bundle', 'package.json'), JSON.stringify({ engines: { dsh: ' 0.4.0-rc.1 ' } }))
-    assert.equal(readSupportRange(dir), '0.4.0-rc.1')
+    fs.writeFileSync(path.join(dir, 'bundle', 'package.json'), JSON.stringify({ engines: { dsh: ' 0.4.0-rc.2 ' } }))
+    assert.equal(readSupportRange(dir), '0.4.0-rc.2')
     fs.writeFileSync(path.join(dir, 'bundle', 'package.json'), JSON.stringify({ engines: {} }))
     assert.throws(() => readSupportRange(dir), /engines\.dsh/)
   })
