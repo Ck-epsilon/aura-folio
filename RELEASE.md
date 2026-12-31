@@ -31,24 +31,24 @@
 - 开发用（不计 V）——测试：见定向测试。
 - 开发用（不计 V）——类型检查 / lint：`cargo test` 编译期检查已覆盖当前 Rust 源码；未额外运行完整 lint。
 - 开发用（不计 V）——调试构建 / 本地运行：影子 `folio-test-harness` debug 构建（`F:\FolioShadow\builds\folio-0.3.7-a5430b5-20270101-013728`）已在 rc.2 下真启官方 Host，详见 [rc.2 影子适配证据](docs/evidence/2027-01-01-folio-dsh-0.4.0-rc.2-shadow-adaptation.md)。
-- 验收：待正式构建与公开读回；生产机升级前另做静止备份。
-- 冒烟：待 V1/V2 CI 的签名构建、装配校验和公开读回；本机影子 Host 冒烟已完成但不替代正式发布验收。
+- 验收：公开读回与独立验签已通过；用户更新入口与生产机升级验收待完成。
+- 冒烟：V1/V2 CI 的签名构建、装配校验与公开读回均通过；本机影子 Host 冒烟已完成但不替代正式发布验收。
 
 ### 全量验证预算
 
-已用次数：**1 / 2**（V1 通过；V2 已预登记，尚未触发，触发后即计 2 / 2）。0.3.8 的归档预算为 1 / 2（V1 失败，未再用 V2），不结转、不复用。
+已用次数：**2 / 2**（V1、V2 均通过；0.3.9 预算已用尽）。0.3.8 的归档预算为 1 / 2（V1 失败，未再用 V2），不结转、不复用。
 
 | 轮次 | 发起时间 | 源码提交 / 哈希 | 全量验证命令或 CI job | 结果 | 阻断缺陷 / 后续 |
 |---|---|---|---|---|---|
 | V1 | 2027-01-01 02:44 +08:00（workflow createdAt 2026-12-31T18:44:03Z） | tag `folio-desktop-v0.3.9` → `69cd24a378e632ba8d0153146b7747436d155294`（main 记录提交 U2） | `git push origin main refs/tags/folio-desktop-v0.3.9` → `.github/workflows/folio-desktop-feed.yml` / `desktop`，run [53019279216](https://github.com/Ck-epsilon/aura-folio/actions/runs/53019279216) | **通过**：`desktop` job 9m34s，版本门、JS 桌面测试、插件回归、Rust 库测试、隔离签名构建与验签、装配与独立校验全部成功；`publish` job 因未设置 publish 而 skipped。 | 无；artifact `folio-desktop-53019279216`（37,420,286 bytes）已上传，公开 feed 未变。 |
-| V2 | 2027-01-01 02:54 +08:00（预登记；即将触发） | tag `folio-desktop-v0.3.9` → `69cd24a378e632ba8d0153146b7747436d155294`（U2） | `gh workflow run folio-desktop-feed.yml --repo Ck-epsilon/aura-folio --ref folio-desktop-v0.3.9 -f publish=true` → `desktop`（V2）+ `publish` | **待运行** | V1 已通过，V 预算 1 / 2；V2 为本版本最后一次允许的全量验证 |
+| V2 | 2027-01-01 02:54 +08:00（workflow createdAt 2026-12-31T18:54:09Z） | tag `folio-desktop-v0.3.9` → `69cd24a378e632ba8d0153146b7747436d155294`（U2） | `gh workflow run folio-desktop-feed.yml --repo Ck-epsilon/aura-folio --ref folio-desktop-v0.3.9 -f publish=true` → `desktop`（V2）+ `publish`，run [53020676769](https://github.com/Ck-epsilon/aura-folio/actions/runs/53020676769) | **通过**：`desktop` job 6m12s 全部步骤成功，`publish` job 45s 成功；`headSha` 为 `69cd24a378e632ba8d0153146b7747436d155294`。 | 无；公开 feed 已发布并读回通过。V 预算已用 2 / 2，后续不得再发起本版本 V。 |
 
 ### 正式构建记录（次数不限，每次发出前先增加一行并填写输入）
 
 | 序号 | 发起时间 | 构建命令 | 源码提交 / 哈希 | 锁文件哈希 / 工具链 | 结果 | 产物与哈希 | 验收 / 冒烟 | 阻断缺陷 / 后续 |
 |---|---|---|---|---|---|---|---|---|
 | 1 | 2027-01-01 02:44 +08:00 | 标签 push 自动触发 `folio-desktop-feed.yml` 的 `desktop` job | tag 指向 `69cd24a378e632ba8d0153146b7747436d155294`（U2） | 锁文件哈希见上；CI Node 24、pnpm 11.22.0、Rust stable | **成功**（run 53019279216，desktop job 9m34s） | Actions artifact `folio-desktop-53019279216`（37,420,286 bytes）；仅上传 artifact，未发布 | 版本门、测试、签名/验签与装配校验全部通过；`publish` job skipped，公开 feed 仍为 0.3.6 | — |
-| 2 | 2027-01-01 02:54 +08:00（预登记；即将触发） | 精确 tag 上手动 `workflow_dispatch`、`publish=true` | tag 指向 `69cd24a378e632ba8d0153146b7747436d155294`（U2） | 同上 | **待运行** | — | — | 等待 V2；成功后执行 `publish` job |
+| 2 | 2027-01-01 02:54 +08:00 | 精确 tag 上手动 `workflow_dispatch`、`publish=true` | tag 指向 `69cd24a378e632ba8d0153146b7747436d155294`（U2） | 同上 | **成功**（run 53020676769，desktop job 6m12s，publish job 45s） | 公开 `folio-desktop-feed` 新增 `Folio_0.3.9_x64-setup.exe`（37,425,162 bytes，SHA-256 `acfc6cf23c220f737c1b78b14db8284ba570185e3fac96bb39b797661835dd11`）、`Folio_0.3.9_x64-setup.exe.sig`（432 bytes，SHA-256 `4a2c4250486718233d7e098a061b27c70a7895a2d4b33d512de39eb3939f3ef2`）；更新 `latest.json`（6,054 bytes，SHA-256 `1bbf1700b86f680ea7bd9d70e2f61752b2364b676f83eabf177796d51e0e9b01`）、`release-receipt.json`（476 bytes，SHA-256 `989de1397bb2e1f27e788415fc8eb691dba1561b7b5c8a0f213db5c56a635071`）、`SHA256SUMS.txt`（353 bytes，SHA-256 `097a4e7408d9821a3ce6721846073523959fb36f3da7a770d82a5757d45fca22`）；旧版资产（含 0.3.6）仍保留 | 版本门、测试、签名/验签与装配校验全部通过；公开读回与独立验签通过（见下） | — |
 
 ### 回滚点
 
@@ -58,11 +58,11 @@
 
 ### 公开读回与用户更新验收
 
-- 公开更新源 / 版本 / 源码提交号 / 产物哈希核验：未执行（V1 已通过；等待 V2 发布后读回）。
-- 用户更新入口及结果：待发布；本机生产升级尚未执行。
+- 公开更新源 / 版本 / 源码提交号 / 产物哈希核验：**已执行并通过**。`folio-desktop-feed`（预发布 Release）包含 `Folio_0.3.9_x64-setup.exe`、其 `.sig`、`latest.json`、`release-receipt.json`、`SHA256SUMS.txt`，旧 0.3.6 安装器与签名仍在且摘要未变。公开 `latest.json` 的 `version` 为 `0.3.9`、`pub_date` 为 `2026-12-31T18:43:57.000Z`，URL 指向 `folio-desktop-feed/Folio_0.3.9_x64-setup.exe`；`release-receipt.json` 的 `sourceCommit` 为 `69cd24a378e632ba8d0153146b7747436d155294`（与 tag `folio-desktop-v0.3.9` 一致）、`updaterKeyId` 为 `49EF2EC97F20D12A`，与内嵌公钥 ID 及签名中的密钥 ID 一致。公开资产已下载到隔离目录 `F:\FolioRelease\public-0.3.9-20270101-0302`；`node folio-desktop/scripts/verify-release.mjs --directory <该目录> --version 0.3.9` 退出 0，返回 `updaterKeyId: 49EF2EC97F20D12A`；独立复核安装器 SHA-256、字节数、`latest.json` 签名与 `.sig` 一致、`SHA256SUMS.txt` 四行摘要均匹配下载文件。
+- 用户更新入口及结果：待用户更新验收；本机生产升级尚未执行，下一步先做新的静止备份并完成 0.3.9 + DSH rc.2 升级验收。
 
 ### 当前状态
 
-**进行中**
+**已发布，待用户更新验收**
 
-说明：V1（run 53019279216）已通过并上传签名构建 artifact，未发布；V 预算 1 / 2。`main` 与 tag `folio-desktop-v0.3.9` 已推送，远端 main 为 `69cd24a`。现已预登记 V2 与第 2 次正式构建，接下来在精确 tag 上手动触发一次 `publish=true`（V2 + publish）；完成后回读公开 feed、更新本记录并进入生产机静止备份升级。生产机未改动。
+说明：V1（run 53019279216，desktop 9m34s）与 V2（run 53020676769，desktop 6m12s + publish 45s）均通过，V 预算已用 **2 / 2**。公开 `folio-desktop-feed` 已更新到 **0.3.9**，`latest.json`、`release-receipt.json`、`SHA256SUMS.txt` 与新安装器/签名已读回并独立验签通过；旧 0.3.6 资产与旧 tag 未移动或删除。tag `folio-desktop-v0.3.9` 指向 `69cd24a378e632ba8d0153146b7747436d155294`，记录提交后 main 将随本次读回记录继续前进。生产机尚未升级；按用户授权先完成新的静止快照，再升级 Folio 0.3.9 与 DSH 0.4.0-rc.2，失败则成对回滚。用户正式入口验收前状态不写“已通过”。
