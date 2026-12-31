@@ -6,7 +6,7 @@ Favilla 给 dsh 补一层「蒸馏结论残留」：一条结论一个纯 Markdo
 
 - 包：`packages/favilla`（`@aurafolio/favilla`），host-only，无 Client/UI、无设置页、无路由。
 - 由 `@aurafolio/bundle` 的 `aurafolio-favilla` 行加载；`inject = ['fs', 'tools', 'systemPrompt']`。
-- 真实 DSH 入口仍是官方插件机制；`package.json` 声明 `engines.dsh = "0.4.0-rc.1"`，peer 依赖 `@deepseek-ai/dsh-tools` 与 `@deepseek-ai/dsh-llm` 同样精确要求 `0.4.0-rc.1`，由宿主安装提供。
+- 真实 DSH 入口仍是官方插件机制；`package.json` 声明 `engines.dsh = "0.4.0-rc.2"`，peer 依赖 `@deepseek-ai/dsh-tools` 与 `@deepseek-ai/dsh-llm` 同样精确要求 `0.4.0-rc.2`，由宿主安装提供。
 
 ## 参数回填
 
@@ -74,7 +74,7 @@ Favilla 给 dsh 补一层「蒸馏结论残留」：一条结论一个纯 Markdo
 ## 验证
 
 - 确定性测试：`node scripts/test-favilla.cjs`，Node 24；13 组检查全部通过。脚本按 PATH 自动定位已安装的 DSH；定位不到时用 `DSH_INSTALL_ROOT` 指向 `@deepseek-ai/dsh` 包目录。
-- 进程内真实服务：测试用真实 DSH 0.4.0-rc.1 的 `defineTool` / `HarnessError`，并用 Cordis 进程内挂载 `@deepseek-ai/dsh-fs-local`（`LocalFileSystem`）与 `@deepseek-ai/dsh-fs-sandbox`（`SandboxedFileSystem` + 测试策略服务）跑通真实 `ctx.fs`：add/update/read/retire、duplicate 拒绝、只读拒绝、workspace-write 放行与 parent token 透传；这不是启动 Host 进程。
+- 进程内真实服务：测试用真实 DSH 0.4.0-rc.2 的 `defineTool` / `HarnessError`，并用 Cordis 进程内挂载 `@deepseek-ai/dsh-fs-local`（`LocalFileSystem`）与 `@deepseek-ai/dsh-fs-sandbox`（`SandboxedFileSystem` + 测试策略服务）跑通真实 `ctx.fs`：add/update/read/retire、duplicate 拒绝、只读拒绝、workspace-write 放行与 parent token 透传；这不是启动 Host 进程。
 - 安全与边界探针：`.favilla` 为指向外部目录的 junction/symlink 时索引只返回 unavailable 且不含外部 hook；已取消信号返回 `FS_ABORTED`；含 U+2028/U+2029 的描述被拒绝；超长 hook 不会被截成半行。
 - 测试工作区全部在 `os.tmpdir()`，不读写真实 `~/.dsh` / `~/.agents`，不向当前 profile 安装插件，也未启动第二个 Host（单 Host 约束）。
 - 尚待真实 Host 会话验收：真实 `systemPrompt.section` 的准入/替换/撤回表现、真实模型在跨两个会话时是否按指令写入/查重/跟链、当前 web profile 下 `session_search` / `session_event_search` 可见性。需在完全隔离的 `DSH_HOME`/`DSH_AGENTS_HOME`/临时 profile/临时工作区里进行；本机当前 Host 运行时不得并发启动第二个 Host。
