@@ -10,7 +10,10 @@
 //      candidate, not the advisory known-good file),
 //   3. use the shared browser `web` profile (its user layer is initialized by
 //      `dsh plugin --profile web add` on first use, never by copying a template),
-//   4. link every payload package whose profile `link:` target is missing or stale.
+//   4. link every payload package whose profile `link:` target is missing or stale,
+//   5. when `<DSH_HOME>/config/cardea.json` does not exist yet, seed it from
+//      the shipped Cardea example so official price billing can start; an
+//      existing file belongs to the user and is never replaced.
 //
 // Nothing here deletes user data. A failed step returns a message that the splash
 // window shows verbatim; the app never pretends to be ready.
@@ -27,6 +30,7 @@ use std::os::windows::process::CommandExt;
 /// initialized by `dsh plugin add` instead of being replaced.
 pub(crate) const PROFILE: &str = "web";
 const BUNDLE_NAME: &str = "@aurafolio/bundle";
+const CARDEA_NAME: &str = "@aurafolio/cardea";
 
 #[derive(Debug, Clone)]
 pub struct BootstrapReport {
@@ -39,6 +43,11 @@ pub struct BootstrapReport {
     pub package_count: usize,
     pub created_profile: bool,
     pub extra_plugins: Vec<String>,
+    /// `Some(true)` when this launch seeded Cardea's required pricing config
+    /// from the shipped example, `Some(false)` when one already existed, and
+    /// `None` when Cardea was not in the payload or seeding failed (logged,
+    /// but not fatal to starting the app).
+    pub cardea_config_created: Option<bool>,
 }
 
 #[derive(Debug)]
@@ -384,6 +393,78 @@ fn extra_path_key(path: &Path) -> String {
     key
 }
 
+/// Cardea refuses to price calls until `<DSH_HOME>/config/cardea.json` selects
+/// an explicit official price source. Supply that first-run file from the
+/// shipped example; an existing file is the user's choice (including a broken
+/// one or `pricing: null`) and is never modified. The error is returned so the
+/// caller can log it without blocking launch over a billing display.
+fn ensure_cardea_pricing_config(home: &Path, cardea_dir: &Path) -> Result<bool, BootstrapError> {
+    let config_dir = home.join("config");
+    let config = config_dir.join("cardea.json");
+    if config.exists() {
+        return Ok(false);
+    }
+    let example = cardea_dir.join("config.example.json");
+    let bytes = std::fs::read(&example).map_err(|err| {
+        BootstrapError::new(
+            "cardea-config",
+            format!("无法读取随包 Cardea 示例配置 {}：{err}", example.display()),
+        )
+    })?;
+    let parsed: serde_json::Value = serde_json::from_slice(&bytes).map_err(|err| {
+        BootstrapError::new(
+            "cardea-config",
+            format!(
+                "随包 Cardea 示例配置 {} 不是有效 JSON：{err}",
+                example.display()
+            ),
+        )
+    })?;
+    if parsed
+        .get("pricing")
+        .and_then(serde_json::Value::as_object)
+        .is_none()
+    {
+        return Err(BootstrapError::new(
+            "cardea-config",
+            format!(
+                "随包 Cardea 示例配置 {} 缺少 pricing 对象",
+                example.display()
+            ),
+        ));
+    }
+    std::fs::create_dir_all(&config_dir).map_err(|err| {
+        BootstrapError::new(
+            "cardea-config",
+            format!("无法创建 {}：{err}", config_dir.display()),
+        )
+    })?;
+    // Stage beside the target, re-check, then rename: `rename` replaces an
+    // existing target on Unix, and once `cardea.json` exists it is the user's.
+    let temp = config_dir.join(format!(".cardea.json.folio-{}.tmp", std::process::id()));
+    std::fs::write(&temp, &bytes).map_err(|err| {
+        BootstrapError::new(
+            "cardea-config",
+            format!("无法写入 Cardea 配置临时文件 {}：{err}", temp.display()),
+        )
+    })?;
+    if config.exists() {
+        let _ = std::fs::remove_file(&temp);
+        return Ok(false);
+    }
+    if let Err(err) = std::fs::rename(&temp, &config) {
+        let _ = std::fs::remove_file(&temp);
+        if config.exists() {
+            return Ok(false);
+        }
+        return Err(BootstrapError::new(
+            "cardea-config",
+            format!("无法写入 {}：{err}", config.display()),
+        ));
+    }
+    Ok(true)
+}
+
 pub fn bootstrap(
     home: &Path,
     packages_dir: &Path,
@@ -425,6 +506,10 @@ pub fn bootstrap(
         ));
     };
     let bundle_dir = bundle_dir.clone();
+    let cardea_dir = packages
+        .iter()
+        .find(|(name, _)| name == CARDEA_NAME)
+        .map(|(_, dir)| dir.clone());
 
     let profile_json = profile_dir.join("package.json");
     let manifest = read_manifest(&profile_json);
@@ -493,6 +578,20 @@ pub fn bootstrap(
         }
     }
 
+    let cardea_config_created = match cardea_dir {
+        Some(dir) => match ensure_cardea_pricing_config(home, &dir) {
+            Ok(created) => Some(created),
+            Err(err) => {
+                crate::log(&format!(
+                    "Cardea pricing config was not seeded ({}): {}",
+                    err.step, err.detail
+                ));
+                None
+            }
+        },
+        None => None,
+    };
+
     Ok(BootstrapReport {
         home: home.to_path_buf(),
         packages_dir: packages_dir.to_path_buf(),
@@ -502,6 +601,7 @@ pub fn bootstrap(
         package_count: packages.len(),
         created_profile: !profile_existed,
         extra_plugins,
+        cardea_config_created,
     })
 }
 
@@ -626,5 +726,94 @@ mod tests {
         assert_eq!(plan.packages.len(), 1);
         assert_eq!(plan.packages[0].0, "delta");
         assert!(plan.skipped.is_empty());
+    }
+
+    #[test]
+    fn seeds_missing_cardea_pricing_config_from_shipped_example() {
+        let temp = tempfile::tempdir().unwrap();
+        let home = temp.path().join("home");
+        let cardea = temp.path().join("packages").join("cardea");
+        std::fs::create_dir_all(&cardea).unwrap();
+        let example = br#"{"pricing":{"locale":"zh-CN","currency":"CNY"},"fx":{"baseCurrency":"CNY","rates":{}}}"#;
+        std::fs::write(cardea.join("config.example.json"), example).unwrap();
+
+        assert!(ensure_cardea_pricing_config(&home, &cardea).unwrap());
+        let config = home.join("config").join("cardea.json");
+        assert_eq!(std::fs::read(&config).unwrap(), example);
+        // No staging temp file is left behind next to the config.
+        assert_eq!(std::fs::read_dir(home.join("config")).unwrap().count(), 1);
+
+        // A later launch keeps the existing file even if the payload changes.
+        std::fs::write(
+            cardea.join("config.example.json"),
+            br#"{"pricing":{"locale":"en","currency":"USD"}}"#,
+        )
+        .unwrap();
+        assert!(!ensure_cardea_pricing_config(&home, &cardea).unwrap());
+        assert_eq!(std::fs::read(&config).unwrap(), example);
+    }
+
+    #[test]
+    fn keeps_existing_cardea_config_even_when_it_is_invalid() {
+        let temp = tempfile::tempdir().unwrap();
+        let home = temp.path().join("home");
+        let cardea = temp.path().join("packages").join("cardea");
+        std::fs::create_dir_all(&home.join("config")).unwrap();
+        std::fs::create_dir_all(&cardea).unwrap();
+        let config = home.join("config").join("cardea.json");
+        for existing in [
+            &b"{ not json"[..],
+            &br#"{"pricing":null}"#[..],
+            &br#"{"pricing":{"locale":"en","currency":"USD"}}"#[..],
+        ] {
+            std::fs::write(&config, existing).unwrap();
+            std::fs::write(cardea.join("config.example.json"), b"not even json").unwrap();
+            assert!(!ensure_cardea_pricing_config(&home, &cardea).unwrap());
+            assert_eq!(std::fs::read(&config).unwrap(), existing);
+        }
+        // An existing user file also survives a payload without any example.
+        std::fs::remove_file(cardea.join("config.example.json")).unwrap();
+        assert!(!ensure_cardea_pricing_config(&home, &cardea).unwrap());
+    }
+
+    #[test]
+    fn rejects_unusable_cardea_example_without_creating_a_config() {
+        let temp = tempfile::tempdir().unwrap();
+        let home = temp.path().join("home");
+        let cardea = temp.path().join("packages").join("cardea");
+        std::fs::create_dir_all(&cardea).unwrap();
+        let example = cardea.join("config.example.json");
+
+        std::fs::write(&example, b"not json").unwrap();
+        let err = ensure_cardea_pricing_config(&home, &cardea).unwrap_err();
+        assert_eq!(err.step, "cardea-config");
+        assert!(!home.join("config").join("cardea.json").exists());
+
+        std::fs::write(&example, br#"{"pricing":null}"#).unwrap();
+        let err = ensure_cardea_pricing_config(&home, &cardea).unwrap_err();
+        assert_eq!(err.step, "cardea-config");
+        assert!(!home.join("config").join("cardea.json").exists());
+
+        std::fs::remove_file(&example).unwrap();
+        let err = ensure_cardea_pricing_config(&home, &cardea).unwrap_err();
+        assert_eq!(err.step, "cardea-config");
+        assert!(!home.join("config").join("cardea.json").exists());
+    }
+
+    #[test]
+    fn shipped_cardea_example_selects_the_official_cny_price_page() {
+        let cardea = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/cardea");
+        let example = std::fs::read(cardea.join("config.example.json")).unwrap();
+        let parsed: serde_json::Value = serde_json::from_slice(&example).unwrap();
+        assert_eq!(parsed["pricing"]["locale"], "zh-CN");
+        assert_eq!(parsed["pricing"]["currency"], "CNY");
+
+        let temp = tempfile::tempdir().unwrap();
+        let home = temp.path().join("home");
+        assert!(ensure_cardea_pricing_config(&home, &cardea).unwrap());
+        assert_eq!(
+            std::fs::read(home.join("config").join("cardea.json")).unwrap(),
+            example
+        );
     }
 }

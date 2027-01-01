@@ -662,6 +662,11 @@ impl Launcher {
             report.linked.len(),
             report.created_profile
         ));
+        match report.cardea_config_created {
+            Some(true) => crate::log("Cardea pricing config: created from shipped example"),
+            Some(false) => crate::log("Cardea pricing config: existing file kept"),
+            None => crate::log("Cardea pricing config: not seeded on this launch"),
+        }
         let defaults = match crate::profile_defaults::apply_once(&self.home, &self.app_data) {
             Ok(defaults) => defaults,
             Err(error) => {
