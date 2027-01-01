@@ -25,7 +25,10 @@ test('overlay timings and rendering fallbacks match the startup contract', () =>
   assert.match(splash, /const COLLAPSE_MS = 340;/);
   assert.match(splash, /const SINGULARITY_MS = 200;/);
   assert.match(splash, /const REVEAL_MS = 240;/);
-  assert.match(splash, /const BREATH_PERIOD_MS = 2800;/);
+  assert.match(splash, /const BREATH_PERIOD_MS = 5600;/);
+  assert.match(splash, /const BREATH_AMPLITUDE = 0\.04;/);
+  assert.match(splash, /const scale = 1 \+ BREATH_AMPLITUDE \* breath;/);
+  assert.match(splash, /const brightness = 1 \+ BREATH_AMPLITUDE \* Math\.sin\(/);
   assert.match(splash, /const FALLBACK_FADE_MS = 180;/);
   assert.match(splash, /const UNIT = 36;/);
   assert.match(splash, /getContext\('webgl2'/);

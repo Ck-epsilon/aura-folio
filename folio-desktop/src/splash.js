@@ -17,7 +17,10 @@ const hole2dCtx = hole2dCanvas.getContext('2d');
 const COLLAPSE_MS = 340;
 const SINGULARITY_MS = 200;
 const REVEAL_MS = 240;
-const BREATH_PERIOD_MS = 2800;
+// Slow, subtle breathing: a 5.6s cycle (half the original frequency) with
+// ±0.04 scale/brightness amplitude (one third less than the original 0.06).
+const BREATH_PERIOD_MS = 5600;
+const BREATH_AMPLITUDE = 0.04;
 const FALLBACK_FADE_MS = 180;
 const UNIT = 36; // CSS px; base radius for a 72 DIP black hole.
 const MAX_DPR = 2;
@@ -817,9 +820,9 @@ function frame(now) {
       clearMask();
       const elapsed = now - visual.phaseStart;
       const breath = Math.sin((elapsed / BREATH_PERIOD_MS) * Math.PI * 2);
-      const scale = 1 + 0.06 * breath;
-      const brightness = 1 + 0.06 * Math.sin((elapsed / BREATH_PERIOD_MS) * Math.PI * 2 + 0.7);
-      const ring = 1 + 0.06 * Math.sin((elapsed / BREATH_PERIOD_MS) * Math.PI * 2 + 1.4);
+      const scale = 1 + BREATH_AMPLITUDE * breath;
+      const brightness = 1 + BREATH_AMPLITUDE * Math.sin((elapsed / BREATH_PERIOD_MS) * Math.PI * 2 + 0.7);
+      const ring = 1 + BREATH_AMPLITUDE * Math.sin((elapsed / BREATH_PERIOD_MS) * Math.PI * 2 + 1.4);
       renderer.drawBlackHole(now / 1000, scale, brightness, ring);
       loopFrame = requestAnimationFrame(frame);
       return;
