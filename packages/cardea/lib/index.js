@@ -130,9 +130,10 @@ export function apply(ctx) {
 	}
 	const afterEvents = () => {
 		if (ledger === null) return
-		ledger.repricePending()
-		if (ledger.priceBook === null) void ledger.refreshPrices().catch((error) => report('price refresh failed', error))
-		else void ledger.refreshPricesIfStale().catch((error) => report('price refresh failed', error))
+		// Only re-price when the FX config actually changed (or on price-book
+		// refresh/maintenance); price-book refresh is throttled inside the ledger.
+		// This keeps every session event off the full-history re-pricing path.
+		void ledger.maintainPricing().catch((error) => report('price maintenance failed', error))
 	}
 	const queues = new Map()
 	const enqueue = (sessionId, task) => {
@@ -159,6 +160,7 @@ export function apply(ctx) {
 		afterEvents()
 	}
 	if (ledger !== null) {
+		ctx.effect(() => () => { ledger?.close?.() }, 'aura-cardea: ledger WAL lifecycle')
 		afterEvents()
 		const scheduleSync = (session, live = false) => {
 			if (!session || typeof session.id !== 'string') return
@@ -210,7 +212,6 @@ export function apply(ctx) {
 				const active = requireLedger(res)
 				if (active === null) return
 				try {
-					active.repricePending()
 					sendJson(res, 200, active.summary(sessionId))
 				} catch (error) {
 					sendJson(res, 500, { error: '读取费用汇总失败', detail: error?.message ?? String(error) })
@@ -234,8 +235,10 @@ export function apply(ctx) {
 					const filters = errorsQuery(url)
 					const limitValue = Number(url.searchParams.get('limit') ?? 200)
 					const limit = Number.isInteger(limitValue) ? Math.max(1, Math.min(500, limitValue)) : 200
-					const all = active.filterErrors(filters)
-					sendJson(res, 200, { total: all.length, limit, items: all.slice(0, limit), filters })
+					const offsetValue = Number(url.searchParams.get('offset') ?? 0)
+					const offset = Number.isInteger(offsetValue) && offsetValue > 0 ? Math.min(offsetValue, 100_000) : 0
+					const page = active.queryErrors(filters, { limit, offset })
+					sendJson(res, 200, { total: page.total, limit, offset, items: page.items, filters })
 				} catch (error) {
 					sendJson(res, 500, { error: '读取错误记录失败', detail: error?.message ?? String(error) })
 				}
