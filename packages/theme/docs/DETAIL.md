@@ -28,7 +28,7 @@
 - **直角与平面。** `--auraf-r-card`、`--auraf-r-control`、`--auraf-r-pill` 以及官方 `--dsw-radius-xs/sm/md/lg/xl/panel` 全部为 `0px`；卡片无投影，只有平面、边线和左侧状态轨。模态仍可使用深而宽的黑色阴影。
 - **主槽、子页与弹层。** 所有 `[data-slot='main']` 表面铺 4rem 方格的细线；欢迎页使用单一 45° 斜向暗红分面（不放在文字后当发光滤镜）。`[role='dialog']` 也有方格和低对比暗红角场。登录提示、设置弹层、插件页、自动化任务、项目栈、手机远程、交接与插件详情都继承这些令牌和规则。
 - **欢迎题头压成一行。** `[data-slot='main.conversation'] [class*='_titleGroup']` 使用窄体展示字 `clamp(32px, 3.25vw, 48px)`、800 字重、行高 0.98、负字距和 `white-space: nowrap`；1440×1000 实测为一行，最大宽度未被撑破。原来的 `clamp(38px, 4.45vw, 64px)` 多行题头不再存在。上方只有一段短朱砂红横线，没有窗闩、圆形日晕或四格窗。
-- **阅读。** 长读列保持 39rem、16px；正文改为 `--auraf-body-font`（Segoe UI 系无衬线，带微软雅黑等回退），400 字重、1.76 行高、0.004em 字距。Markdown 标题用窄体展示字：h1/h2 为 800，h3–h6 为 700；引用用朱砂红 3px 左轨、layer-1 底，行内 code 与代码块为直角。
+- **阅读。** 长读列的宽度完全交给 DSH 原生宽度轴（`--dsh-chat-content-width` 与拖拽手柄）：主题不再给 `[data-chat-flow]` 设置 `max-width`，避免拖拽只改变输入区、正文停在 624px。正文为 16px，使用 `--auraf-body-font`（Segoe UI 系无衬线，带微软雅黑等回退），400 字重、1.76 行高、0.004em 字距。Markdown 标题用窄体展示字：h1/h2 为 800，h3–h6 为 700；引用用朱砂红 3px 左轨、layer-1 底，行内 code 与代码块为直角。
 - **子页标题。** 主页面与 `[role='dialog']` 的 h1/h2 统一 800 字重、窄体展示字、负字距；主页面、交接、设置与插件详情的标题前是一块实心朱砂红竖块。消息 Markdown 的 h1 不加块；插件详情的标记只作用于三类详情包裹内的 `_detailTitle`，不外溢。
 - **设置身份卡。** 「设置 → AuraFolio → 外观」仍是一张不接收事件的普通 `div` 身份证；卡面现在为「构 / CONSTRUCTIVIST / 构成主义 / 工业黑、骨白与朱砂红，合成一座可操作的纪念碑。 / 唯一主题」，左侧图样是黑底、朱砂红斜分面、骨白「构」字与小号铜色 `CONSTRUCTIVIST`。`aria-label="唯一主题：构成主义"`、`data-single-theme="constructivist"`，无按钮、链接、tab stop、`aria-pressed` 或事件 handler。
 - **字形与动态。** 标题使用 `Bahnschrift` → `Arial Narrow` → 微软雅黑等；正文使用 `Segoe UI Variable Text` → `Segoe UI` → 微软雅黑等；所有字体都在本机。没有 `@keyframes` 或主题动画；仅保留短颜色/边框过渡与既有的 `prefers-reduced-motion` 保护。AuraFolio 「轻动效」关闭时 `html[data-auraf-theme-motion='off']` 只关闭这些主题自有过渡。

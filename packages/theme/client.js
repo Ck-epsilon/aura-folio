@@ -328,8 +328,10 @@ html[data-auraf-theme-motion='off'] [data-slot='conversation.composer'] button[c
     const CONSTRUCTIVIST_CSS = CONSTRUCTIVIST_FOUNDATION_CSS + `
 /* CONSTRUCTIVIST — industrial ink, bone text, a cinnabar main command, brass
    micro-labels, square geometry, condensed display type and one asymmetric red
-   field. The long read stays near 39rem, but now in a plain UI sans rather than
-   the old porcelain serif. Low glare is a design choice, not a medical claim. */
+   field. The long read follows DSH's own conversation width: the theme must not
+   cap the message column, so the native width handles keep controlling both
+   transcript and composer. The type is a plain UI sans rather than the old
+   porcelain serif. Low glare is a design choice, not a medical claim. */
 body:not([data-ds-dark-theme]) {
   --dsw-alias-bg-base: #ece2cd !important;
   --dsw-alias-bg-layer-1: #f4ecdc !important;
@@ -652,8 +654,8 @@ body [data-slot='main'] [data-testid='task-manager-page'] { background-color: tr
   transform: none !important;
 }
 
-/* The long read: 39rem, plain UI sans, comfortable leading, razor-flat rules. */
-[data-chat-flow] { max-width: 39rem !important; }
+/* The long read: DSH owns the column width and the user's drag preference; the
+   theme only sets typography, comfortable leading and razor-flat rules. */
 [data-chat-flow] [class*='_markdown'] {
   font-family: var(--auraf-body-font) !important;
   font-size: 16px !important;

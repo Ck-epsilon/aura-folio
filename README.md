@@ -28,7 +28,7 @@
 | `tools` | read / bash / pwsh / edit / write / apply_patch 的工具卡展示 |
 | `dafeiyu` | 大肥鱼聊天桌宠：聊天、名字、独立记忆、清空确认、应用内通话、睡眠与唤醒、显示开关与关闭确认、点击穿透、官方语音输入和默认关闭的回复朗读、可调大小与受限 DSH 代办；见 [DAFEIYU.md](docs/DAFEIYU.md) |
 | `favilla` | 轻量记忆：工作区 `.favilla/` 下一条结论一个 Markdown 文件，系统提示注入极薄常驻索引，提供写入/更新/退役/读取工具；无 UI、无后台整理、无并行搜索；见 [Favilla 说明](packages/favilla/docs/DETAIL.md) |
-| `theme` | 唯一主题「构成主义 / Constructivist」：工业黑、骨白、朱砂红主命令、铜色微标签、直角板、压缩展示字与 39rem 正文书页，覆盖设置弹层和主页面／递归子页面；只随官方浅色／深色切换。不再提供 AuraFolio 皮肤选择或旧主题服务，见[构成主义主题记录](docs/evidence/2026-12-26-constructivist-theme.md) |
+| `theme` | 唯一主题「构成主义 / Constructivist」：工业黑、骨白、朱砂红主命令、铜色微标签、直角板与压缩展示字，正文列宽跟随 DSH 原生拖拽手柄，覆盖设置弹层和主页面／递归子页面；只随官方浅色／深色切换。不再提供 AuraFolio 皮肤选择或旧主题服务，见[构成主义主题记录](docs/evidence/2026-12-26-constructivist-theme.md) |
 | `settings` | 官方设置里的 AuraFolio 分节：唯一静态构成主义身份卡、轻动效、纸叠厚度、声音与提示及诊断 |
 | `core` | 输入框行为与共享小工具 |
 | `handoff` | 交接与规则：当前源码分支在每个合格的本机普通顶层轮次自然收尾时自动整理并写入当前工作区根的 `HANDOFF.md`，可审阅、编辑、保存；会额外调用当前模型路由，把 `role/source` 为 user/user 或 assistant/model 的文字（user 来源可能含官方插件生成的续跑／附注）及已有交接交给当前模型提供方。`AGENTS.md` 仍仅显式保存。官方指令加载器读取；不建独立账本、索引或记忆工具。已签名 0.3.5 不含该自动整理改动 |

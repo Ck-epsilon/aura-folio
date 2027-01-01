@@ -223,7 +223,6 @@ for (const [mode, tokens] of [['light', light], ['dark', dark]]) {
 for (const rule of [
   /\[data-slot='main\.conversation'\] \[class\*='_titleGroup'\]\s*\{[\s\S]*?font-size:\s*clamp\(32px, 3\.25vw, 48px\) !important;[\s\S]*?font-weight:\s*800 !important;[\s\S]*?line-height:\s*0\.98 !important;[\s\S]*?letter-spacing:\s*-0\.035em !important;[\s\S]*?white-space:\s*nowrap !important;/,
   /\[data-slot='main\.conversation'\]:has\(\[class\*='_composerHero'\]\):has\(\[class\*='_headline'\]\) > div\s*\{[\s\S]*?linear-gradient\(45deg, transparent 0 65%, var\(--ct-red-field\) 65% 100%\)/,
-  /\[data-chat-flow\]\s*\{\s*max-width:\s*39rem !important;\s*\}/,
   /\[data-chat-flow\] \[class\*='_markdown'\]\s*\{[\s\S]*?font-family:\s*var\(--auraf-body-font\) !important;[\s\S]*?font-size:\s*16px !important;[\s\S]*?line-height:\s*1\.76 !important;/,
   /\[data-chat-flow\] \[class\*='_markdown'\] :is\(h1,h2,h3,h4,h5,h6\)\s*\{[\s\S]*?font-family:\s*var\(--auraf-heading-font\) !important;/,
   /body \[data-slot='main'\]\s*\{[\s\S]*?linear-gradient\(90deg, var\(--ct-grid\) 0 1px, transparent 1px\)[\s\S]*?linear-gradient\(180deg, var\(--ct-grid\) 0 1px, transparent 1px\)/,
@@ -236,6 +235,16 @@ for (const rule of [
 ]) {
   assert.match(source, rule, `constructivist composition rule missing: ${rule}`)
 }
+assert.doesNotMatch(
+  css,
+  /\[data-chat-flow\]\s*\{[^}]*\b(?:max-width|width)\s*:/,
+  'the theme must not cap or size the transcript column: DSH owns the user-resizable chat width',
+)
+assert.doesNotMatch(
+  css,
+  /--dsh-chat-content-width\s*:/,
+  'the theme must not override the DSH conversation width variable',
+)
 assert.match(css, /--ct-on-current: #fbf3e1;/, 'light wordmark glyph contrast token missing')
 assert.match(css, /--ct-on-current: #15110c;/, 'dark wordmark glyph contrast token missing')
 assert.doesNotMatch(css, /color:\s*var\(--dsw-alias-label-primary-inverted\)/, 'theme-owned accent controls must use on-accent, not the official inverted label')

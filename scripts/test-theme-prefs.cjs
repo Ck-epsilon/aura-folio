@@ -302,7 +302,16 @@ try {
   }
   assert.doesNotMatch(JSON.stringify(registration.tokens), /#[\da-f]{3,8}|rgba?\(|hsla?\(/i)
   assertSkinCss(shown.textContent, 'constructivist')
-  assert.match(shown.textContent, /\[data-chat-flow\]\s*\{\s*max-width:\s*39rem !important;/)
+  assert.doesNotMatch(
+    shown.textContent,
+    /\[data-chat-flow\]\s*\{[^}]*\b(?:max-width|width)\s*:/,
+    'the theme must not override the DSH transcript width handles',
+  )
+  assert.match(
+    shown.textContent,
+    /\[data-chat-flow\] \[class\*='_markdown'\]\s*\{[\s\S]*?font-size:\s*16px !important;/,
+    'long-read typography must remain after the width override is removed',
+  )
   assert.match(shown.textContent, /--auraf-accent:\s*#a33122 !important;/)
   assert.match(shown.textContent, /--dsw-specific-sidebar-fill:\s*#e0d4b9 !important;/)
   assert.match(shown.textContent, /--auraf-heading-font:\s*var\(--auraf-display-font\) !important;/)
