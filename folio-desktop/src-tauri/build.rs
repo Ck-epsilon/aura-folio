@@ -34,6 +34,7 @@ fn main() {
                 "dafeiyu_set_proactive_greeting",
                 "dafeiyu_take_disable_request",
                 "dafeiyu_set_hit_region",
+                "dafeiyu_keep_visible",
                 "dafeiyu_speech_status",
                 "dafeiyu_transcribe",
                 "dafeiyu_speech_output_status",

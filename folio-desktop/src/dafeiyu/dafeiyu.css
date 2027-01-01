@@ -321,6 +321,17 @@ html[data-surface="dafeiyu"] #root {
   background: transparent;
 }
 
+/* While a sheet (chat/settings/close confirmation) is open the pet is lifted
+   to sit 11px above the measured sheet height. The sheet caps leave room for
+   the 320px sprite below the top edge; the 317px fallback covers the frame
+   before the first measurement. The pet therefore stays fully visible above
+   every popup at every scale. */
+.pet-window[data-sheet-open="true"] .pet-tap {
+  top: auto;
+  bottom: calc(var(--pet-sheet-height, 317px) + 11px);
+  transform: translateX(-50%);
+}
+
 .pet-tap {
   appearance: none;
   position: absolute;
@@ -565,8 +576,12 @@ html[data-surface="dafeiyu"] #root {
   flex-direction: column;
   width: 100%;
   min-width: 0;
-  max-height: calc(100% - 138px);
-  overflow: hidden;
+  max-height: calc(100% - 331px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(82, 109, 148, 0.25) transparent;
   border: 1px solid rgba(255, 255, 255, 0.86);
   border-radius: 26px;
   background: linear-gradient(180deg, rgba(255, 251, 244, 0.98), rgba(248, 246, 241, 0.97));
@@ -1136,22 +1151,26 @@ html[data-surface="dafeiyu"] #root {
   z-index: 40;
   inset: 0;
   display: flex;
-  padding: 8px;
-  border-radius: 28px;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0 1px 1px;
   overflow: hidden;
-  background: rgba(31, 48, 75, 0.24);
-  backdrop-filter: blur(4px);
+  background: transparent;
+  pointer-events: none;
 }
 
 .settings-panel {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
+  width: 100%;
+  max-height: calc(100% - 331px);
   min-width: 0;
   min-height: 0;
+  pointer-events: auto;
   display: flex;
   flex-direction: column;
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.76);
-  border-radius: 24px;
+  border-radius: 26px;
   background: linear-gradient(180deg, #fbf5ec 0%, #f6f0e8 58%, #eef4fa 100%);
   box-shadow: 0 14px 40px rgba(35, 55, 83, 0.25);
   animation: pet-sheet-in 0.18s ease-out;
@@ -1660,7 +1679,8 @@ html[data-surface="dafeiyu"] #root {
 .pet-call-panel {
   pointer-events: auto;
   width: 100%;
-  max-height: calc(100% - 138px);
+  /* Leaves the top 162px for the speech bubble and the 320px pet below it. */
+  max-height: calc(100% - 496px);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1679,7 +1699,7 @@ html[data-surface="dafeiyu"] #root {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 13px 12px 8px 14px;
+  padding: 10px 12px 6px 14px;
 }
 
 .pet-call-identity {
@@ -1739,12 +1759,21 @@ html[data-surface="dafeiyu"] #root {
 }
 
 .pet-call-body {
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  padding: 0 12px 12px;
+  gap: 5px;
+  padding: 0 12px 6px;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* The compose row stays pinned to the bottom of the height-capped call panel
+   so typing, mic and send remain visible while status/help text scrolls. */
+.pet-call-footer {
+  flex: 0 0 auto;
+  padding: 0 12px 10px;
 }
 
 .pet-call-status {
@@ -1802,6 +1831,10 @@ html[data-surface="dafeiyu"] #root {
 .disable-confirm {
   pointer-events: auto;
   width: 100%;
+  max-height: calc(100% - 331px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 15px 18px 15px;
   border: 1px solid rgba(255, 255, 255, 0.86);
   border-radius: 26px;
