@@ -1,6 +1,6 @@
 # AuraCardea 账本写入与内存修复（2027-01-01）
 
-状态：**分支源码已完成并通过定向测试、合成基准与隔离影子 Host 验证；未提交、未发布、未改版本元数据。** 分析报告见 `E:\workspaces\deepseekharness\reports\auracardea-ledger-20270101\AuraCardea-账本问题与修复建议.md`。
+状态：**分支源码已提交，并通过定向测试、合成基准与隔离影子 Host 验证；未合入 main、未发布、未改版本元数据。** 分析报告见 `E:\workspaces\deepseekharness\reports\auracardea-ledger-20270101\AuraCardea-账本问题与修复建议.md`。
 
 ## 对应关系
 
