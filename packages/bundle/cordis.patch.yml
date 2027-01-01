@@ -28,8 +28,9 @@
     - id: aurafolio-terminologize
       name: '@aurafolio/terminologize'
 
-    # 输入卡下方第二行的预填建议；Folio 设置中默认开启，
-    # 单条“模型推测”+ 图标接受/忽略/换一条，只读上一轮问答，明确接受才进入输入框，不自动发送。
+    # 输入卡上方的浅色预填提示；Folio 设置中默认开启，
+    # 回合结束即请求、输入为空时只显示一条建议文本（无标签/按钮），
+    # 空输入框内按 Tab 直接发送，不回填草稿。
     - id: aurafolio-prefill
       name: '@aurafolio/prefill'
 

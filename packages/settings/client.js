@@ -201,7 +201,7 @@ window.__ModuleLoader__.load({
           h('div', { className: 'auraf-set-row' },
             h('div', { className: 'auraf-set-copy' },
               h('div', { className: 'auraf-set-label' }, '预填下一句'),
-              h('div', { className: 'auraf-set-hint' }, '默认开启。开启后只读取上一轮问答的必要内容，在输入框下方显示一条模型推测；接受、忽略与换一条使用图标按钮，不自动发送，不读取工作区笔记或完整历史，不写笔记。模型与推理强度可在设置页「预填」中单独选择，默认跟随共享默认模型。'),
+              h('div', { className: 'auraf-set-hint' }, '默认开启。上一轮问答结束、会话空闲时即请求，只读取上一轮问答的必要内容，在输入卡片上方显示一行浅色预填建议（无标签、无按钮）；在空输入框内按 Tab 直接发送该建议，不把建议回填到输入框，发送后不闪回旧建议，不读取工作区笔记或完整历史，不写笔记。模型与推理强度可在设置页「预填」中单独选择，默认跟随共享默认模型。'),
             ),
             h(Switch, { checked: prefillOn, motionOn, label: '预填下一句', onChange: (next) => prefs.set({ prefillEnabled: next }) }),
           ),
