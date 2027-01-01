@@ -45,6 +45,20 @@ impl StartupPhase {
     pub fn is_terminal(self) -> bool {
         matches!(self, StartupPhase::Interactive | StartupPhase::Fallback)
     }
+
+    /// The overlay only owns the screen after the L1–L3 checks pass. During
+    /// Preflight the main window shows the local three-check shell instead, so
+    /// the animation never covers the checks the user is waiting on.
+    pub fn presents_overlay(self) -> bool {
+        matches!(
+            self,
+            StartupPhase::FootprintCollapse
+                | StartupPhase::BlackHoleBreathing
+                | StartupPhase::SingularityConverge
+                | StartupPhase::BurstReveal
+                | StartupPhase::CrtPostProcess
+        )
+    }
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
@@ -711,10 +725,10 @@ impl StartupCoordinator {
         crate::log(&format!(
             "startup session {id} preflight started (reduced_motion={reduced})"
         ));
-        self.hide_main_window();
-        if self.overlay_ready.load(Ordering::Acquire) {
-            self.show_overlay();
-        }
+        // Preflight keeps the local three-check shell visible in the main
+        // window and leaves the overlay hidden until `preflight_passed`.
+        self.show_main_for_preflight();
+        self.hide_overlay();
         let weak = Arc::downgrade(self);
         thread::spawn(move || loop {
             thread::sleep(TICK_INTERVAL);
@@ -753,14 +767,22 @@ impl StartupCoordinator {
             return;
         }
         let now = self.now_ms();
-        let (effects, id) = {
+        let (effects, id, start_animation) = {
             let mut machine = self.machine.lock().unwrap();
+            let before = machine.phase();
             let effects = machine.preflight_passed(now, launcher_generation).unwrap_or_default();
-            (effects, machine.session_id().unwrap_or(0))
+            let start_animation = before == Some(StartupPhase::Preflight)
+                && machine.phase() == Some(StartupPhase::FootprintCollapse);
+            (effects, machine.session_id().unwrap_or(0), start_animation)
         };
         crate::log(&format!(
             "startup session {id}: existing preflight checks passed (generation {launcher_generation})"
         ));
+        if start_animation {
+            // The checks are done: cover the main window with its own bounds
+            // and start the collapse from the neutral mask.
+            self.show_overlay_covering_main();
+        }
         self.apply_effects(effects, id);
     }
 
@@ -829,16 +851,24 @@ impl StartupCoordinator {
         }
     }
 
-    fn hide_main_window(&self) {
-        if let Some(window) = self.app.get_webview_window(MAIN_WINDOW) {
-            let _ = window.hide();
-        }
+    fn show_main_for_preflight(&self) {
+        let app = self.app.clone();
+        let _ = self.app.run_on_main_thread(move || {
+            if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+                let _ = window.unminimize();
+                if let Err(error) = window.show() {
+                    crate::log(&format!("could not show the local shell for preflight: {error}"));
+                }
+                let _ = window.set_focus();
+            }
+        });
     }
 
     fn show_overlay(&self) {
         let app = self.app.clone();
         let _ = self.app.run_on_main_thread(move || {
             if let Some(window) = app.get_webview_window(OVERLAY_WINDOW) {
+                sync_overlay_bounds(&app, &window);
                 prepare_overlay_window(&window);
                 // Paint the neutral mask synchronously before the window is
                 // made visible again (important for a Retry/new session), so
@@ -849,6 +879,27 @@ impl StartupCoordinator {
                 if let Err(error) = window.show() {
                     crate::log(&format!("could not show startup overlay: {error}"));
                 }
+            }
+        });
+    }
+
+    /// Show the overlay exactly over the main window, then hide the main
+    /// window behind it. Used when the checks pass and the animation starts.
+    fn show_overlay_covering_main(&self) {
+        let app = self.app.clone();
+        let _ = self.app.run_on_main_thread(move || {
+            if let Some(overlay) = app.get_webview_window(OVERLAY_WINDOW) {
+                sync_overlay_bounds(&app, &overlay);
+                prepare_overlay_window(&overlay);
+                let _ = overlay.eval(
+                    "window.__folioSplashReset && window.__folioSplashReset();",
+                );
+                if let Err(error) = overlay.show() {
+                    crate::log(&format!("could not show startup overlay: {error}"));
+                }
+            }
+            if let Some(main) = app.get_webview_window(MAIN_WINDOW) {
+                let _ = main.hide();
             }
         });
     }
@@ -895,17 +946,17 @@ impl StartupCoordinator {
         if !self.visuals_enabled.load(Ordering::Acquire) {
             return;
         }
-        let active = {
+        let presents = {
             let mut machine = self.machine.lock().unwrap();
             if machine.session_id().is_some() {
                 machine.trace_event("overlay_first_paint", now);
             }
             machine
                 .phase()
-                .map(|phase| !phase.is_terminal())
+                .map(|phase| phase.presents_overlay())
                 .unwrap_or(false)
         };
-        if active {
+        if presents {
             self.show_overlay();
         }
     }
@@ -1146,10 +1197,9 @@ pub fn start_test_fixture_if_requested(
     let app = app.clone();
     let startup = startup.clone();
     thread::spawn(move || {
-        // Leave enough time for the hidden overlay to load and be shown before
-        // the existing preflight checks complete, matching the real startup
-        // where Host discovery/version/bootstrap take much longer than one
-        // frame. Otherwise the first rAF is biased by window-show latency.
+        // Keep the preflight checks visible for a moment, matching the real
+        // startup where Host discovery/version/bootstrap take far longer than
+        // one frame; the overlay is only shown once they pass.
         thread::sleep(Duration::from_millis(800));
         startup.preflight_passed(1);
         if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
@@ -1234,6 +1284,20 @@ pub fn prepare_overlay_window(window: &WebviewWindow) {
     }
 }
 
+/// Keep the overlay exactly on the Folio main window's rectangle (same
+/// position and size, not the whole monitor work area) so the animation never
+/// looks like a full-screen takeover.
+pub fn sync_overlay_bounds(app: &AppHandle, overlay: &WebviewWindow) {
+    let Some(main) = app.get_webview_window(MAIN_WINDOW) else {
+        return;
+    };
+    let (Ok(position), Ok(size)) = (main.outer_position(), main.outer_size()) else {
+        return;
+    };
+    let _ = overlay.set_position(position);
+    let _ = overlay.set_size(size);
+}
+
 /// Injected into the main WebView on every document. It is inert in the local
 /// shell and only observes the official loopback document.
 pub fn probe_initialization_script() -> String {
@@ -1254,7 +1318,7 @@ impl StartupCoordinator {
         let machine = self.machine.lock().unwrap();
         machine
             .phase()
-            .map(|phase| !phase.is_terminal())
+            .map(|phase| phase.presents_overlay())
             .unwrap_or(false)
     }
 }
@@ -1355,6 +1419,24 @@ mod tests {
         machine.crt_complete(id, 1800).unwrap();
         assert_eq!(machine.phase(), Some(StartupPhase::Interactive));
         assert_eq!(machine.snapshot(1800).phase, StartupPhase::Interactive);
+    }
+
+    #[test]
+    fn overlay_is_only_presented_after_preflight_passes() {
+        // Preflight belongs to the local three-check shell in the main window;
+        // the overlay must not hide it while the checks are still running.
+        assert!(!StartupPhase::Preflight.presents_overlay());
+        for phase in [
+            StartupPhase::FootprintCollapse,
+            StartupPhase::BlackHoleBreathing,
+            StartupPhase::SingularityConverge,
+            StartupPhase::BurstReveal,
+            StartupPhase::CrtPostProcess,
+        ] {
+            assert!(phase.presents_overlay(), "{phase:?} should present the overlay");
+        }
+        assert!(!StartupPhase::Interactive.presents_overlay());
+        assert!(!StartupPhase::Fallback.presents_overlay());
     }
 
     #[test]
