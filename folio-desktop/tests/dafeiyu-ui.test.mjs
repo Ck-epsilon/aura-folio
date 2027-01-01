@@ -125,6 +125,9 @@ const mockInitScript = String.raw`
       return Promise.resolve(null)
     },
   }
+  window.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
+    unregisterListener() {},
+  }
   if (scenario === 'call' || scenario === 'call-voice') {
     const media = review.callMedia
     class FakeMediaRecorder {
