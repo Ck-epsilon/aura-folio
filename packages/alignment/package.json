@@ -17,6 +17,7 @@
     "index.js",
     "client.js",
     "prompts.js",
+    "session-context.js",
     "lib",
     "locale/*.json",
     "docs",

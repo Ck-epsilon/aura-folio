@@ -15,6 +15,8 @@ async function createApp(options = {}) {
   const handlers = new Map()
   const calls = []
   const searches = []
+  const sessionReads = []
+  const sessionWrites = []
   const ctx = {
     effect(callback) { callback() },
     webServer: {
@@ -34,6 +36,22 @@ async function createApp(options = {}) {
           return workspaceDir
         },
 
+      },
+    },
+    sessions: options.noSessions ? undefined : {
+      get(id) {
+        if (options.sessionMissing) return undefined
+        const entry = options.sessionMessages?.[id]
+        return {
+          deriveMessages() {
+            sessionReads.push(id)
+            if (entry?.error) throw entry.error
+            return entry?.messages ?? []
+          },
+          append() {
+            sessionWrites.push(id)
+          },
+        }
       },
     },
     agentDefaultModel: {
@@ -83,6 +101,8 @@ async function createApp(options = {}) {
     workspaceDir,
     calls,
     searches,
+    sessionReads,
+    sessionWrites,
     async request(body) {
       const response = await fetch(`${base}/auraf-alignment`, {
         method: 'POST',
@@ -103,8 +123,10 @@ function wrap(obj, open, close) {
   return `${open}\n${JSON.stringify(obj)}\n${close}`
 }
 
-test('alignment host declares the web server, llm, default model, web and workspace registry dependencies', () => {
-  assert.deepEqual(inject, ['webServer', 'llm', 'agentDefaultModel', 'web', 'workspaceRegistry'])
+const text = (value) => [{ type: 'text', text: value }]
+
+test('alignment host declares the web server, llm, default model, sessions, web and workspace registry dependencies', () => {
+  assert.deepEqual(inject, ['webServer', 'llm', 'agentDefaultModel', 'sessions', 'web', 'workspaceRegistry'])
 })
 
 test('start searches, writes terms to notes, asks one question, then reply produces a final draft', async () => {
@@ -161,6 +183,7 @@ test('start searches, writes terms to notes, asks one question, then reply produ
     assert.equal(started.status, 200)
     const snapshot = started.body
     assert.match(snapshot.alignmentId, /^align-[0-9a-f]{16}$/)
+    assert.deepEqual(snapshot.sessionContext, { read: false, messageCount: 0, truncated: false })
     assert.equal(snapshot.status, 'active')
     assert.equal(snapshot.stage, 'terms')
     assert.deepEqual(snapshot.stages.map((stage) => stage.state), ['done', 'current', 'pending', 'pending', 'pending'])
@@ -206,6 +229,131 @@ test('start searches, writes terms to notes, asks one question, then reply produ
     assert.equal(gone.status, 404)
   } finally {
     await app.close()
+  }
+})
+
+test('start reads the current session as read-only background and keeps it across turns without writing', async () => {
+  const sessionMessages = [
+    { role: 'system', content: text('SYSTEM_PROMPT_SHOULD_NOT_LEAK') },
+    { role: 'user', source: { kind: 'runtime-context' }, content: text('RUNTIME_CONTEXT_SHOULD_NOT_LEAK') },
+    { role: 'user', source: { kind: 'user' }, content: text('我们刚才在修 Folio 桌面应用的开屏动画。') },
+    { role: 'assistant', content: text('已确认：Folio 的开屏动画是桌面启动过渡，不是移动端启动页。') },
+    { role: 'tool', content: text('TOOL_RESULT_SHOULD_NOT_LEAK') },
+    { role: 'assistant', content: text('<system-reminder>内部提醒</system-reminder>') },
+    { role: 'user', source: { kind: 'user' }, content: text('三处都改好了吗？') },
+    { role: 'assistant', content: text('已改好：时机、尺寸、卡冈图雅抠图。') },
+  ]
+  const replies = [
+    (_index, { open, close }) => wrap({
+      action: 'update',
+      stage: 'domain',
+      message: '已结合当前会话理解领域。',
+      domain: { hypotheses: ['Folio 桌面应用启动过渡动画'], dimensions: ['时机', '尺寸', '素材'], facts: [], unverified: [] },
+      question: { id: 'q-1', title: '这次对齐要覆盖哪些内容？', options: [{ id: 'A', label: '三处修正' }, { id: 'B', label: '新增建议' }] },
+    }, open, close),
+    (_index, { open, close }) => wrap({
+      action: 'update',
+      stage: 'finalize',
+      message: '已生成最终输入稿。',
+      finalDraft: '针对 Folio 桌面应用开屏动画的最终建议稿。',
+    }, open, close),
+  ]
+  const app = await createApp({
+    sessionMessages: { 'session-x': { messages: sessionMessages } },
+    reply: (index, helper) => replies[index](index, helper),
+  })
+  try {
+    const started = await app.request({
+      action: 'start', workspaceId: 'ws-a', sessionId: 'session-x', draft: '关于开屏动画你还有什么好的建议？',
+    })
+    assert.equal(started.status, 200)
+    const snapshot = started.body
+    assert.deepEqual(snapshot.sessionContext, { read: true, messageCount: 4, truncated: false })
+    const firstInput = app.calls[0].messages[0].content[0].text
+    assert.ok(firstInput.includes('Folio 桌面应用的开屏动画'))
+    assert.ok(firstInput.includes('桌面启动过渡'))
+    assert.ok(firstInput.includes('关于开屏动画你还有什么好的建议？'))
+    assert.doesNotMatch(firstInput, /SYSTEM_PROMPT_SHOULD_NOT_LEAK|RUNTIME_CONTEXT_SHOULD_NOT_LEAK|TOOL_RESULT_SHOULD_NOT_LEAK|内部提醒/)
+    assert.equal(app.sessionReads.length, 1)
+    assert.equal(app.sessionWrites.length, 0)
+    assert.equal(sessionMessages.length, 8)
+    assert.deepEqual(snapshot.history, [{ role: 'model', text: '已结合当前会话理解领域。' }])
+
+    const replied = await app.request({
+      action: 'reply', alignmentId: snapshot.alignmentId, questionId: 'q-1', answerType: 'option', optionId: 'A',
+    })
+    assert.equal(replied.status, 200)
+    assert.equal(replied.body.status, 'final')
+    assert.ok(app.calls[1].messages[0].content[0].text.includes('Folio 桌面应用的开屏动画'))
+    assert.equal(app.sessionReads.length, 1, 'context is read once and remains the fixed background for later turns')
+    assert.equal(app.sessionWrites.length, 0, 'alignment never writes its process into the session')
+    assert.equal(sessionMessages.length, 8)
+    assert.ok(replied.body.history.every((entry) => !entry.text.includes('桌面启动过渡')))
+  } finally {
+    await app.close()
+  }
+})
+
+test('start accepts a blank current session and reports zero context messages', async () => {
+  const app = await createApp({
+    reply: (_index, { open, close }) => wrap({ action: 'update', stage: 'domain', message: 'ok' }, open, close),
+  })
+  try {
+    const started = await app.request({
+      action: 'start', workspaceId: 'ws-a', sessionId: 'session-empty', draft: '关于开屏动画你还有什么好的建议？',
+    })
+    assert.equal(started.status, 200)
+    assert.deepEqual(started.body.sessionContext, { read: true, messageCount: 0, truncated: false })
+    assert.equal(app.sessionReads.length, 1)
+    assert.equal(app.sessionWrites.length, 0)
+  } finally {
+    await app.close()
+  }
+})
+
+test('start fails closed when a supplied session cannot be read', async () => {
+  const reply = (_index, { open, close }) => wrap({ action: 'update', stage: 'domain', message: 'ok' }, open, close)
+  const noService = await createApp({ noSessions: true, reply })
+  try {
+    const response = await noService.request({ action: 'start', workspaceId: 'ws-a', sessionId: 'session-x', draft: '一个方向' })
+    assert.equal(response.status, 503)
+    assert.match(response.body.error, /没有会话服务/)
+    assert.equal(noService.calls.length, 0)
+  } finally {
+    await noService.close()
+  }
+
+  const missing = await createApp({ sessionMissing: true, reply })
+  try {
+    const response = await missing.request({ action: 'start', workspaceId: 'ws-a', sessionId: 'session-x', draft: '一个方向' })
+    assert.equal(response.status, 404)
+    assert.match(response.body.error, /尚未就绪或已经关闭/)
+    assert.equal(missing.calls.length, 0)
+  } finally {
+    await missing.close()
+  }
+
+  const invalid = await createApp({ reply })
+  try {
+    const response = await invalid.request({ action: 'start', workspaceId: 'ws-a', sessionId: 'bad session', draft: '一个方向' })
+    assert.equal(response.status, 400)
+    assert.match(response.body.error, /会话标识无效/)
+    assert.equal(invalid.calls.length, 0)
+  } finally {
+    await invalid.close()
+  }
+
+  const broken = await createApp({
+    sessionMessages: { 'session-x': { error: new Error('日志损坏') } },
+    reply,
+  })
+  try {
+    const response = await broken.request({ action: 'start', workspaceId: 'ws-a', sessionId: 'session-x', draft: '一个方向' })
+    assert.equal(response.status, 409)
+    assert.match(response.body.error, /无法读取当前会话上下文：日志损坏/)
+    assert.equal(broken.calls.length, 0)
+  } finally {
+    await broken.close()
   }
 })
 
