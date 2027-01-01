@@ -21,34 +21,34 @@
 
 ### 命令
 
-- 全量验证（V，计次数）：按发布档案，推送 `folio-desktop-v0.3.10` 后自动触发 `.github/workflows/folio-desktop-feed.yml` 的 `desktop` job，计 V1；该 run 成功后，在精确 tag 上手动 `workflow_dispatch` 且 `publish=true` 会再次运行完整 `desktop` job，计 V2 并由 `publish` job 发布。
+- 全量验证（V，计次数）：按发布档案，推送 `folio-desktop-v0.3.10` 后自动触发 `.github/workflows/folio-desktop-feed.yml` 的 `desktop` job，计 V1；该 run 成功后，在精确 tag 上手动 `workflow_dispatch` 且 `publish=true` 再次运行完整 `desktop` job，计 V2 并由 `publish` job 发布。两次均已通过，V 预算已用尽。
 - 定向测试（不计 V；实际执行时记录）：
   - 在集成结果 R（`9ff0146`）上：`packages/alignment` 下 `node --test test/*.test.mjs`（32 通过 / 0 失败）；`packages/prefill` 下 `node --test test/*.test.mjs`（30 通过 / 0 失败）；`folio-desktop` 下 `pnpm test`（58 项中 57 通过 / 0 失败 / 1 项既有条件跳过）；`folio-desktop/src-tauri` 下 `cargo test --locked --lib`（243 通过 / 0 失败 / 1 项按设计忽略）；`folio-desktop` 下 `pnpm build`（Vite 构建成功）；`git diff --check` 通过；无冲突标记与未合并条目。
   - 在 S（`ec0ca17`）上：`folio-desktop` 下 `node scripts/check-release.mjs` 在 tag 身份（`GITHUB_REF_TYPE=tag`、`GITHUB_REF_NAME=folio-desktop-v0.3.10`）且 `FOLIO_PUBLISH=false` / `true` 时均输出 `Release identity checked: 0.3.10`；`node --test tests/release.test.mjs` 9 通过 / 1 项既有条件跳过；`folio-desktop/package.json`、`folio-desktop/src-tauri/tauri.conf.json`、`launcher/known-good.json` 解析通过；`git diff --check` 通过。
-- 正式构建（不计次数，每次须登记）：见正式构建记录（第 1 次已成功，第 2 次已预登记，即将触发）。
+- 正式构建（不计次数，每次须登记）：见正式构建记录（第 1、2 次均已成功；第 2 次同时发布公开更新源）。
 - 开发用（不计 V）——检查：版本声明、tag 身份与 `git diff --check` 如上。
 - 开发用（不计 V）——测试：见定向测试。
 - 开发用（不计 V）——类型检查 / lint：R 上 `cargo test --locked --lib` 的编译期检查已覆盖当前 Rust 源码；未额外运行完整 lint。
 - 开发用（不计 V）——调试构建 / 本地运行：R 上 `folio-desktop` 的 Vite 构建已成功；本轮未做本地 Tauri 安装包构建（正式签名构建由 CI 执行）。
-- 验收：待正式构建与公开读回；本机生产升级未授权、未执行。
-- 冒烟：待 V1/V2 CI 的签名构建、装配校验和公开读回。
+- 验收：公开读回与独立验签通过；用户更新验收待用户执行；本机生产升级未授权、未执行。
+- 冒烟：V1/V2 CI 的签名构建、装配校验和公开读回均通过。
 - 发布前置核对：`gh secret list` 仅见 `FOLIO_DESKTOP_SIGNING_PRIVATE_KEY`；`gh workflow list` 显示 `Folio Desktop signed release` 为 active；公开 `latest.json` 读回版本为 `0.3.9`。
 
 ### 全量验证预算
 
-已用次数：**1 / 2**（V1 通过；V2 已预登记，尚未触发，触发后即计 2 / 2）。0.3.9 的预算为 2 / 2 已用尽，记录归档于 [RELEASE-0.3.9.md](RELEASE-0.3.9.md)，不结转、不复用。
+已用次数：**2 / 2 已用尽**（V1、V2 均通过；本版本不得再发起全量验证）。0.3.9 的预算为 2 / 2 已用尽，记录归档于 [RELEASE-0.3.9.md](RELEASE-0.3.9.md)，不结转、不复用。
 
 | 轮次 | 发起时间 | 源码提交 / 哈希 | 全量验证命令或 CI job | 结果 | 阻断缺陷 / 后续 |
 |---|---|---|---|---|---|
 | V1 | 2027-01-01 16:28 +08:00（workflow createdAt 2027-01-01T08:28:11Z） | tag `folio-desktop-v0.3.10` → `1277274bdd39e5a65a315817a7d477ffa03c7fae`（main 记录提交 U1） | `git push origin main refs/tags/folio-desktop-v0.3.10` → `.github/workflows/folio-desktop-feed.yml` / `desktop`，run [53113136911](https://github.com/Ck-epsilon/aura-folio/actions/runs/53113136911) | **通过**：`desktop` job 12m33s，版本门、JS 桌面测试、插件回归、Rust 库测试、隔离签名构建与验签、装配与独立校验全部成功；`publish` job 因未设置 publish 而 skipped。 | 无；artifact `folio-desktop-53113136911`（37,251,363 bytes）已上传，公开 feed 未变。 |
-| V2 | 2027-01-01 16:41 +08:00（预登记；即将触发） | tag `folio-desktop-v0.3.10` → `1277274bdd39e5a65a315817a7d477ffa03c7fae`（U1） | `gh workflow run folio-desktop-feed.yml --repo Ck-epsilon/aura-folio --ref folio-desktop-v0.3.10 -f publish=true` → `desktop`（V2）+ `publish` | **待运行** | V1 已通过，V 预算 1 / 2；V2 为本版本最后一次允许的全量验证 |
+| V2 | 2027-01-01 16:41 +08:00（workflow createdAt 2027-01-01T08:41:29Z） | tag `folio-desktop-v0.3.10` → `1277274bdd39e5a65a315817a7d477ffa03c7fae`（U1） | `gh workflow run folio-desktop-feed.yml --repo Ck-epsilon/aura-folio --ref folio-desktop-v0.3.10 -f publish=true` → `desktop`（V2）+ `publish`，run [53114539557](https://github.com/Ck-epsilon/aura-folio/actions/runs/53114539557) | **通过**：`desktop` job 6m4s 全部成功（版本门、JS 桌面测试、插件回归、Rust 库测试、隔离签名构建与验签、装配与独立校验）；`publish` job 39s 成功；整体 success，completedAt 2027-01-01T08:48:20Z。 | 无；artifact `folio-desktop-53114539557`（37,248,885 bytes）已上传；公开 feed 更新到 0.3.10。V 预算用尽（2 / 2）。 |
 
 ### 正式构建记录（次数不限，每次发出前先增加一行并填写输入）
 
 | 序号 | 发起时间 | 构建命令 | 源码提交 / 哈希 | 锁文件哈希 / 工具链 | 结果 | 产物与哈希 | 验收 / 冒烟 | 阻断缺陷 / 后续 |
 |---|---|---|---|---|---|---|---|---|
 | 1 | 2027-01-01 16:28 +08:00 | 标签 push 自动触发 `folio-desktop-feed.yml` 的 `desktop` job | tag 指向 `1277274bdd39e5a65a315817a7d477ffa03c7fae`（U1） | 锁文件哈希见上；CI Node 24、pnpm 11.22.0、Rust stable | **成功**（run 53113136911，desktop job 12m33s） | Actions artifact `folio-desktop-53113136911`（37,251,363 bytes）；仅上传 artifact，未发布 | 版本门、测试、签名/验签与装配校验全部通过；`publish` job skipped，公开 feed 仍为 0.3.9 | — |
-| 2 | 2027-01-01 16:41 +08:00（预登记；即将触发） | 精确 tag 上手动 `workflow_dispatch`、`publish=true` | tag 指向 `1277274bdd39e5a65a315817a7d477ffa03c7fae`（U1） | 同上 | **待运行** | — | — | 等待 V2；成功后执行 `publish` job |
+| 2 | 2027-01-01 16:41 +08:00 | 精确 tag 上手动 `workflow_dispatch`、`publish=true`（run 53114539557） | tag 指向 `1277274bdd39e5a65a315817a7d477ffa03c7fae`（U1） | 同上；CI Node 24、pnpm 11.22.0、Rust stable | **成功**（`desktop` job 6m4s；`publish` job 39s） | Actions artifact `folio-desktop-53114539557`（37,248,885 bytes）；公开 `Folio_0.3.10_x64-setup.exe`（37,252,021 bytes，SHA-256 `6d0e6a26c0b934a3528e4a5c55486710a9e3077b4c23687c3cbda5a110b3adc9`）、`.sig`（436 bytes，SHA-256 `4db4676085497adbebac97245597a75315172143ae1e3f23235f092315d9c38a`）、`latest.json`（7,841 bytes，SHA-256 `16225ac6d4ea223abdac97421b98915155268dda37ade0787700233466336003`）、`release-receipt.json`（479 bytes，SHA-256 `adfb9cad97af095d217a9bbfbf1274a1db57d8777b8cb250176a210d409cfd3f`）、`SHA256SUMS.txt`（355 bytes，SHA-256 `a34792842dd3603c5145915dbb06ed134fd11604de36b7df9d799b2d59f9f076`） | 版本门、测试、签名/验签与装配校验全部通过；发布后公开读回与独立验签通过（见下） | — |
 
 ### 回滚点
 
@@ -58,11 +58,11 @@
 
 ### 公开读回与用户更新验收
 
-- 公开更新源 / 版本 / 源码提交号 / 产物哈希核验：未执行（V1 已通过；等待 V2 发布后读回）。
-- 用户更新入口及结果：待发布；本机生产升级未执行（本机当前仍为 0.3.9）。
+- 公开更新源 / 版本 / 源码提交号 / 产物哈希核验：**已通过（2027-01-01 16:50–16:55 +08:00）**。公开 Release `folio-desktop-feed`（`gh api` 读回 assets 的 size/digest/updated_at）显示 `Folio_0.3.10_x64-setup.exe`（37,252,021 bytes，SHA-256 `6d0e6a26…b3adc9`，updated 08:48:09Z）与 `.sig`（436 bytes，SHA-256 `4db46760…d9c38a`）已发布，`latest.json`（7,841 bytes，SHA-256 `16225ac6…336003`）、`release-receipt.json`（479 bytes，SHA-256 `adfb9cad…9cfd3f`）、`SHA256SUMS.txt`（355 bytes，SHA-256 `a3479284…9f076`）已更新。把上述 5 个公开资产下载到 E 盘隔离目录 `E:\aura\FolioRelease\public-0.3.10-20270101-1650` 后独立计算 SHA-256 与字节数，与 GitHub API digest 及 `SHA256SUMS.txt` 四行全部一致。`latest.json` 的 `version` 为 `0.3.10`、`pub_date` 为 `2027-01-01T08:27:53Z`、`platforms.windows-x86_64.url` 指向 `.../folio-desktop-feed/Folio_0.3.10_x64-setup.exe`，其 `signature` 与下载的 `.sig` 文件内容字节一致。`release-receipt.json` 的 `version` 为 `0.3.10`、`installer`/`bytes`/`sha256` 与安装器一致、`signatureSha256` 与 `.sig` 一致、`updaterKeyId` 为 `49EF2EC97F20D12A`、`signedVersion` 为 `0.3.10`、`signedTimestamp` 为 `1798793249`、`sourceCommit` 为 `1277274bdd39e5a65a315817a7d477ffa03c7fae`（正式 tag 提交 U1）。从 `E:\aura\aura-folio` 运行 `node folio-desktop/scripts/verify-release.mjs --directory <下载目录> --version 0.3.10` 退出 0，输出 `version 0.3.10`、`sha256 6d0e6a26…`、`bytes 37252021`、`updaterKeyId 49EF2EC97F20D12A`。旧资产保留且未改动：`Folio_0.3.6_x64-setup.exe`（36,628,535 bytes，`d0525456…`）及其 `.sig`（`978d3d2a…`）、`Folio_0.3.9_x64-setup.exe`（37,425,162 bytes，`acfc6cf2…`）及其 `.sig`（`4a2c4250…`）仍在同一 Release；`git ls-remote` 复核 tag `folio-desktop-v0.3.10` 指向 `1277274…`，`folio-desktop-v0.3.9` 指向 `69cd24a…`，`folio-desktop-v0.3.8` 指向 `0511c4b…`，旧 tag 未移动。
+- 用户更新入口及结果：普通已安装用户从托盘“检查更新…”接收并确认更新，或从公开 Release 页 https://github.com/Ck-epsilon/aura-folio/releases/tag/folio-desktop-feed 手动下载 `Folio_0.3.10_x64-setup.exe`。**用户更新验收尚未执行**；本机生产升级不在本次授权内、未执行（本机当前仍为 Folio 0.3.9）。
 
 ### 当前状态
 
-**进行中**
+**已发布，待用户更新验收**
 
-说明：V1（run 53113136911）已通过并上传签名构建 artifact，未发布；V 预算 1 / 2。`main` 与 tag `folio-desktop-v0.3.10` 已推送，tag 指向 `1277274`（U1）。现已预登记 V2 与第 2 次正式构建，接下来在精确 tag 上手动触发一次 `publish=true`（V2 + publish）；完成后回读公开 feed 并更新本记录。本机生产机未改动，仍为 0.3.9。
+说明：本地 `main` 包含 main-integrator 验证过的提交 R（`9ff0146`）、元数据提交 S（`ec0ca17`）和登记提交 U1（`1277274`，正式 tag `folio-desktop-v0.3.10` 指向该提交，已推送且未移动）。V1（run 53113136911，desktop 12m33s）与 V2（run 53114539557，desktop 6m4s + publish 39s）均通过；V 预算 **2 / 2 已用尽**，正式构建第 1、2 次均成功。公开 `folio-desktop-feed` 的安装器、`.sig`、`latest.json`、`release-receipt.json`、`SHA256SUMS.txt` 均已更新为 0.3.10，并完成下载、独立哈希核对与 `verify-release.mjs` 验签；旧 0.3.6/0.3.9 资产与旧 tag 保留。本记录回写后随 `main` 推送；tag 保持在 `1277274`。**用户尚未通过正常入口更新验收，因此状态为“已发布，待用户更新验收”，不是“已通过”。** 本机生产机未改动，仍为 0.3.9。
