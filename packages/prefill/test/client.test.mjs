@@ -50,6 +50,8 @@ function createHookRuntime() {
     inEffects = true
     try {
       for (const effect of toRun) {
+        const previous = effects[effect.index]
+        if (previous && typeof previous.cleanup === 'function') previous.cleanup()
         const cleanup = effect.fn()
         effects[effect.index] = {
           deps: effect.deps,
@@ -194,9 +196,81 @@ function createPrefs(initial) {
   }
 }
 
+function createFakeDocument() {
+  const listeners = new Map()
+  return {
+    addEventListener(type, listener) {
+      if (!listeners.has(type)) listeners.set(type, new Set())
+      listeners.get(type).add(listener)
+    },
+    removeEventListener(type, listener) {
+      listeners.get(type)?.delete(listener)
+    },
+    listenerCount(type) {
+      return listeners.get(type)?.size ?? 0
+    },
+    dispatchKeydown(init = {}) {
+      const event = {
+        key: 'Tab',
+        shiftKey: false,
+        ctrlKey: false,
+        altKey: false,
+        metaKey: false,
+        isComposing: false,
+        target: null,
+        defaultPrevented: false,
+        preventDefault() { this.defaultPrevented = true },
+        ...init,
+      }
+      for (const listener of [...(listeners.get('keydown') ?? [])]) listener(event)
+      return event
+    },
+    querySelector: () => null,
+  }
+}
+
+const composerTarget = {
+  closest(selector) {
+    return selector === '[data-composer-input]' ? composerTarget : null
+  },
+}
+
+const outsideTarget = {
+  closest: () => null,
+}
+
+test('prefill registers its hint row in the full-width dock above the composer card', () => {
+  const registered = []
+  const injected = []
+  const ctx = {
+    aurafolio: { prefs: createPrefs({ prefillEnabled: true }) },
+    slots: {
+      inject(name, callback) {
+        injected.push(name)
+        callback()
+      },
+      register(options, component) {
+        registered.push({ options, component })
+        return () => {}
+      },
+    },
+  }
+  client.apply(ctx)
+  assert.ok(injected.includes('conversation.input.dock'))
+  assert.ok(!injected.includes('conversation.composer.dock'))
+  const entry = registered.find((item) => item.options.name === 'conversation.input.dock')
+  assert.ok(entry)
+  assert.equal(entry.options.id, 'auraf-prefill')
+  assert.equal(entry.options.order, 30)
+  assert.equal(entry.component, PrefillDock)
+})
+
 test('prefill stays silent and never fetches while the Folio setting is off', async () => {
   const originalFetch = globalThis.fetch
+  const originalDocument = globalThis.document
   let fetched = 0
+  const fakeDocument = createFakeDocument()
+  globalThis.document = fakeDocument
   globalThis.fetch = async () => { fetched += 1; return streamJson({ suggestion: '不应出现', turnKey: 'k' }) }
   const hooks = createHookRuntime()
   const tested = definition.factory((name) => name === 'react' ? hooks.React : {})
@@ -214,67 +288,7 @@ test('prefill stays silent and never fetches while the Folio setting is off', as
     await new Promise((resolve) => setTimeout(resolve, 20))
     assert.equal(fetched, 0)
     assert.doesNotMatch(treeText(hooks.latest()), /模型推测/)
-  } finally {
-    globalThis.fetch = originalFetch
-  }
-})
-
-test('enabled prefill fetches once, hides on typing, and accept only fills the draft', async () => {
-  const originalFetch = globalThis.fetch
-  const originalDocument = globalThis.document
-  let fetched = 0
-  globalThis.fetch = async () => {
-    fetched += 1
-    return streamJson({ suggestion: '下一句建议：先验证 390px 宽度？', turnKey: 'k1' })
-  }
-  globalThis.document = { querySelector: () => null }
-  const hooks = createHookRuntime()
-  const tested = definition.factory((name) => name === 'react' ? hooks.React : {})
-  const prefs = createPrefs({ prefillEnabled: true })
-  const sessionState = { openState: 'open', running: false, blank: false, awaitingFirstTurn: false }
-  const inputState = { phase: 'plain', draft: '', draftRev: 1, attachmentIds: [], occurrences: [] }
-  const setDraft = []
-  const submitted = []
-  const props = {
-    prefs,
-    sessionId: 'session-a',
-    useSession: (selector) => selector(sessionState),
-    useInput: (selector) => selector(inputState),
-    inputActions: { setDraft: (value) => setDraft.push(value), submit: () => submitted.push('submit') },
-  }
-  try {
-    hooks.mount(() => tested.__test.PrefillDock(props))
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    assert.equal(fetched, 1)
-    const text = treeText(hooks.latest())
-    assert.match(text, /模型推测/)
-    assert.match(text, /下一句建议：先验证 390px 宽度？/)
-    assert.doesNotMatch(text, /你可能想接着问/)
-    const accept = findNode(hooks.latest(), (node) => node.props && node.props['data-auraf-prefill-action'] === 'accept')
-    assert.ok(accept)
-    assert.equal(treeText(accept), '↑')
-    assert.equal(accept.props['aria-label'], '接受预填')
-    const refresh = findNode(hooks.latest(), (node) => node.props && node.props['data-auraf-prefill-action'] === 'refresh')
-    assert.ok(refresh)
-    assert.equal(treeText(refresh), '↻')
-    assert.equal(refresh.props['aria-label'], '换一条')
-    const dismiss = findNode(hooks.latest(), (node) => node.props && node.props['data-auraf-prefill-action'] === 'dismiss')
-    assert.ok(dismiss)
-    assert.equal(treeText(dismiss), '×')
-    assert.equal(dismiss.props['aria-label'], '忽略预填')
-    accept.props.onClick()
-    assert.deepEqual(setDraft, ['下一句建议：先验证 390px 宽度？'])
-    assert.deepEqual(submitted, [])
-    assert.doesNotMatch(treeText(hooks.latest()), /模型推测/)
-
-    // Rerender with a non-empty draft hides the stored suggestion; clearing
-    // shows it again without another model call.
-    inputState.draft = '用户已经写了一点'
-    hooks.rerender()
-    assert.doesNotMatch(treeText(hooks.latest()), /模型推测/)
-    inputState.draft = ''
-    hooks.rerender()
-    assert.equal(fetched, 1, 'clearing a draft must not re-request the same idle window')
+    assert.equal(fakeDocument.listenerCount('keydown'), 0)
   } finally {
     globalThis.fetch = originalFetch
     if (originalDocument === undefined) delete globalThis.document
@@ -282,8 +296,257 @@ test('enabled prefill fetches once, hides on typing, and accept only fills the d
   }
 })
 
-test('ignore hides the suggestion for the idle window and a new turn can request again', async () => {
+test('enabled prefill shows only the suggestion text above the composer, hides on typing and returns when cleared', async () => {
   const originalFetch = globalThis.fetch
+  const originalDocument = globalThis.document
+  let fetched = 0
+  const fakeDocument = createFakeDocument()
+  globalThis.fetch = async () => {
+    fetched += 1
+    return streamJson({ suggestion: '下一句建议：先验证 390px 宽度？', turnKey: 'k1' })
+  }
+  globalThis.document = fakeDocument
+  const hooks = createHookRuntime()
+  const tested = definition.factory((name) => name === 'react' ? hooks.React : {})
+  const prefs = createPrefs({ prefillEnabled: true })
+  const sessionState = { openState: 'open', running: false, blank: false, awaitingFirstTurn: false }
+  const inputState = { phase: 'plain', draft: '', draftRev: 1, attachmentIds: [], occurrences: [] }
+  const calls = []
+  const props = {
+    prefs,
+    sessionId: 'session-a',
+    useSession: (selector) => selector(sessionState),
+    useInput: (selector) => selector(inputState),
+    inputActions: {
+      setDraft: (value) => calls.push(['setDraft', value]),
+      submit: () => calls.push(['submit']),
+    },
+  }
+  try {
+    hooks.mount(() => tested.__test.PrefillDock(props))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    assert.equal(fetched, 1)
+    const text = treeText(hooks.latest())
+    assert.match(text, /下一句建议：先验证 390px 宽度？/)
+    assert.doesNotMatch(text, /模型推测|Tab 直接发送|直接发送/)
+    assert.doesNotMatch(text, /你可能想接着问/)
+    const hint = findNode(hooks.latest(), (node) => node.props && 'data-auraf-prefill' in node.props)
+    assert.ok(hint)
+    assert.equal(hint.props['aria-label'], '预填建议')
+    assert.equal(hint.children.filter((node) => node && typeof node === 'object' && node.type !== 'style').length, 1)
+    const textNode = findNode(hooks.latest(), (node) => node.props && node.props.className === 'auraf-prefill-text')
+    assert.ok(textNode)
+    assert.equal(treeText(textNode), '下一句建议：先验证 390px 宽度？')
+    assert.equal(findNode(hooks.latest(), (node) => node.props && /auraf-prefill-(tag|tab)/.test(node.props.className || '')), null)
+    assert.equal(findNode(hooks.latest(), (node) => node.type === 'button'), null)
+    assert.equal(findNode(hooks.latest(), (node) => node.props && 'data-auraf-prefill-action' in node.props), null)
+    assert.equal(fakeDocument.listenerCount('keydown'), 1)
+    assert.deepEqual(calls, [])
+
+    // A non-empty draft hides the stored hint; clearing shows it again without
+    // another model call. The hint must not touch the draft by itself.
+    inputState.draft = '用户已经写了一点'
+    hooks.rerender()
+    assert.equal(treeText(hooks.latest()), '')
+    assert.equal(fakeDocument.listenerCount('keydown'), 0)
+    inputState.draft = ''
+    hooks.rerender()
+    assert.equal(fetched, 1, 'clearing a draft must not re-request the same idle window')
+    assert.match(treeText(hooks.latest()), /下一句建议：先验证 390px 宽度？/)
+    assert.deepEqual(calls, [], 'showing the hint must not write or submit the draft')
+  } finally {
+    globalThis.fetch = originalFetch
+    if (originalDocument === undefined) delete globalThis.document
+    else globalThis.document = originalDocument
+  }
+})
+
+test('prefill requests as soon as the previous turn ends even if the user is already typing', async () => {
+  const originalFetch = globalThis.fetch
+  const originalDocument = globalThis.document
+  const fakeDocument = createFakeDocument()
+  globalThis.document = fakeDocument
+  let fetched = 0
+  globalThis.fetch = async () => {
+    fetched += 1
+    return streamJson({ suggestion: '先补一个回归测试。', turnKey: 'k1' })
+  }
+  const hooks = createHookRuntime()
+  const tested = definition.factory((name) => name === 'react' ? hooks.React : {})
+  const prefs = createPrefs({ prefillEnabled: true })
+  const sessionState = {
+    openState: 'open', running: true, blank: false, awaitingFirstTurn: false, pendingSubmissions: [],
+  }
+  const inputState = { phase: 'plain', draft: '', attachmentIds: [], occurrences: [] }
+  try {
+    hooks.mount(() => tested.__test.PrefillDock({
+      prefs,
+      sessionId: 'session-a',
+      useSession: (selector) => selector(sessionState),
+      useInput: (selector) => selector(inputState),
+      inputActions: { setDraft: () => {}, submit: () => {} },
+    }))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    assert.equal(fetched, 0, 'no prefill while the previous turn is still running')
+
+    // The user starts typing before the turn ends. The turn then finishes: the
+    // hint is fetched anyway, even though the draft is not empty.
+    inputState.draft = '我已经在输入自己的下一句了'
+    sessionState.running = false
+    hooks.rerender()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    assert.equal(fetched, 1)
+    assert.equal(treeText(hooks.latest()), '', 'hint stays hidden while the draft has text')
+
+    // Clearing the draft reveals the suggestion fetched at turn end; it does
+    // not wait for a submission gap to request anything.
+    inputState.draft = ''
+    hooks.rerender()
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    assert.equal(fetched, 1)
+    assert.match(treeText(hooks.latest()), /先补一个回归测试。/)
+  } finally {
+    globalThis.fetch = originalFetch
+    if (originalDocument === undefined) delete globalThis.document
+    else globalThis.document = originalDocument
+  }
+})
+
+test('the previous hint is hidden while sending or pending and never flashes before the next turn ends', async () => {
+  const originalFetch = globalThis.fetch
+  const originalDocument = globalThis.document
+  const fakeDocument = createFakeDocument()
+  globalThis.document = fakeDocument
+  let fetched = 0
+  globalThis.fetch = async () => {
+    fetched += 1
+    return streamJson({ suggestion: `建议 ${fetched}`, turnKey: `k${fetched}` })
+  }
+  const hooks = createHookRuntime()
+  const tested = definition.factory((name) => name === 'react' ? hooks.React : {})
+  const prefs = createPrefs({ prefillEnabled: true })
+  const sessionState = {
+    openState: 'open', running: false, blank: false, awaitingFirstTurn: false, pendingSubmissions: [],
+  }
+  const inputState = { phase: 'plain', draft: '', attachmentIds: [], occurrences: [] }
+  try {
+    hooks.mount(() => tested.__test.PrefillDock({
+      prefs,
+      sessionId: 'session-a',
+      useSession: (selector) => selector(sessionState),
+      useInput: (selector) => selector(inputState),
+      inputActions: { setDraft: () => {}, submit: () => {} },
+    }))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    assert.equal(fetched, 1)
+    assert.match(treeText(hooks.latest()), /建议 1/)
+
+    // The user typed and pressed Enter: the composer is submitting and the
+    // draft is already empty, but the old hint must not flash back.
+    inputState.phase = 'sending'
+    inputState.draft = ''
+    hooks.rerender()
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    assert.equal(treeText(hooks.latest()), '')
+    assert.equal(fetched, 1)
+
+    // The Host accepted the message, but the new turn has not started yet:
+    // the pending submission keeps the idle suggestion suppressed and asks
+    // for nothing.
+    inputState.phase = 'plain'
+    sessionState.pendingSubmissions = [{ requestId: 'r1', text: '用户的新消息' }]
+    hooks.rerender()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    assert.equal(treeText(hooks.latest()), '')
+    assert.equal(fetched, 1)
+
+    sessionState.running = true
+    sessionState.pendingSubmissions = []
+    hooks.rerender()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    assert.equal(treeText(hooks.latest()), '')
+    assert.equal(fetched, 1)
+
+    // Only a completed new turn requests and shows the next suggestion.
+    sessionState.running = false
+    hooks.rerender()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    assert.equal(fetched, 2)
+    assert.match(treeText(hooks.latest()), /建议 2/)
+    assert.doesNotMatch(treeText(hooks.latest()), /建议 1/)
+  } finally {
+    globalThis.fetch = originalFetch
+    if (originalDocument === undefined) delete globalThis.document
+    else globalThis.document = originalDocument
+  }
+})
+
+test('Tab in the focused empty composer sends the suggestion once without leaving it in the draft', async () => {
+  const originalFetch = globalThis.fetch
+  const originalDocument = globalThis.document
+  const fakeDocument = createFakeDocument()
+  globalThis.document = fakeDocument
+  globalThis.fetch = async () => streamJson({ suggestion: '把这一步写成测试再继续。', turnKey: 'k1' })
+  const hooks = createHookRuntime()
+  const tested = definition.factory((name) => name === 'react' ? hooks.React : {})
+  const prefs = createPrefs({ prefillEnabled: true })
+  const sessionState = { openState: 'open', running: false, blank: false, awaitingFirstTurn: false }
+  const inputState = { phase: 'plain', draft: '', attachmentIds: [], occurrences: [] }
+  const calls = []
+  try {
+    hooks.mount(() => tested.__test.PrefillDock({
+      prefs,
+      sessionId: 'session-a',
+      useSession: (selector) => selector(sessionState),
+      useInput: (selector) => selector(inputState),
+      inputActions: {
+        setDraft: (value) => calls.push(['setDraft', value]),
+        submit: () => calls.push(['submit']),
+      },
+    }))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    assert.match(treeText(hooks.latest()), /把这一步写成测试再继续。/)
+
+    const outside = fakeDocument.dispatchKeydown({ target: outsideTarget })
+    assert.equal(outside.defaultPrevented, false)
+    const shifted = fakeDocument.dispatchKeydown({ target: composerTarget, shiftKey: true })
+    assert.equal(shifted.defaultPrevented, false)
+    const modified = fakeDocument.dispatchKeydown({ target: composerTarget, ctrlKey: true })
+    assert.equal(modified.defaultPrevented, false)
+    const enter = fakeDocument.dispatchKeydown({ target: composerTarget, key: 'Enter' })
+    assert.equal(enter.defaultPrevented, false)
+    const composing = fakeDocument.dispatchKeydown({ target: composerTarget, isComposing: true })
+    assert.equal(composing.defaultPrevented, false)
+    assert.deepEqual(calls, [])
+
+    const sent = fakeDocument.dispatchKeydown({ target: composerTarget })
+    assert.equal(sent.defaultPrevented, true)
+    assert.deepEqual(calls, [
+      ['setDraft', '把这一步写成测试再继续。'],
+      ['submit'],
+    ])
+    assert.equal(treeText(hooks.latest()), '')
+    assert.equal(fakeDocument.listenerCount('keydown'), 0)
+
+    // A second Tab cannot send again while no hint is shown.
+    const again = fakeDocument.dispatchKeydown({ target: composerTarget })
+    assert.equal(again.defaultPrevented, false)
+    assert.deepEqual(calls, [
+      ['setDraft', '把这一步写成测试再继续。'],
+      ['submit'],
+    ])
+  } finally {
+    globalThis.fetch = originalFetch
+    if (originalDocument === undefined) delete globalThis.document
+    else globalThis.document = originalDocument
+  }
+})
+
+test('a new completed turn requests a fresh suggestion after the previous hint is sent', async () => {
+  const originalFetch = globalThis.fetch
+  const originalDocument = globalThis.document
+  const fakeDocument = createFakeDocument()
+  globalThis.document = fakeDocument
   let fetched = 0
   globalThis.fetch = async () => {
     fetched += 1
@@ -294,21 +557,28 @@ test('ignore hides the suggestion for the idle window and a new turn can request
   const prefs = createPrefs({ prefillEnabled: true })
   const sessionState = { openState: 'open', running: false, blank: false, awaitingFirstTurn: false }
   const inputState = { phase: 'plain', draft: '', attachmentIds: [], occurrences: [] }
+  const calls = []
   const props = {
     prefs,
     sessionId: 'session-a',
     useSession: (selector) => selector(sessionState),
     useInput: (selector) => selector(inputState),
-    inputActions: { setDraft: () => {}, submit: () => {} },
+    inputActions: {
+      setDraft: (value) => calls.push(['setDraft', value]),
+      submit: () => calls.push(['submit']),
+    },
   }
   try {
     hooks.mount(() => tested.__test.PrefillDock(props))
     await new Promise((resolve) => setTimeout(resolve, 20))
     assert.equal(fetched, 1)
-    const dismiss = findNode(hooks.latest(), (node) => node.props && node.props['data-auraf-prefill-action'] === 'dismiss')
-    assert.ok(dismiss)
-    dismiss.props.onClick()
-    assert.doesNotMatch(treeText(hooks.latest()), /模型推测/)
+    const sent = fakeDocument.dispatchKeydown({ target: composerTarget })
+    assert.equal(sent.defaultPrevented, true)
+    assert.equal(treeText(hooks.latest()), '')
+    assert.deepEqual(calls, [
+      ['setDraft', '建议 1'],
+      ['submit'],
+    ])
     hooks.rerender()
     assert.equal(fetched, 1)
     // A new turn starts and ends: suggestions are allowed again.
@@ -319,49 +589,6 @@ test('ignore hides the suggestion for the idle window and a new turn can request
     await new Promise((resolve) => setTimeout(resolve, 20))
     assert.equal(fetched, 2)
     assert.match(treeText(hooks.latest()), /建议 2/)
-  } finally {
-    globalThis.fetch = originalFetch
-  }
-})
-
-test('refresh asks for another suggestion for the same idle window and replaces the shown text', async () => {
-  const originalFetch = globalThis.fetch
-  const originalDocument = globalThis.document
-  globalThis.document = { querySelector: () => null }
-  const calls = []
-  globalThis.fetch = async (_url, init) => {
-    calls.push(JSON.parse(init.body))
-    return streamJson({ suggestion: calls.length === 1 ? '第一条建议' : '换过的建议', turnKey: 'k1' })
-  }
-  const hooks = createHookRuntime()
-  const tested = definition.factory((name) => name === 'react' ? hooks.React : {})
-  const prefs = createPrefs({ prefillEnabled: true })
-  const sessionState = { openState: 'open', running: false, blank: false, awaitingFirstTurn: false }
-  const inputState = { phase: 'plain', draft: '', attachmentIds: [], occurrences: [] }
-  const setDraft = []
-  try {
-    hooks.mount(() => tested.__test.PrefillDock({
-      prefs,
-      sessionId: 'session-a',
-      useSession: (selector) => selector(sessionState),
-      useInput: (selector) => selector(inputState),
-      inputActions: { setDraft: (value) => setDraft.push(value), submit: () => {} },
-    }))
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    assert.equal(calls.length, 1)
-    assert.equal(calls[0].refresh, undefined)
-    const refresh = findNode(hooks.latest(), (node) => node.props && node.props['data-auraf-prefill-action'] === 'refresh')
-    assert.ok(refresh)
-    refresh.props.onClick()
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    assert.equal(calls.length, 2)
-    assert.equal(calls[1].refresh, true)
-    const text = treeText(hooks.latest())
-    assert.match(text, /换过的建议/)
-    assert.doesNotMatch(text, /第一条建议/)
-    const accept = findNode(hooks.latest(), (node) => node.props && node.props['data-auraf-prefill-action'] === 'accept')
-    accept.props.onClick()
-    assert.deepEqual(setDraft, ['换过的建议'])
   } finally {
     globalThis.fetch = originalFetch
     if (originalDocument === undefined) delete globalThis.document

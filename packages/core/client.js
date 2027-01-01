@@ -18,7 +18,7 @@ window.__ModuleLoader__.load({
     const PREFS_KEY = 'aurafolio.prefs'
 // railLayers caps the deck's physical thickness (3..8); six is the default.
 // sound/soundVolume gate and scale the two synthesized cues (0..100, 60 default).
-// prefillEnabled is the second-line suggestion (on by default per annotation A8).
+// prefillEnabled is the hint row above the composer card (on by default per annotation A8).
 // tidyEnabled / alignmentEnabled / notesEnabled let each Folio capability be
 // switched off independently without disabling the others.
 // Theme lives in the theme service; workspace documents live in @aurafolio/handoff.

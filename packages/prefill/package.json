@@ -6,7 +6,7 @@
   },
   "private": true,
   "type": "module",
-  "description": "AuraFolio prefill: a second-line composer suggestion guessed from only the latest user/assistant exchange; on by default, one item with accept, ignore and refresh icon actions, explicit accept, no auto-send.",
+  "description": "AuraFolio prefill: a light next-turn suggestion above the composer guessed from only the latest user/assistant exchange; requested as soon as the previous turn ends, shown as text only when the composer is empty, sent directly with Tab, no buttons or draft fill.",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",

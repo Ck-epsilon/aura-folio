@@ -1,9 +1,13 @@
 /**
- * AuraFolio prefill — an optional second line under the composer.
+ * AuraFolio prefill — an optional hint row above the composer card.
  *
  * It reads one completed user/assistant exchange through the Host route and
- * shows one model-guessed next utterance. Nothing is read or generated while
- * the Folio setting is off; accepting only replaces an empty draft.
+ * shows one model-guessed next utterance as light text. The request starts as
+ * soon as a turn finishes, independent of whether the user has already begun
+ * typing; the row itself is only visible while the composer is empty and idle.
+ * Nothing is read or generated while the Folio setting is off; Tab in the
+ * focused empty composer sends the suggestion directly and never leaves it in
+ * the draft.
  */
 window.__ModuleLoader__.load({
   id: '@aurafolio/prefill',
@@ -14,17 +18,9 @@ window.__ModuleLoader__.load({
     const SETTINGS_ROUTE = ROUTE + '/settings'
 
     const CSS = `
-.auraf-prefill { display:flex; align-items:flex-start; gap:10px; width:100%; margin:6px 0 0; padding:8px 10px; border:1px solid var(--dsw-alias-border-l1); border-left:3px solid var(--auraf-accent, var(--dsw-alias-brand-primary)); border-radius:var(--auraf-r-control, 8px); background:var(--dsw-alias-bg-layer-1); color:var(--dsw-alias-label-primary); box-sizing:border-box; }
-.auraf-prefill-tag { flex:none; padding-top:2px; color:var(--auraf-accent-text, var(--auraf-accent, var(--dsw-alias-brand-primary))); font:700 10px/1.5 ui-monospace,Consolas,monospace; letter-spacing:.08em; white-space:nowrap; }
-.auraf-prefill-text { flex:1; min-width:0; color:var(--dsw-alias-label-primary); font-size:13px; line-height:1.6; overflow-wrap:anywhere; }
-.auraf-prefill-actions { display:flex; gap:6px; flex:none; }
-.auraf-prefill-btn { min-height:28px; padding:2px 9px; border:1px solid var(--dsw-alias-border-l2); border-radius:var(--auraf-r-control, 8px); background:transparent; color:var(--dsw-alias-label-primary); font:inherit; font-size:12px; cursor:pointer; }
-.auraf-prefill-btn:hover { border-color:var(--auraf-accent, var(--dsw-alias-brand-primary)); color:var(--auraf-accent-text, var(--auraf-accent, var(--dsw-alias-brand-primary))); }
-.auraf-prefill-btn.primary { border-color:var(--auraf-accent, var(--dsw-alias-brand-primary)); color:var(--auraf-accent-text, var(--auraf-accent, var(--dsw-alias-brand-primary))); font-weight:600; }
-.auraf-prefill-btn.icon { min-width:28px; padding:2px 0; text-align:center; font-size:14px; line-height:1; }
-.auraf-prefill-btn:disabled { opacity:.45; cursor:default; }
-.auraf-prefill-btn:focus-visible { outline:2px solid var(--auraf-focus, var(--auraf-accent, var(--dsw-alias-brand-primary))); outline-offset:2px; }
-@media (max-width: 560px) { .auraf-prefill { flex-wrap:wrap; } .auraf-prefill-actions { width:100%; justify-content:flex-end; } }
+.auraf-prefill { box-sizing:border-box; width:calc(100% - var(--dsh-composer-side-clearance, 16px) - var(--dsh-composer-side-clearance, 16px)); max-width:var(--dsh-composer-card-max-width, 912px); margin:0 auto; padding:0 14px; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; min-width:0; }
+.auraf-prefill-text { flex:1 1 auto; min-width:0; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; overflow:hidden; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; overflow-wrap:anywhere; }
+@media (max-width: 560px) { .auraf-prefill { padding:0 8px; } }
 `
 
     function inputAllowsSuggestion(input) {
@@ -35,12 +31,12 @@ window.__ModuleLoader__.load({
       return true
     }
 
-    async function requestPrefill(sessionId, signal, options = {}) {
+    async function requestPrefill(sessionId, signal) {
       const response = await fetch(ROUTE, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',
-        body: JSON.stringify({ sessionId, ...(options.refresh === true ? { refresh: true } : {}) }),
+        body: JSON.stringify({ sessionId }),
         signal,
       })
       if (!response.ok) {
@@ -344,16 +340,18 @@ window.__ModuleLoader__.load({
       const session = typeof useSession === 'function' ? useSession((state) => state || null) : null
       const input = typeof useInput === 'function' ? useInput((state) => state || null) : null
       const [view, setView] = React.useState({ suggestion: null, turnKey: null, loading: false })
-      const [refreshing, setRefreshing] = React.useState(false)
       const requestRef = React.useRef({ seq: 0, controller: null, attempted: '' })
+      const sendingRef = React.useRef(false)
 
       const emptyDraft = inputAllowsSuggestion(input)
+      const noPendingSubmissions = (session?.pendingSubmissions?.length ?? 0) === 0
       const sessionReady = Boolean(sessionId)
         && Boolean(session)
         && session.openState === 'open'
         && session.running === false
         && session.blank !== true
         && session.awaitingFirstTurn !== true
+        && noPendingSubmissions
 
       React.useEffect(() => {
         const request = requestRef.current
@@ -363,20 +361,21 @@ window.__ModuleLoader__.load({
           request.controller = null
         }
         request.attempted = ''
+        sendingRef.current = false
         setView((current) => (
           current.suggestion === null && current.turnKey === null && current.loading === false
             ? current
             : { suggestion: null, turnKey: null, loading: false }
         ))
-        setRefreshing(false)
-      }, [enabled, sessionId, session?.running, session?.openState])
+      }, [enabled, sessionId, session?.running, session?.openState, session?.pendingSubmissions?.length])
 
       React.useEffect(() => {
-        if (!enabled || !sessionReady || !emptyDraft) return undefined
+        if (!enabled || !sessionReady) return undefined
         if (view.suggestion || view.loading) return undefined
         const request = requestRef.current
         if (request.attempted === sessionId) return undefined
         request.attempted = sessionId
+        sendingRef.current = false
         const seq = ++request.seq
         const controller = new AbortController()
         request.controller = controller
@@ -391,7 +390,7 @@ window.__ModuleLoader__.load({
           setView((current) => ({ ...current, loading: false }))
         })
         return undefined
-      }, [enabled, sessionReady, emptyDraft, sessionId, view.suggestion, view.loading])
+      }, [enabled, sessionReady, sessionId, view.suggestion, view.loading])
 
       React.useEffect(() => () => {
         const request = requestRef.current
@@ -402,86 +401,47 @@ window.__ModuleLoader__.load({
         }
       }, [])
 
-      function clearSuggestion() {
-        if (refreshing) return
-        setView((current) => ({ ...current, suggestion: null, loading: false }))
-      }
-
-      function accept() {
+      function sendSuggestion() {
         const suggestion = view.suggestion
-        if (!suggestion || !emptyDraft) return
+        if (!suggestion || !enabled || !sessionReady || !emptyDraft || sendingRef.current) return
+        if (!inputActions || typeof inputActions.setDraft !== 'function' || typeof inputActions.submit !== 'function') return
+        sendingRef.current = true
         try {
           inputActions.setDraft(suggestion)
+          inputActions.submit()
         } catch {
+          sendingRef.current = false
+          try { inputActions.setDraft('') } catch {}
           return
         }
-        clearSuggestion()
-        const composer = document.querySelector('[data-composer-input][contenteditable="true"]')
-          || document.querySelector('[data-composer-input]')
-        if (composer && typeof composer.focus === 'function') composer.focus({ preventScroll: true })
+        setView({ suggestion: null, turnKey: null, loading: false })
       }
 
-      async function refreshSuggestion() {
-        if (!enabled || !sessionReady || !emptyDraft || !view.suggestion || refreshing) return
-        const seq = ++requestRef.current.seq
-        const controller = new AbortController()
-        requestRef.current.controller = controller
-        requestRef.current.attempted = sessionId
-        setRefreshing(true)
-        try {
-          const result = await requestPrefill(sessionId, controller.signal, { refresh: true })
-          if (seq !== requestRef.current.seq) return
-          requestRef.current.controller = null
-          setView({ suggestion: result.suggestion, turnKey: result.turnKey, loading: false })
-        } catch {
-          if (seq === requestRef.current.seq && !controller.signal.aborted) {
-            requestRef.current.controller = null
-          }
-        } finally {
-          if (seq === requestRef.current.seq) setRefreshing(false)
+      React.useEffect(() => {
+        if (!enabled || !sessionReady || !emptyDraft || !view.suggestion || session?.running) return undefined
+        const doc = globalThis.document
+        if (!doc || typeof doc.addEventListener !== 'function') return undefined
+        function onKeyDown(event) {
+          if (event.key !== 'Tab' || event.shiftKey || event.ctrlKey || event.altKey || event.metaKey || event.isComposing) return
+          const target = event.target
+          if (!target || typeof target.closest !== 'function' || !target.closest('[data-composer-input]')) return
+          event.preventDefault?.()
+          sendSuggestion()
         }
-      }
+        doc.addEventListener('keydown', onKeyDown, true)
+        return () => { doc.removeEventListener('keydown', onKeyDown, true) }
+      }, [enabled, sessionReady, emptyDraft, view.suggestion, sessionId, session?.running, inputActions])
 
-      if (!enabled || !sessionReady || !emptyDraft || !view.suggestion || session?.running) return null
+      if (!enabled || !sessionReady || !emptyDraft || !view.suggestion) return null
 
       return h('div', {
         className: 'auraf-prefill',
         'data-auraf-prefill': '',
         role: 'group',
-        'aria-label': '预填建议（模型推测）',
+        'aria-label': '预填建议',
       },
         h('style', { 'data-auraf-prefill-style': '' }, CSS),
-        h('span', { className: 'auraf-prefill-tag' }, '模型推测'),
         h('span', { className: 'auraf-prefill-text' }, view.suggestion),
-        h('span', { className: 'auraf-prefill-actions' },
-          h('button', {
-            type: 'button',
-            className: 'auraf-prefill-btn primary icon',
-            'data-auraf-prefill-action': 'accept',
-            'aria-label': '接受预填',
-            title: '接受',
-            disabled: refreshing,
-            onClick: accept,
-          }, '↑'),
-          h('button', {
-            type: 'button',
-            className: 'auraf-prefill-btn icon',
-            'data-auraf-prefill-action': 'refresh',
-            'aria-label': '换一条',
-            title: '换一条',
-            disabled: refreshing,
-            onClick: refreshSuggestion,
-          }, refreshing ? '…' : '↻'),
-          h('button', {
-            type: 'button',
-            className: 'auraf-prefill-btn icon',
-            'data-auraf-prefill-action': 'dismiss',
-            'aria-label': '忽略预填',
-            title: '忽略',
-            disabled: refreshing,
-            onClick: clearSuggestion,
-          }, '×'),
-        ),
       )
     }
 
@@ -490,8 +450,8 @@ window.__ModuleLoader__.load({
       apply(ctx) {
         const prefs = ctx.aurafolio?.prefs
         if (prefs) {
-          ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
-            name: 'conversation.composer.dock',
+          ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({
+            name: 'conversation.input.dock',
             id: 'auraf-prefill',
             order: 30,
             label: () => '预填',
