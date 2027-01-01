@@ -596,7 +596,6 @@ pub fn run() {
                 window_builder = window_builder.data_directory(directory);
             }
             let window = window_builder.build()?;
-            let main_monitor = window.current_monitor().ok().flatten();
             bridge.attach(window);
             let mut overlay_builder = WebviewWindowBuilder::new(
                 app,
@@ -622,12 +621,10 @@ pub fn run() {
             let overlay_created = match overlay_builder.build() {
                 Ok(overlay) => {
                     startup::prepare_overlay_window(&overlay);
+                    // Match the Folio window's own rectangle; the overlay never
+                    // covers more than the app window it belongs to.
+                    startup::sync_overlay_bounds(app.handle(), &overlay);
                     startup.mark_overlay_created();
-                    if let Some(monitor) = main_monitor {
-                        let work = *monitor.work_area();
-                        let _ = overlay.set_position(work.position);
-                        let _ = overlay.set_size(work.size);
-                    }
                     true
                 }
                 Err(error) => {

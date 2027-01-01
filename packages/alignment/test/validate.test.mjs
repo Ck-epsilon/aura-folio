@@ -22,6 +22,10 @@ test('the alignment prompt defines the five stages, search action and strict JSO
   assert.match(prompt, /"action":"update"/)
   assert.match(prompt, /只能逐字使用宿主检索结果中出现的 URL/)
   assert.match(prompt, /每个工作区\/领域最多 10 条/)
+  assert.match(prompt, /当前会话上下文只作为只读背景/)
+  assert.match(prompt, /对齐的领域图、问答、确认与成稿不写入 DSH 主 Agent 的会话历史/)
+  assert.match(prompt, /先读 sessionContext（如有）还原起点草稿的指代和讨论对象/)
+  assert.match(prompt, /不要按最常见的领域默认假设开始测绘/)
   assert.match(prompt, /<A_START>\n\{"action":"search\|update", \.\.\.\}\n<A_END>/)
 })
 

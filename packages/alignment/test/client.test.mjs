@@ -185,6 +185,7 @@ function activeSnapshot() {
       multiple: false,
     },
     history: [],
+    sessionContext: { read: true, messageCount: 2, truncated: false },
   }
 }
 
@@ -291,9 +292,14 @@ test('alignment control opens the drawer, asks a question and fills only the fin
     assert.equal(fetches[0].action, 'start')
     assert.equal(fetches[0].workspaceId, 'ws-a')
     assert.equal(fetches[0].draft, '给 Folio 加一个对齐流程')
+    assert.equal(fetches[0].sessionId, 'session-x')
     const startChip = findNode(hooks.latest(), (node) => node.props && node.props['data-auraf-align-start'] !== undefined)
     assert.ok(startChip, 'the drawer shows which draft started the alignment')
     assert.match(treeText(startChip), /起点草稿：给 Folio 加一个对齐流程/)
+    const contextChip = findNode(hooks.latest(), (node) => node.props && node.props['data-auraf-align-session-context'] !== undefined)
+    assert.ok(contextChip, 'the drawer shows how much current-session context was read')
+    assert.match(treeText(contextChip), /当前会话上下文：最近 2 条对话/)
+    assert.match(treeText(hooks.latest()), /只读取当前会话，不写入 DSH 会话历史/)
     assert.ok(findNode(hooks.latest(), (node) => node.type === 'button' && node.props && node.props['data-auraf-align-empty-start'] !== undefined))
     const stageButton = (label) => findNode(hooks.latest(), (node) => node.type === 'button'
       && node.props && typeof node.props.className === 'string'

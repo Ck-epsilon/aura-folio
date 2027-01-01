@@ -17,13 +17,18 @@ const hole2dCtx = hole2dCanvas.getContext('2d');
 const COLLAPSE_MS = 340;
 const SINGULARITY_MS = 200;
 const REVEAL_MS = 240;
-const BREATH_PERIOD_MS = 2800;
+// Slow, subtle breathing: a 5.6s cycle (half the original frequency) with
+// ±0.04 scale/brightness amplitude (one third less than the original 0.06).
+const BREATH_PERIOD_MS = 5600;
+const BREATH_AMPLITUDE = 0.04;
 const FALLBACK_FADE_MS = 180;
 const UNIT = 36; // CSS px; base radius for a 72 DIP black hole.
 const MAX_DPR = 2;
-// The supplied Gargantua frame is 1238×646. Rendering it at 96 DIP high keeps
-// its bright ring at roughly the specified 72 DIP visual diameter while
-// preserving the reference pixels 1:1 inside the textured region.
+// The supplied Gargantua frame is 1238×646. `assets/gargantua.png` is the
+// reference frame with its space backdrop removed (see
+// `scripts/gargantua-cutout.mjs`): only the black hole body carries alpha.
+// Rendering it at 96 DIP high keeps its bright ring at roughly the specified
+// 72 DIP visual diameter while preserving the reference pixels 1:1.
 const GARGANTUA_HEIGHT_CSS = 96;
 const GARGANTUA_DEFAULT_ASPECT = 1238 / 646;
 
@@ -515,25 +520,6 @@ class BlackHoleRenderer {
     }
     ctx.drawImage(gargantuaImage, x, y, imageWidth, imageHeight);
     ctx.restore();
-    // Soft edge fade matches the shader so the reference’s dark background
-    // plate does not leave hard rectangular edges over the desktop.
-    ctx.save();
-    ctx.globalCompositeOperation = 'destination-in';
-    let gradient = ctx.createLinearGradient(x, 0, x + imageWidth, 0);
-    gradient.addColorStop(0, 'rgba(0,0,0,0)');
-    gradient.addColorStop(0.06, 'rgba(0,0,0,1)');
-    gradient.addColorStop(0.94, 'rgba(0,0,0,1)');
-    gradient.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, width, height);
-    gradient = ctx.createLinearGradient(0, y, 0, y + imageHeight);
-    gradient.addColorStop(0, 'rgba(0,0,0,0)');
-    gradient.addColorStop(0.08, 'rgba(0,0,0,1)');
-    gradient.addColorStop(0.92, 'rgba(0,0,0,1)');
-    gradient.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, width, height);
-    ctx.restore();
   }
 }
 
@@ -545,10 +531,11 @@ void main() {
   gl_Position = vec4(aPos, 0.0, 1.0);
 }`;
 
-// Pixel-for-pixel reference frame texture. The supplied 1238×646 image is
-// sampled 1:1 inside the textured region; only an outer 6%/8% edge fade,
-// breathing brightness and breathing scale touch it. No procedural lensing or
-// recolouring is applied to the reference pixels.
+// Pixel-for-pixel reference frame texture. The 1238×646 cutout is sampled 1:1
+// inside the textured region; its own alpha is the entire silhouette (space
+// backdrop and stars are already transparent). Only breathing brightness and
+// breathing scale touch it. No procedural lensing or recolouring is applied to
+// the reference pixels.
 const GARGANTUA_FRAGMENT_SHADER = `#version 300 es
 precision highp float;
 uniform sampler2D uTexture;
@@ -573,11 +560,7 @@ void main() {
     return;
   }
   vec4 tex = texture(uTexture, uv);
-  float edge = smoothstep(0.0, 0.06, uv.x)
-    * (1.0 - smoothstep(0.94, 1.0, uv.x))
-    * smoothstep(0.0, 0.08, uv.y)
-    * (1.0 - smoothstep(0.92, 1.0, uv.y));
-  float alpha = tex.a * edge;
+  float alpha = tex.a;
   vec3 rgb = tex.rgb * uBright;
   outColor = vec4(rgb * alpha, alpha);
 }`;
@@ -837,9 +820,9 @@ function frame(now) {
       clearMask();
       const elapsed = now - visual.phaseStart;
       const breath = Math.sin((elapsed / BREATH_PERIOD_MS) * Math.PI * 2);
-      const scale = 1 + 0.06 * breath;
-      const brightness = 1 + 0.06 * Math.sin((elapsed / BREATH_PERIOD_MS) * Math.PI * 2 + 0.7);
-      const ring = 1 + 0.06 * Math.sin((elapsed / BREATH_PERIOD_MS) * Math.PI * 2 + 1.4);
+      const scale = 1 + BREATH_AMPLITUDE * breath;
+      const brightness = 1 + BREATH_AMPLITUDE * Math.sin((elapsed / BREATH_PERIOD_MS) * Math.PI * 2 + 0.7);
+      const ring = 1 + BREATH_AMPLITUDE * Math.sin((elapsed / BREATH_PERIOD_MS) * Math.PI * 2 + 1.4);
       renderer.drawBlackHole(now / 1000, scale, brightness, ring);
       loopFrame = requestAnimationFrame(frame);
       return;

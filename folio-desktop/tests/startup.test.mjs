@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import zlib from 'node:zlib';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (...parts) => readFileSync(path.join(root, ...parts), 'utf8');
@@ -24,7 +25,10 @@ test('overlay timings and rendering fallbacks match the startup contract', () =>
   assert.match(splash, /const COLLAPSE_MS = 340;/);
   assert.match(splash, /const SINGULARITY_MS = 200;/);
   assert.match(splash, /const REVEAL_MS = 240;/);
-  assert.match(splash, /const BREATH_PERIOD_MS = 2800;/);
+  assert.match(splash, /const BREATH_PERIOD_MS = 5600;/);
+  assert.match(splash, /const BREATH_AMPLITUDE = 0\.04;/);
+  assert.match(splash, /const scale = 1 \+ BREATH_AMPLITUDE \* breath;/);
+  assert.match(splash, /const brightness = 1 \+ BREATH_AMPLITUDE \* Math\.sin\(/);
   assert.match(splash, /const FALLBACK_FADE_MS = 180;/);
   assert.match(splash, /const UNIT = 36;/);
   assert.match(splash, /getContext\('webgl2'/);
@@ -39,7 +43,13 @@ test('overlay timings and rendering fallbacks match the startup contract', () =>
   assert.match(splash, /texImage2D/);
   assert.match(splash, /GARGANTUA_FRAGMENT_SHADER/);
   assert.doesNotMatch(splash, /uRing|float hash\(vec2 p\)/);
+  // The reference's space backdrop is gone in the asset itself; the renderer
+  // must not paint a rectangular plate or a UV edge fade around the hole.
+  assert.doesNotMatch(splash, /destination-in/);
+  assert.doesNotMatch(splash, /float edge = smoothstep/);
   assert.ok(existsSync(path.join(root, 'src', 'assets', 'gargantua.png')));
+  assert.ok(existsSync(path.join(root, 'src', 'assets', 'gargantua-source.png')));
+  assert.ok(existsSync(path.join(root, 'scripts', 'gargantua-cutout.mjs')));
   assert.doesNotMatch(splash, /backdrop-filter|html2canvas|set_size\(/);
   // The overlay consumes snapshots and reports its own visual milestones; it
   // must never be able to adjudicate home readiness itself.
@@ -53,6 +63,88 @@ test('overlay timings and rendering fallbacks match the startup contract', () =>
   assert.match(splash, /report_overlay_cleared/);
   assert.match(splash, /report_metrics/);
   assert.match(splash, /longtask/);
+});
+
+test('the Gargantua asset keeps only the black hole body with a transparent backdrop', () => {
+  const buffer = readFileSync(path.join(root, 'src', 'assets', 'gargantua.png'));
+  assert.equal(buffer.toString('ascii', 1, 4), 'PNG');
+  let pos = 8;
+  let width = 0;
+  let height = 0;
+  let colorType = 0;
+  let bitDepth = 0;
+  const idat = [];
+  while (pos < buffer.length) {
+    const length = buffer.readUInt32BE(pos);
+    const type = buffer.toString('ascii', pos + 4, pos + 8);
+    const data = buffer.subarray(pos + 8, pos + 8 + length);
+    pos += 12 + length;
+    if (type === 'IHDR') {
+      width = data.readUInt32BE(0);
+      height = data.readUInt32BE(4);
+      bitDepth = data[8];
+      colorType = data[9];
+    } else if (type === 'IDAT') {
+      idat.push(data);
+    } else if (type === 'IEND') {
+      break;
+    }
+  }
+  assert.equal(width, 1238);
+  assert.equal(height, 646);
+  assert.equal(bitDepth, 8);
+  assert.equal(colorType, 6, 'the cutout must carry an alpha channel');
+
+  const channels = 4;
+  const stride = width * channels;
+  const raw = zlib.inflateSync(Buffer.concat(idat));
+  let prev = Buffer.alloc(stride);
+  let offset = 0;
+  let transparent = 0;
+  let opaque = 0;
+  let partial = 0;
+  const cornerAlpha = [];
+  for (let y = 0; y < height; y++) {
+    const filter = raw[offset++];
+    const line = raw.subarray(offset, offset + stride);
+    offset += stride;
+    const row = Buffer.alloc(stride);
+    for (let x = 0; x < stride; x++) {
+      const a = x >= channels ? row[x - channels] : 0;
+      const b = prev[x];
+      const c = x >= channels ? prev[x - channels] : 0;
+      let value = line[x];
+      if (filter === 1) value = (value + a) & 0xff;
+      else if (filter === 2) value = (value + b) & 0xff;
+      else if (filter === 3) value = (value + ((a + b) >> 1)) & 0xff;
+      else if (filter === 4) {
+        const p = a + b - c;
+        const pa = Math.abs(p - a);
+        const pb = Math.abs(p - b);
+        const pc = Math.abs(p - c);
+        value = (value + (pa <= pb && pa <= pc ? a : pb <= pc ? b : c)) & 0xff;
+      }
+      row[x] = value;
+    }
+    for (let x = 0; x < width; x++) {
+      const alpha = row[x * 4 + 3];
+      if (alpha === 0) transparent += 1;
+      else if (alpha === 255) opaque += 1;
+      else partial += 1;
+      if ((x === 0 || x === width - 1) && (y === 0 || y === height - 1)) {
+        cornerAlpha.push(alpha);
+      }
+    }
+    prev = row;
+  }
+  const total = width * height;
+  // Wide dark space and stars are fully transparent; the hole body is opaque.
+  assert.ok(transparent / total > 0.6, `transparent backdrop ${(transparent / total * 100).toFixed(1)}%`);
+  assert.ok(opaque / total > 0.15, `opaque body ${(opaque / total * 100).toFixed(1)}%`);
+  assert.ok(partial > 0, 'the body edge keeps a soft alpha ramp');
+  // The frame corners belong to the backdrop, not to the hole.
+  assert.equal(cornerAlpha.length, 4);
+  assert.deepEqual(cornerAlpha, [0, 0, 0, 0]);
 });
 
 test('home readiness probe uses observable official boot markers and cleanup-safe CRT', () => {
@@ -180,4 +272,26 @@ test('startup registry has the required Rust authority and harness-only fixture'
   // The fixture serves only a loopback page and never launches/reaches for an
   // official Host or the real DSH home.
   assert.doesNotMatch(rust, /Command::new\(|\.dsh/);
+});
+
+test('the overlay is shown only after the three checks and matches the Folio window', () => {
+  const rust = read('src-tauri', 'src', 'startup.rs');
+  const lib = read('src-tauri', 'src', 'lib.rs');
+  // Preflight: the local three-check shell stays visible in the main window.
+  assert.match(rust, /self\.show_main_for_preflight\(\);/);
+  assert.match(rust, /self\.hide_overlay\(\);\s*let weak = Arc::downgrade\(self\);/);
+  // The animation starts when the checks pass, covering the main window.
+  assert.match(rust, /if start_animation \{[\s\S]{0,200}?self\.show_overlay_covering_main\(\);/);
+  assert.match(rust, /fn show_overlay_covering_main\(&self\)/);
+  assert.match(rust, /let before = machine\.phase\(\);/);
+  // Overlay readiness during Preflight must not reveal it early.
+  assert.match(rust, /\.map\(\|phase\| phase\.presents_overlay\(\)\)/);
+  assert.match(rust, /pub fn presents_overlay\(self\) -> bool/);
+  // Same rectangle as the Folio window, never the monitor work area.
+  assert.match(rust, /main\.outer_position\(\),\s*main\.outer_size\(\)/);
+  assert.match(rust, /overlay\.set_position\(position\);/);
+  assert.match(rust, /overlay\.set_size\(size\);/);
+  assert.doesNotMatch(rust, /work_area\(\)/);
+  assert.doesNotMatch(lib, /work_area\(\)/);
+  assert.match(lib, /startup::sync_overlay_bounds\(app\.handle\(\), &overlay\);/);
 });

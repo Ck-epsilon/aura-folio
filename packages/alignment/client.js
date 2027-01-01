@@ -531,7 +531,13 @@ textarea.auraf-align-input { resize:vertical; line-height:1.6; }
         setFinalDraft('')
         setViewStage('')
         setShowAllSources(false)
-        requestAlignment({ action: 'start', workspaceId, draft: typeof draft === 'string' ? draft : '' }, controller.signal).then((data) => {
+        const activeSessionId = sessionRef.current
+        requestAlignment({
+          action: 'start',
+          workspaceId,
+          draft: typeof draft === 'string' ? draft : '',
+          ...(typeof activeSessionId === 'string' && activeSessionId ? { sessionId: activeSessionId } : {}),
+        }, controller.signal).then((data) => {
           if (seq !== requestRef.current.seq) return
           requestRef.current.controller = null
           setSnapshot(data)
@@ -711,7 +717,7 @@ textarea.auraf-align-input { resize:vertical; line-height:1.6; }
         disabled: !canOpen,
         'aria-label': canOpen ? '对齐' : open ? '对齐抽屉已打开' : '对齐，不可用：无法确定当前工作区',
         'aria-haspopup': 'dialog',
-        title: canOpen ? '打开工作区对齐抽屉，从当前草稿或空起点开始' : open ? '对齐抽屉已打开' : '无法确定当前会话所属的工作区',
+        title: canOpen ? '打开工作区对齐抽屉，读取当前会话与草稿作为起点' : open ? '对齐抽屉已打开' : '无法确定当前会话所属的工作区',
         'data-auraf-alignment-button': '',
         onClick: openAlignment,
         style: {
@@ -942,7 +948,7 @@ textarea.auraf-align-input { resize:vertical; line-height:1.6; }
                 h('button', { type: 'button', className: 'auraf-align-close', onClick: closeFlow, 'aria-label': '关闭对齐抽屉' }, '关闭 ×'),
               ),
             ),
-            h('p', { className: 'auraf-align-sub' }, '以打开时的输入框草稿（可为空）为起点，模型驱动五阶段收敛；要更换起点请关闭后修改草稿再打开，或点「用空起点」。过程不写入 DSH 会话历史，术语会写入工作区笔记。'),
+            h('p', { className: 'auraf-align-sub' }, '以打开时的输入框草稿（可为空）和当前会话最近对话为起点，模型驱动五阶段收敛；要更换起点请关闭后修改草稿再打开，或点「用空起点」。对齐过程只读取当前会话，不写入 DSH 会话历史；术语会写入工作区笔记。'),
             h('div', { className: 'auraf-align-origin' },
               h('span', {
                 className: 'auraf-align-chip' + (startDraftText ? '' : ' empty'),
@@ -960,6 +966,17 @@ textarea.auraf-align-input { resize:vertical; line-height:1.6; }
                       startAlignment('')
                     },
                   }, '用空起点')
+                : null,
+              current?.sessionContext
+                ? h('span', {
+                    className: 'auraf-align-chip',
+                    'data-auraf-align-session-context': '1',
+                    title: '对齐只读取当前会话最近对话作为背景，不写入会话历史',
+                  }, current.sessionContext.read === true
+                    ? (current.sessionContext.messageCount > 0
+                        ? `当前会话上下文：最近 ${current.sessionContext.messageCount} 条对话${current.sessionContext.truncated ? '（已截断）' : ''}`
+                        : '当前会话上下文：暂无对话')
+                    : '当前会话上下文：未读取')
                 : null,
             ),
           ),
