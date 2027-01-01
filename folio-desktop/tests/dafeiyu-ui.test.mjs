@@ -36,11 +36,14 @@ const mockInitScript = String.raw`
   const scenario = new URLSearchParams(location.search).get('scenario') || 'operator'
   const clone = (value) => JSON.parse(JSON.stringify(value))
   const review = window.__review = {
-    calls: [], enabledChanges: [], operatorArgs: null, waitArgs: null, sent: null,
+    calls: [], enabledChanges: [], operatorArgs: null, waitArgs: null, sent: null, transcribeCalls: 0,
+    callMedia: {
+      micRequests: 0, recordings: 0, recorderStops: 0, tracksStopped: 0, contextsClosed: 0, amplitude: 0,
+    },
     state: {
       profile: { version: 1, name: '大肥鱼' },
       messages: [],
-      voiceOutputEnabled: scenario === 'draft',
+      voiceOutputEnabled: scenario === 'draft' || scenario === 'call-voice',
       sizePercent: 80,
       enabled: true,
       proactiveGreetingEnabled: false,
@@ -69,7 +72,16 @@ const mockInitScript = String.raw`
       if (cmd === 'plugin:event|unlisten') return Promise.resolve()
       if (cmd === 'dafeiyu_state') return Promise.resolve(state())
       if (cmd === 'dafeiyu_take_disable_request') return Promise.resolve(false)
-      if (cmd === 'dafeiyu_speech_status') return Promise.resolve({ available: false, reason: 'test-asr' })
+      if (cmd === 'dafeiyu_speech_status') {
+        if (scenario === 'call' || scenario === 'call-voice') {
+          return Promise.resolve({
+            available: true,
+            providers: [{ id: 'test-asr', name: '测试识别', location: 'host-local', preparation: { phase: 'ready' } }],
+            selection: { providerId: 'test-asr', language: 'zh' },
+          })
+        }
+        return Promise.resolve({ available: false, reason: 'test-asr' })
+      }
       if (cmd === 'dafeiyu_speech_output_status') return Promise.resolve({ available: false, reason: 'official-plugin-disabled' })
       if (cmd === 'dafeiyu_set_hit_region') return Promise.resolve()
       if (cmd === 'dafeiyu_set_enabled') {
@@ -78,7 +90,14 @@ const mockInitScript = String.raw`
         return Promise.resolve(state())
       }
       if (cmd === 'dafeiyu_speak') {
+        if (scenario === 'call-voice') {
+          return Promise.resolve({ ok: true, audioBase64: btoa(String.fromCharCode(0, 0)), sampleRate: 24000 })
+        }
         return Promise.resolve({ ok: false, error: 'test provider unavailable', code: 'provider-unavailable' })
+      }
+      if (cmd === 'dafeiyu_transcribe') {
+        review.transcribeCalls += 1
+        return Promise.resolve({ ok: true, text: '本鱼在吗' })
       }
       if (cmd === 'dafeiyu_operator') {
         review.operatorArgs = args
@@ -105,6 +124,92 @@ const mockInitScript = String.raw`
       if (cmd === 'dafeiyu_greet') return Promise.resolve({ state: state(), greeting: '你好' })
       return Promise.resolve(null)
     },
+  }
+  if (scenario === 'call' || scenario === 'call-voice') {
+    const media = review.callMedia
+    class FakeMediaRecorder {
+      constructor() {
+        this.state = 'inactive'
+        this.mimeType = 'audio/webm'
+        this.chunks = []
+      }
+      start() {
+        if (this.state === 'recording') return
+        this.state = 'recording'
+        media.recordings += 1
+        this.ondataavailable?.({ data: new Blob([new Uint8Array(64)], { type: 'audio/webm' }) })
+      }
+      stop() {
+        if (this.state === 'inactive') return
+        this.state = 'inactive'
+        media.recorderStops += 1
+        const done = this.onstop
+        Promise.resolve().then(() => done?.())
+      }
+    }
+    class FakeAudioContext {
+      constructor() {
+        this.state = 'running'
+        this.destination = {}
+        this.analyser = {
+          fftSize: 256,
+          getFloatTimeDomainData: (samples) => {
+            samples.fill(review.callMedia.amplitude)
+          },
+        }
+      }
+      createAnalyser() { return this.analyser }
+      createMediaStreamSource() { return { connect() {} } }
+      createBuffer(_channels, frames) {
+        const samples = new Float32Array(frames)
+        return { getChannelData: () => samples }
+      }
+      createBufferSource() {
+        return {
+          buffer: null,
+          onended: null,
+          connect() {},
+          start() {
+            window.setTimeout(() => this.onended?.(), review.callMedia.playbackMs || 150)
+          },
+          stop() {},
+        }
+      }
+      async close() {
+        this.state = 'closed'
+        review.callMedia.contextsClosed += 1
+      }
+      async decodeAudioData() { return { duration: 1 } }
+    }
+    class FakeOfflineAudioContext {
+      constructor(_channels, frames) {
+        this.frames = frames
+      }
+      createBufferSource() { return { buffer: null, connect() {}, start() {} } }
+      async startRendering() {
+        return { getChannelData: () => new Float32Array(this.frames) }
+      }
+    }
+    const getUserMedia = async () => {
+      media.micRequests += 1
+      const track = {
+        stop() { media.tracksStopped += 1 },
+        addEventListener() {},
+      }
+      return { getTracks: () => [track] }
+    }
+    try {
+      Object.defineProperty(navigator, 'mediaDevices', {
+        configurable: true,
+        value: { getUserMedia },
+      })
+    } catch {
+      navigator.mediaDevices.getUserMedia = getUserMedia
+    }
+    window.MediaRecorder = FakeMediaRecorder
+    window.AudioContext = FakeAudioContext
+    window.webkitAudioContext = FakeAudioContext
+    window.OfflineAudioContext = FakeOfflineAudioContext
   }
 })();
 `
@@ -336,6 +441,105 @@ test('DafeiyuApp keeps in-flight operator and draft state across close confirmat
     await waitFor("!document.querySelector('.disable-confirm')")
     await waitFor("Boolean(document.querySelector('.pet-enabled-section'))")
     assert.deepEqual(await evaluate('window.__review.enabledChanges'), [])
+
+    // Hands-free call: connecting opens the microphone without any recording
+    // click; a voiced turn followed by silence transcribes and sends itself;
+    // the reply returns to listening, pause/resume works, and hangup stops
+    // every listener and capture.
+    await send('Page.navigate', { url: `${viteUrl}index.html?surface=dafeiyu&scenario=call` })
+    await waitFor("Boolean(document.querySelector('.pet-tap'))", 15_000)
+    await click('.pet-tap')
+    await waitFor("Boolean(document.querySelector('.call-button'))")
+    await click('.call-button')
+    await waitFor("Boolean(document.querySelector('.pet-call-panel'))")
+    await waitFor("document.querySelector('.pet-call-status')?.innerText.includes('正在听你说')", 8_000)
+    const callStarted = await evaluate(`({
+      micRequests: window.__review.callMedia.micRequests,
+      recordings: window.__review.callMedia.recordings,
+      micPressed: document.querySelector('.call-compose .mic-button')?.getAttribute('aria-pressed'),
+    })`)
+    assert.ok(callStarted.micRequests >= 1)
+    assert.ok(callStarted.recordings >= 1)
+    assert.equal(callStarted.micPressed, 'true')
+
+    await evaluate("window.__review.callMedia.amplitude = 0.06; true")
+    await sleep(360)
+    await evaluate("window.__review.callMedia.amplitude = 0; true")
+    await waitFor("window.__review.sent === '本鱼在吗'", 8_000)
+    await waitFor("document.querySelector('.pet-call-status')?.innerText.includes('本鱼正在想')", 3_000)
+    const voiceTurn = await evaluate(`({
+      sent: window.__review.sent,
+      transcribeCalls: window.__review.transcribeCalls,
+      status: document.querySelector('.pet-call-status')?.innerText || '',
+    })`)
+    assert.equal(voiceTurn.sent, '本鱼在吗')
+    assert.equal(voiceTurn.transcribeCalls, 1)
+    assert.match(voiceTurn.status, /本鱼正在想/)
+
+    await evaluate("window.__review.deliverSend('本鱼在呢。')")
+    await waitFor("document.querySelector('.pet-speech')?.innerText.includes('本鱼在呢。')", 5_000)
+    await waitFor("document.querySelector('.pet-call-status')?.innerText.includes('正在听你说')", 5_000)
+    const resumedAfterReply = await evaluate(`({
+      micRequests: window.__review.callMedia.micRequests,
+      recordings: window.__review.callMedia.recordings,
+    })`)
+    assert.ok(resumedAfterReply.micRequests > callStarted.micRequests)
+    assert.ok(resumedAfterReply.recordings > callStarted.recordings)
+
+    await click('.call-compose .mic-button')
+    await waitFor("document.querySelector('.pet-call-status')?.innerText.includes('监听已暂停')", 3_000)
+    const pausedCall = await evaluate(`({
+      micRequests: window.__review.callMedia.micRequests,
+      tracksStopped: window.__review.callMedia.tracksStopped,
+      contextsClosed: window.__review.callMedia.contextsClosed,
+      micPressed: document.querySelector('.call-compose .mic-button')?.getAttribute('aria-pressed'),
+    })`)
+    assert.equal(pausedCall.micPressed, 'false')
+    assert.ok(pausedCall.tracksStopped >= 1)
+    assert.ok(pausedCall.contextsClosed >= 1)
+    await sleep(500)
+    assert.equal(
+      await evaluate('window.__review.callMedia.micRequests'),
+      pausedCall.micRequests,
+      'a paused call must not reopen the microphone',
+    )
+
+    await click('.call-compose .mic-button')
+    await waitFor("document.querySelector('.pet-call-status')?.innerText.includes('正在听你说')", 5_000)
+    assert.equal(await evaluate('window.__review.callMedia.micRequests'), pausedCall.micRequests + 1)
+    await click('.call-hangup')
+    await waitFor("!document.querySelector('.pet-call-panel')")
+    const afterHangup = await evaluate(`({
+      micRequests: window.__review.callMedia.micRequests,
+      tracksStopped: window.__review.callMedia.tracksStopped,
+    })`)
+    await sleep(1_000)
+    assert.equal(
+      await evaluate('window.__review.callMedia.micRequests'),
+      afterHangup.micRequests,
+      'hangup must cancel automatic re-listening',
+    )
+    assert.ok(afterHangup.tracksStopped > pausedCall.tracksStopped)
+
+    // With reply reading enabled, the call waits for the spoken reply to end
+    // before reopening the microphone, then resumes the automatic loop.
+    await send('Page.navigate', { url: `${viteUrl}index.html?surface=dafeiyu&scenario=call-voice` })
+    await waitFor("Boolean(document.querySelector('.pet-tap'))", 15_000)
+    await evaluate("window.__review.callMedia.playbackMs = 700; true")
+    await click('.pet-tap')
+    await waitFor("Boolean(document.querySelector('.call-button'))")
+    await click('.call-button')
+    await waitFor("document.querySelector('.pet-call-status')?.innerText.includes('正在听你说')", 8_000)
+    await evaluate("window.__review.callMedia.amplitude = 0.06; true")
+    await sleep(360)
+    await evaluate("window.__review.callMedia.amplitude = 0; true")
+    await waitFor("window.__review.sent === '本鱼在吗'", 8_000)
+    const micBeforeReply = await evaluate('window.__review.callMedia.micRequests')
+    await evaluate("window.__review.deliverSend('本鱼在呢。')")
+    await waitFor("document.querySelector('.pet-call-status')?.innerText.includes('本鱼正在说')", 4_000)
+    assert.equal(await evaluate('window.__review.callMedia.micRequests'), micBeforeReply)
+    await waitFor("document.querySelector('.pet-call-status')?.innerText.includes('正在听你说')", 5_000)
+    assert.ok(await evaluate('window.__review.callMedia.micRequests') > micBeforeReply)
 
     // A real local click on the sleeping silhouette must play the wake-up
     // gesture before settling, and the sticky night key must survive later

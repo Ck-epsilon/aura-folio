@@ -25,10 +25,14 @@ import {
   CALL_CONNECTED,
   CALL_DIALING,
   CALL_IDLE,
+  CALL_VAD_SAMPLE_MS,
   IDLE_CALL,
   callElapsedSeconds,
   connectCallSession,
+  createCallVoiceGate,
+  describeCallActivity,
   hangUpCallSession,
+  shouldAutoListenCall,
   startCallSession,
 } from './petCall.js';
 import {
@@ -584,6 +588,10 @@ export default function DafeiyuApp() {
   const [callText, setCallText] = useState('');
   const [callNotice, setCallNotice] = useState('');
   const [callElapsed, setCallElapsed] = useState(0);
+  const [callListeningEnabled, setCallListeningEnabled] = useState(false);
+  const [pageVisible, setPageVisible] = useState(
+    () => typeof document === 'undefined' || document.visibilityState !== 'hidden',
+  );
   const [disableConfirmOpen, setDisableConfirmOpen] = useState(false);
   const [disabling, setDisabling] = useState(false);
   const [disableError, setDisableError] = useState('');
@@ -603,6 +611,8 @@ export default function DafeiyuApp() {
   const voiceOutputCatalogRef = useRef(null);
   const callRef = useRef(IDLE_CALL);
   const callAttemptRef = useRef(0);
+  const callListeningEnabledRef = useRef(false);
+  const callSpeechHeardRef = useRef(false);
   const enabledRef = useRef(true);
   const confirmOpenRef = useRef(false);
   const pendingConfirmEffectsRef = useRef(null);
@@ -676,6 +686,7 @@ export default function DafeiyuApp() {
     tick();
     const timer = window.setInterval(tick, 5000);
     const onVisible = () => {
+      setPageVisible(document.visibilityState !== 'hidden');
       if (document.visibilityState === 'visible') tick();
     };
     document.addEventListener('visibilitychange', onVisible);
@@ -815,6 +826,15 @@ export default function DafeiyuApp() {
   const waking = sleepState === 'waking';
   const sleeping = sleepState === 'sleeping';
   const callActive = call.phase !== CALL_IDLE;
+  const callActivity = describeCallActivity({
+    phase: call.phase,
+    sending,
+    voicePhase,
+    readingPhase,
+    listeningEnabled: callListeningEnabled,
+    pageVisible,
+    canRecord: voiceReady.canRecord,
+  });
   const visual = disableConfirmOpen
     ? reaction
     : sleeping
@@ -1017,7 +1037,7 @@ export default function DafeiyuApp() {
     const timer = window.setTimeout(() => {
       if (callRef.current.phase !== CALL_DIALING || callRef.current.attempt !== attempt) return
       commitCall(connectCallSession(callRef.current, attempt, Date.now()))
-      setCallNotice('接通了，可以说话或打字。')
+      setCallNotice('接通了，直接说话就行，不用按麦克风。')
       changeReaction('wave')
     }, CALL_CONNECT_DELAY_MS)
     return () => window.clearTimeout(timer)
@@ -1033,6 +1053,59 @@ export default function DafeiyuApp() {
     const timer = window.setInterval(tick, 1000)
     return () => window.clearInterval(timer)
   }, [call.phase, call.attempt])
+
+  // Hands-free call: open the microphone again once nothing is being sent,
+  // transcribed, read aloud, or hidden. This is the only automatic entry into
+  // call recording, so manual pauses and capture failures stay paused.
+  useEffect(() => {
+    if (!shouldAutoListenCall({
+      phase: call.phase,
+      sending,
+      voicePhase,
+      readingPhase,
+      listeningEnabled: callListeningEnabled,
+      pageVisible,
+      canRecord: voiceReady.canRecord,
+    })) return undefined
+    startCallRecording()
+    return undefined
+  }, [
+    call.phase,
+    call.attempt,
+    sending,
+    voicePhase,
+    readingPhase,
+    callListeningEnabled,
+    pageVisible,
+    voiceReady.canRecord,
+  ])
+
+  // End the current spoken turn after a short pause. The gate emits only once,
+  // and the capture identity check keeps a late tick from touching a newer one.
+  useEffect(() => {
+    if (
+      call.phase !== CALL_CONNECTED
+      || voicePhase !== 'recording'
+      || voicePurposeRef.current !== 'call'
+      || !callListeningEnabledRef.current
+      || !pageVisible
+    ) return undefined
+    const capture = recorderRef.current
+    if (!capture) return undefined
+    const attempt = call.attempt
+    const gate = createCallVoiceGate()
+    const timer = window.setInterval(() => {
+      if (
+        recorderRef.current !== capture
+        || callRef.current.phase !== CALL_CONNECTED
+        || callRef.current.attempt !== attempt
+      ) return
+      const signal = gate.push(capture.amplitude(), performance.now())
+      if (signal === 'speech-start') callSpeechHeardRef.current = true
+      if (signal === 'utterance-end') void stopRecording()
+    }, CALL_VAD_SAMPLE_MS)
+    return () => window.clearInterval(timer)
+  }, [call.phase, call.attempt, voicePhase, callListeningEnabled, pageVisible])
 
   useEffect(() => {
     if (!pet?.enabled) {
@@ -1114,7 +1187,19 @@ export default function DafeiyuApp() {
     const tick = () => {
       const seconds = (performance.now() - recordingStartRef.current) / 1000;
       setRecordSeconds(seconds);
-      if (seconds >= maxRecordSeconds) void stopRecording();
+      if (seconds >= maxRecordSeconds) {
+        if (
+          voicePurposeRef.current === 'call'
+          && callListeningEnabledRef.current
+          && !callSpeechHeardRef.current
+        ) {
+          // A quiet call should never upload a two-minute silent clip. Drop it
+          // and let the automatic loop open a fresh listening round.
+          void cancelRecording();
+        } else {
+          void stopRecording();
+        }
+      }
     };
     const timer = window.setInterval(tick, 200);
     return () => window.clearInterval(timer);
@@ -1203,7 +1288,7 @@ export default function DafeiyuApp() {
   }
 
   function readReply(replyText) {
-    if (!enabledRef.current) return;
+    if (!enabledRef.current || document.visibilityState === 'hidden') return;
     stopReading();
     setReadingNotice(null);
     const maxCharacters = voiceOutputCatalogRef.current?.provider?.maxCharacters ?? 1000;
@@ -1296,6 +1381,32 @@ export default function DafeiyuApp() {
     setCall(next);
   }
 
+  function setCallListening(enabled) {
+    callListeningEnabledRef.current = enabled;
+    setCallListeningEnabled(enabled);
+  }
+
+  function pauseCallListening() {
+    if (callRef.current.phase !== CALL_CONNECTED) return;
+    setCallListening(false);
+    void cancelRecording();
+  }
+
+  function toggleCallListening() {
+    if (callRef.current.phase !== CALL_CONNECTED || sending) return;
+    if (callListeningEnabledRef.current) {
+      pauseCallListening();
+      return;
+    }
+    if (!voiceReady.canRecord) {
+      setVoiceNotice({ tone: 'error', text: voiceReady.text });
+      return;
+    }
+    setVoiceNotice(null);
+    setReadingNotice(null);
+    setCallListening(true);
+  }
+
   function startCall() {
     if (
       !pet?.enabled
@@ -1309,6 +1420,9 @@ export default function DafeiyuApp() {
     ) return;
     stopReading();
     setReadingNotice(null);
+    // The call button is the user gesture that unlocks later automatic
+    // hands-free replies; no further click will precede their playback.
+    if (pet.voiceOutputEnabled) primeAudio();
     callAttemptRef.current += 1;
     const next = startCallSession(
       callRef.current,
@@ -1318,6 +1432,8 @@ export default function DafeiyuApp() {
     );
     if (next === callRef.current) return;
     commitCall(next);
+    callSpeechHeardRef.current = false;
+    setCallListening(true);
     setCallText('');
     setCallNotice('');
     setCallElapsed(0);
@@ -1333,6 +1449,8 @@ export default function DafeiyuApp() {
     const current = callRef.current;
     if (current.phase === CALL_IDLE) return;
     commitCall(hangUpCallSession(current));
+    callSpeechHeardRef.current = false;
+    setCallListening(false);
     setCallText('');
     setCallNotice('');
     setCallElapsed(0);
@@ -1362,7 +1480,6 @@ export default function DafeiyuApp() {
       !trimmed
       || current.phase !== CALL_CONNECTED
       || sending
-      || (!fromVoice && voicePhase !== 'idle')
       || !pet
     ) return;
     if (countChars(trimmed) > pet.limits.message) {
@@ -1370,16 +1487,23 @@ export default function DafeiyuApp() {
       return;
     }
     const attempt = current.attempt;
+    setSending(true);
     stopReading();
     setReadingNotice(null);
     if (pet.voiceOutputEnabled) primeAudio();
-    setSending(true);
     setSendError('');
     setSpeechBubble('');
     setCallText('');
     setCallNotice('正在想怎么回你…');
     setReaction('idle');
     try {
+      // A typed message interrupts the current listening round (and any
+      // in-flight transcription) without disabling automatic listening for
+      // the next reply. `sending` is already true, so no replacement capture
+      // opens in the gap.
+      if (!fromVoice) await cancelRecording();
+      if (!enabledRef.current) return;
+      if (callRef.current.phase !== CALL_CONNECTED || callRef.current.attempt !== attempt) return;
       const next = await invoke('dafeiyu_send', { text: trimmed });
       if (!enabledRef.current) return;
       if (callRef.current.phase !== CALL_CONNECTED || callRef.current.attempt !== attempt) return;
@@ -1388,7 +1512,7 @@ export default function DafeiyuApp() {
       showBubble(reply);
       setCallNotice(next.voiceOutputEnabled
         ? '回复到了，正在说给你听…'
-        : '回复到了，文字显示在上方气泡里。');
+        : '回复到了，文字显示在气泡里。');
       changeReaction('happy');
       if (next.voiceOutputEnabled && reply) readReply(reply);
     } catch (error) {
@@ -1398,6 +1522,7 @@ export default function DafeiyuApp() {
         && callRef.current.attempt === attempt
       ) {
         setCallNotice('');
+        setCallListening(false);
         setSendError(readableError(error));
       }
     } finally {
@@ -1741,7 +1866,7 @@ export default function DafeiyuApp() {
   }
 
   async function startRecording() {
-    if (sending || voicePhase !== 'idle') return;
+    if (sending || voicePhase !== 'idle' || recorderRef.current) return;
     const callVoice = voicePurposeRef.current === 'call';
     if (callVoice && callRef.current.phase !== CALL_CONNECTED) return;
     if (!callVoice && callRef.current.phase !== CALL_IDLE) return;
@@ -1750,8 +1875,12 @@ export default function DafeiyuApp() {
       voicePurposeRef.current = 'draft';
       return;
     }
+    if (callVoice) {
+      callSpeechHeardRef.current = false;
+      setCallNotice('');
+    }
     stopReading();
-    setReadingNotice(null);
+    if (!callVoice) setReadingNotice(null);
     setVoiceNotice(null);
     setSendError('');
     setRecordSeconds(0);
@@ -1773,6 +1902,10 @@ export default function DafeiyuApp() {
         setVoicePhase('idle');
         setRecordSeconds(0);
         voicePurposeRef.current = 'draft';
+        if (callVoice) {
+          callSpeechHeardRef.current = false;
+          setCallListening(false);
+        }
         setVoiceNotice({ tone: 'error', text: recordingFailureText(error) });
       });
       if (recorderRef.current !== capture) {
@@ -1788,6 +1921,10 @@ export default function DafeiyuApp() {
       setVoicePhase('idle');
       setRecordSeconds(0);
       voicePurposeRef.current = 'draft';
+      if (callVoice) {
+        callSpeechHeardRef.current = false;
+        setCallListening(false);
+      }
       if (error?.kind !== 'cancelled') {
         setVoiceNotice({ tone: 'error', text: recordingFailureText(error) });
       }
@@ -1797,6 +1934,7 @@ export default function DafeiyuApp() {
   async function stopRecording() {
     const capture = recorderRef.current;
     if (!capture) return;
+    const callVoice = voicePurposeRef.current === 'call';
     const epoch = transcriptionEpoch.current + 1;
     transcriptionEpoch.current = epoch;
     recorderRef.current = null;
@@ -1818,6 +1956,7 @@ export default function DafeiyuApp() {
         throw new Error('官方语音通道返回了无法读取的结果。');
       }
       if (!result.ok) {
+        if (callVoice) setCallListening(false);
         setVoiceNotice({ tone: 'error', text: speechFailureText(result.code, result.error) });
         return;
       }
@@ -1850,6 +1989,7 @@ export default function DafeiyuApp() {
     } catch (error) {
       if (epoch !== transcriptionEpoch.current) return;
       if (error?.kind === 'cancelled') return;
+      if (callVoice) setCallListening(false);
       setVoiceNotice({
         tone: 'error',
         text: error?.kind ? recordingFailureText(error) : readableError(error),
@@ -1888,6 +2028,8 @@ export default function DafeiyuApp() {
     setDisableError('');
     setDisabling(false);
     if (callRef.current.phase !== CALL_IDLE) {
+      callSpeechHeardRef.current = false;
+      setCallListening(false);
       commitCall(hangUpCallSession(callRef.current));
       setCallText('');
       setCallNotice('');
@@ -1917,6 +2059,24 @@ export default function DafeiyuApp() {
         : voiceReady.canRecord
             ? `用 DSH 官方语音输入：${voiceReady.text}`
             : voiceReady.text;
+  const callMicLabel = sending
+    ? '正在处理这条通话消息'
+    : voicePhase === 'starting'
+      ? '暂停自动监听'
+      : voicePhase === 'recording'
+        ? '暂停自动监听'
+        : voicePhase === 'transcribing'
+          ? '取消本次转写并暂停自动监听'
+          : callListeningEnabled
+            ? '暂停自动监听'
+            : !voiceReady.canRecord
+              ? `语音输入未就绪：${voiceReady.text}`
+              : '继续自动监听';
+  const callMicTitle = callListeningEnabled
+    ? '自动监听已打开；点一下暂停。挂断会结束通话。'
+    : voiceReady.canRecord
+      ? '点一下继续自动监听；也可以直接打字发送。'
+      : voiceReady.text;
   const windowScale = (pet?.sizePercent ?? 80) / 100;
   const canStartCall = Boolean(pet?.enabled)
     && sleepState === 'awake'
@@ -2344,8 +2504,8 @@ export default function DafeiyuApp() {
                       <div className="pet-call-status" role="status" aria-live="polite">
                         <span>
                           {call.phase === CALL_DIALING
-                            ? '正在接通…'
-                            : `通话中 ${elapsedText(callElapsed)}`}
+                            ? callActivity
+                            : `${callActivity} · ${elapsedText(callElapsed)}`}
                         </span>
                         {callNotice && <span className="pet-call-notice">{callNotice}</span>}
                       </div>
@@ -2356,11 +2516,16 @@ export default function DafeiyuApp() {
                             {voicePhase === 'starting'
                               ? '正在打开麦克风…'
                               : voicePhase === 'recording'
-                                ? `正在听你说… ${elapsedText(recordSeconds)} / ${elapsedText(maxRecordSeconds)}`
+                                ? '正在听你说…（停一下就会自动发送）'
                                 : '正在用 DSH 官方语音转写…'}
                           </span>
-                          <button type="button" className="voice-cancel" onClick={() => void cancelRecording()}>
-                            取消
+                          <button
+                            type="button"
+                            className="voice-cancel"
+                            onClick={pauseCallListening}
+                            title="暂停自动监听；已经听写的这句话会被丢弃"
+                          >
+                            暂停
                           </button>
                         </div>
                       )}
@@ -2388,36 +2553,30 @@ export default function DafeiyuApp() {
                               if (sendError) setSendError('');
                             }}
                             placeholder={voiceReady.canRecord
-                              ? `对${name}说点什么，或点麦克风说话…`
+                              ? `也可以打字给${name}…`
                               : `对${name}说点什么…`}
-                            disabled={sending || voicePhase === 'transcribing'}
+                            disabled={sending}
                             aria-label="通话中输入想说的话"
                           />
                           <button
                             type="button"
                             className={`mic-button${voicePhase === 'recording' ? ' is-recording' : ''}`}
-                            onClick={() => {
-                              if (voicePhase === 'recording') void stopRecording();
-                              else if (voicePhase === 'idle') startCallRecording();
-                            }}
-                            disabled={sending
-                              || voicePhase === 'starting'
-                              || voicePhase === 'transcribing'
-                              || (voicePhase === 'idle' && !voiceReady.canRecord)}
-                            aria-label={microphoneLabel}
-                            aria-pressed={voicePhase === 'recording'}
-                            title={microphoneTitle}
+                            onClick={toggleCallListening}
+                            disabled={sending || (!callListeningEnabled && !voiceReady.canRecord)}
+                            aria-label={callMicLabel}
+                            aria-pressed={callListeningEnabled}
+                            title={callMicTitle}
                           >
-                            {voicePhase === 'recording'
-                              ? <StopIcon />
-                              : voicePhase === 'starting' || voicePhase === 'transcribing'
-                                ? <Spinner />
+                            {sending || voicePhase === 'starting' || voicePhase === 'transcribing'
+                              ? <Spinner />
+                              : callListeningEnabled
+                                ? <StopIcon />
                                 : <MicrophoneIcon />}
                           </button>
                           <button
                             type="submit"
                             className="send-button"
-                            disabled={!callText.trim() || sending || voicePhaseBusy}
+                            disabled={!callText.trim() || sending}
                             aria-label="在通话中发送"
                             title="发送（Enter）"
                           >
@@ -2428,11 +2587,13 @@ export default function DafeiyuApp() {
                       <p className="call-help">
                         {call.phase === CALL_DIALING
                           ? '正在把应用内对话和语音通道接起来，不会拨出真实电话号码。'
-                          : pet?.voiceOutputEnabled
-                            ? '可以对麦克风说话，也可以打字；回复会显示在气泡里，并按现有「回复朗读」设置尝试朗读。'
-                            : voiceReady.canRecord
-                              ? '可以对麦克风说话，也可以打字；回复会显示在气泡里。「回复朗读」关闭时不会出声。'
-                              : '官方语音输入未就绪时仍可打字通话；回复会显示在气泡里。'}
+                          : !voiceReady.canRecord
+                            ? '官方语音输入未就绪时仍可打字通话；回复会显示在气泡里。'
+                            : !callListeningEnabled
+                              ? '自动监听已暂停；点麦克风可继续。仍可打字通话。'
+                              : pet?.voiceOutputEnabled
+                                ? '接通后自动听着：直接说，停一下就会发送；回复读完自动继续听，不用每轮按麦克风。'
+                                : '接通后自动听着：直接说，停一下就会发送；「回复朗读」关闭时只显示气泡，然后自动继续听。'}
                       </p>
                       {readingPhase !== 'idle' && (
                         <div className="voice-bar is-reading" role="status" aria-live="polite">
