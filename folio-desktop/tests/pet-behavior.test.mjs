@@ -9,7 +9,10 @@ import {
   callElapsedSeconds,
   callStatusText,
   connectCallSession,
+  createCallVoiceGate,
+  describeCallActivity,
   hangUpCallSession,
+  shouldAutoListenCall,
   startCallSession,
 } from '../src/dafeiyu/petCall.js'
 import {
@@ -26,6 +29,7 @@ import {
   writeAwakeNightKey,
 } from '../src/dafeiyu/petSleep.js'
 import {
+  MAX_REPLY_CHARS,
   SPEECH_BUBBLE_TTL_MS,
   asyncResultDisposition,
   createVisibleEffectQueue,
@@ -33,6 +37,7 @@ import {
   greetingAlreadyShown,
   localGreetingPeriod,
   localTimeLabel,
+  limitReply,
   markGreetingShown,
   speechBubbleShouldClose,
 } from '../src/dafeiyu/petUi.js'
@@ -73,6 +78,64 @@ test('call session dials, connects once, and hangup invalidates stale attempts',
   assert.equal(hungUp.attempt, 2)
   assert.equal(hungUp.preCall, null)
   assert.equal(connectCallSession(hungUp, 1, 5000), hungUp)
+})
+
+test('hands-free call finishes a spoken turn after enough voice and a silent pause', () => {
+  const gate = createCallVoiceGate({ threshold: 0.02, minVoiceMs: 120, silenceMs: 800 })
+  assert.equal(gate.push(0.001, 0), 'silent')
+  assert.equal(gate.push(0.03, 60), 'silent')
+  assert.equal(gate.push(0.03, 120), 'silent')
+  assert.equal(gate.push(0.03, 180), 'speech-start')
+  assert.equal(gate.hasSpeech(), true)
+  assert.equal(gate.push(0.03, 240), 'speech')
+  assert.equal(gate.push(0.001, 300), 'speech')
+  assert.equal(gate.push(0.001, 1080), 'utterance-end')
+  assert.equal(gate.hasSpeech(), true)
+  assert.equal(gate.push(0.03, 1140), 'finished')
+  assert.equal(gate.push(0.03, 1800), 'finished')
+  gate.reset()
+  assert.equal(gate.hasSpeech(), false)
+  assert.equal(gate.push(0.03, 0), 'silent')
+  assert.equal(gate.push(0.03, 120), 'speech-start')
+
+  const quiet = createCallVoiceGate({ threshold: 0.02 })
+  for (let time = 0; time < 3000; time += 60) assert.equal(quiet.push(0.005, time), 'silent')
+  assert.equal(quiet.hasSpeech(), false)
+  assert.equal(quiet.push(Number.NaN, 3060), 'silent')
+})
+
+test('auto listening only opens when connected, idle, visible, ready, and not paused', () => {
+  const ready = {
+    phase: CALL_CONNECTED,
+    sending: false,
+    voicePhase: 'idle',
+    readingPhase: 'idle',
+    listeningEnabled: true,
+    pageVisible: true,
+    canRecord: true,
+  }
+  assert.equal(shouldAutoListenCall(ready), true)
+  for (const [key, value] of [
+    ['phase', CALL_DIALING],
+    ['sending', true],
+    ['voicePhase', 'recording'],
+    ['voicePhase', 'transcribing'],
+    ['readingPhase', 'preparing'],
+    ['readingPhase', 'playing'],
+    ['listeningEnabled', false],
+    ['pageVisible', false],
+    ['canRecord', false],
+  ]) {
+    assert.equal(shouldAutoListenCall({ ...ready, [key]: value }), false, `${key}=${value}`)
+  }
+  assert.match(describeCallActivity(ready), /正在准备听/)
+  assert.match(describeCallActivity({ ...ready, voicePhase: 'recording' }), /正在听你说/)
+  assert.match(describeCallActivity({ ...ready, phase: CALL_DIALING }), /正在接通/)
+  assert.match(describeCallActivity({ ...ready, voicePhase: 'transcribing' }), /正在想/)
+  assert.match(describeCallActivity({ ...ready, readingPhase: 'playing' }), /正在说/)
+  assert.match(describeCallActivity({ ...ready, listeningEnabled: false }), /已暂停/)
+  assert.match(describeCallActivity({ ...ready, pageVisible: false }), /窗口隐藏/)
+  assert.match(describeCallActivity({ ...ready, canRecord: false }), /未就绪/)
 })
 
 test('window hit region covers only silhouette spans and visible controls', () => {
@@ -148,8 +211,16 @@ test('speech bubbles expire after 10 seconds and greeting is bounded to once per
   const evening = new Date(2026, 11, 27, 21, 19, 0)
   assert.equal(localGreetingPeriod(evening), '晚上')
   assert.match(localTimeLabel(evening), /晚上 21:19/)
-  assert.match(fallbackGreeting('大肥鱼', evening), /大肥鱼/)
-  assert.match(fallbackGreeting('大肥鱼', evening), /鲸鲸~/)
+  const greeting = fallbackGreeting('大肥鱼', evening)
+  assert.match(greeting, /大肥鱼/)
+  assert.match(greeting, /鲸鲸~/)
+  assert.match(greeting, /本鱼是大肥鱼/)
+  assert.ok([...greeting].length <= MAX_REPLY_CHARS)
+  assert.equal(MAX_REPLY_CHARS, 20)
+  const longGreeting = fallbackGreeting('超长名字'.repeat(6), evening)
+  assert.ok([...longGreeting].length <= MAX_REPLY_CHARS)
+  assert.equal(limitReply('🐟'.repeat(25)), '🐟'.repeat(20))
+  assert.equal(limitReply('  短句。  '), '短句。')
   const store = new Map()
   const storage = { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) }
   assert.equal(greetingAlreadyShown(storage, evening), false)

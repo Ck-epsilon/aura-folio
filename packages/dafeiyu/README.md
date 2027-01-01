@@ -12,8 +12,8 @@ Folio 大肥鱼桌宠的内部通道，只接受 Folio 自启 Host 注入的随�
 - `POST /auraf-dafeiyu/speech`：把桌宠录好的 WAV 交给 DSH 官方
   `speechController.transcribe()`，复用官方 `speechToText` provider。本包不调用
   聊天模型、不写 Session/附件，也不把录音或转写写入桌面记忆；普通聊天里结果交给
-  桌宠放进可编辑草稿，用户按发送后才进入桌宠自己的对话历史；应用内通话里，录音
-  结束后的转写会作为当前通话消息发送。
+  桌宠放进可编辑草稿，用户按发送后才进入桌宠自己的对话历史；应用内通话里，桌宠
+  接通后自动监听，静音收句后的转写会作为当前通话消息发送，不需要逐轮点录音。
 - `GET /auraf-dafeiyu/speech-output`：只读列出 DSH 官方 `ctx.textToSpeech` 的
   provider 就绪情况，供桌宠“回复朗读”显示；没有官方朗读插件或未选 provider 时
   返回 `{available:false, reason}`，不影响文字聊天。

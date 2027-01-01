@@ -1,5 +1,12 @@
 export const SPEECH_BUBBLE_TTL_MS = 10_000
 export const GREETING_STORAGE_PREFIX = 'dafeiyu.greeted.'
+export const MAX_REPLY_CHARS = 20
+
+// Mirrors the Rust hard cap. Code points are counted the same way as the
+// composer's counter; whitespace trimmed after clipping cannot raise the count.
+export function limitReply(value) {
+  return [...String(value).trim()].slice(0, MAX_REPLY_CHARS).join('').trimEnd()
+}
 
 export function speechBubbleShouldClose(openedAt, now) {
   return openedAt > 0 && now - openedAt >= SPEECH_BUBBLE_TTL_MS
@@ -52,7 +59,7 @@ export function localTimeLabel(date) {
 
 export function fallbackGreeting(name, date) {
   const period = localGreetingPeriod(date)
-  return `${period}好呀，鲸鲸~ 我是${name}，今天也在桌边陪你。`
+  return limitReply(`${period}好呀，鲸鲸~ 本鱼是${name}`)
 }
 
 function localDateKey(date) {
