@@ -36,20 +36,45 @@ test('overlay timings and rendering fallbacks match the startup contract', () =>
   assert.match(splash, /draw2d\(/);
   assert.match(splash, /prefers-reduced-motion: reduce/);
   assert.match(splash, /Math\.sin\(/);
-  // The black hole is the supplied reference frame used as a 1:1 texture.
+  // The WebGL2 path renders the adapted HinaAyanami shader at any DPR; the PNG
+  // is only the Canvas2D fallback.
   assert.match(splash, /import gargantuaUrl from '\.\/assets\/gargantua\.png'/);
-  assert.match(splash, /const GARGANTUA_HEIGHT_CSS = 96;/);
+  assert.match(splash, /import \{[\s\S]*?GARGANTUA_FRAGMENT_SHADER[\s\S]*?\} from '\.\/gargantua\.js'/);
   assert.match(splash, /gargantuaImage/);
-  assert.match(splash, /texImage2D/);
+  assert.match(splash, /drawImage\(gargantuaImage/);
   assert.match(splash, /GARGANTUA_FRAGMENT_SHADER/);
+  assert.doesNotMatch(splash, /texImage2D|createTexture|uTexture/);
   assert.doesNotMatch(splash, /uRing|float hash\(vec2 p\)/);
-  // The reference's space backdrop is gone in the asset itself; the renderer
-  // must not paint a rectangular plate or a UV edge fade around the hole.
+  // The shader's own alpha is the silhouette: no rectangular plate or edge fade.
   assert.doesNotMatch(splash, /destination-in/);
   assert.doesNotMatch(splash, /float edge = smoothstep/);
   assert.ok(existsSync(path.join(root, 'src', 'assets', 'gargantua.png')));
-  assert.ok(existsSync(path.join(root, 'src', 'assets', 'gargantua-source.png')));
-  assert.ok(existsSync(path.join(root, 'scripts', 'gargantua-cutout.mjs')));
+  assert.ok(existsSync(path.join(root, 'scripts', 'gargantua-render.mjs')));
+  assert.ok(existsSync(path.join(root, 'THIRD_PARTY_NOTICES.md')));
+
+  const shader = read('src', 'gargantua.js');
+  assert.match(shader, /HinaAyanami\/gargantua-webgl/);
+  assert.match(shader, /Copyright \(c\) 2026 HinaAyanami/);
+  assert.match(shader, /export const GARGANTUA_HEIGHT_CSS = 96;/);
+  assert.match(shader, /export const GARGANTUA_ASPECT = 3\.0;/);
+  assert.match(shader, /#version 300 es/);
+  assert.match(shader, /float hash13\(vec3 p3\)/);
+  assert.match(shader, /uTime/);
+  // The star field is gone; the sky stays transparent.
+  assert.doesNotMatch(shader, /starLayer\(|uStarBright|uDiskOn|sampler2D/);
+  const notice = read('THIRD_PARTY_NOTICES.md');
+  assert.match(notice, /HinaAyanami\/gargantua-webgl/);
+  assert.match(notice, /MIT License/);
+  assert.match(notice, /Copyright \(c\) 2026 HinaAyanami/);
+  const bundle = JSON.parse(read('src-tauri', 'tauri.conf.json')).bundle;
+  assert.ok(
+    Object.values(bundle.resources || {}).includes('THIRD_PARTY_NOTICES.md'),
+    'the MIT notice ships with the installed app resources',
+  );
+  const renderer = read('scripts', 'gargantua-render.mjs');
+  assert.match(renderer, /from '\.\.\/src\/gargantua\.js'/);
+  assert.match(renderer, /getContext\('webgl2'/);
+  assert.match(renderer, /readPixels/);
   assert.doesNotMatch(splash, /backdrop-filter|html2canvas|set_size\(/);
   // The overlay consumes snapshots and reports its own visual milestones; it
   // must never be able to adjudicate home readiness itself.
@@ -65,7 +90,7 @@ test('overlay timings and rendering fallbacks match the startup contract', () =>
   assert.match(splash, /longtask/);
 });
 
-test('the Gargantua asset keeps only the black hole body with a transparent backdrop', () => {
+test('the Gargantua fallback asset carries the shader emblem with a transparent sky', () => {
   const buffer = readFileSync(path.join(root, 'src', 'assets', 'gargantua.png'));
   assert.equal(buffer.toString('ascii', 1, 4), 'PNG');
   let pos = 8;
@@ -90,10 +115,10 @@ test('the Gargantua asset keeps only the black hole body with a transparent back
       break;
     }
   }
-  assert.equal(width, 1238);
-  assert.equal(height, 646);
+  assert.equal(width, 1152);
+  assert.equal(height, 384);
   assert.equal(bitDepth, 8);
-  assert.equal(colorType, 6, 'the cutout must carry an alpha channel');
+  assert.equal(colorType, 6, 'the fallback must carry an alpha channel');
 
   const channels = 4;
   const stride = width * channels;
@@ -138,11 +163,12 @@ test('the Gargantua asset keeps only the black hole body with a transparent back
     prev = row;
   }
   const total = width * height;
-  // Wide dark space and stars are fully transparent; the hole body is opaque.
-  assert.ok(transparent / total > 0.6, `transparent backdrop ${(transparent / total * 100).toFixed(1)}%`);
-  assert.ok(opaque / total > 0.15, `opaque body ${(opaque / total * 100).toFixed(1)}%`);
-  assert.ok(partial > 0, 'the body edge keeps a soft alpha ramp');
-  // The frame corners belong to the backdrop, not to the hole.
+  // The transparent sky surrounds the emblem; the shadow is opaque and the
+  // emissive disk and lensed arc keep a broad, soft alpha ramp.
+  assert.ok(transparent / total > 0.5, `transparent sky ${(transparent / total * 100).toFixed(1)}%`);
+  assert.ok(opaque / total > 0.12, `opaque body ${(opaque / total * 100).toFixed(1)}%`);
+  assert.ok(partial / total > 0.2, `soft glow ${(partial / total * 100).toFixed(1)}%`);
+  // The frame corners belong to the sky, not to the emblem.
   assert.equal(cornerAlpha.length, 4);
   assert.deepEqual(cornerAlpha, [0, 0, 0, 0]);
 });

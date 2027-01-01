@@ -63,7 +63,8 @@
       "../../packages/tools": "packages/tools",
       "../../launcher/known-good.json": "known-good.json",
       "../../launcher/assets/caddy": "caddy",
-      "../../launcher/assets/cloudflared": "cloudflared"
+      "../../launcher/assets/cloudflared": "cloudflared",
+      "../THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md"
     },
     "shortDescription": "Folio · 官方 DSH 的桌面入口与增强",
     "longDescription": "Folio 启动本机官方 DSH Web Host，并通过官方插件机制加载 Folio 增强。对话、工具、权限、会话与插件仍由官方 Host 负责；不启动独立模型或账本运行时。"
