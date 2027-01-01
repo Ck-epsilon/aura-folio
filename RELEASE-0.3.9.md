@@ -1,6 +1,8 @@
-# 发布记录：Folio Desktop
+# 发布记录：Folio Desktop（0.3.9 归档）
 
-> 项目级固定参数见 [RELEASE_PROFILE.md](RELEASE_PROFILE.md)。本文件只记录当前交付版本；0.3.8 的未发布失败记录归档于 [RELEASE-0.3.8.md](RELEASE-0.3.8.md)。
+> **归档：0.3.9 已发布，待用户更新验收。** 0.3.9 的公开产物、收据与读回记录见下；当前交付版本与发布记录见 [RELEASE.md](RELEASE.md)。0.3.8 的未发布失败记录归档于 [RELEASE-0.3.8.md](RELEASE-0.3.8.md)。
+>
+> 以下为 0.3.9 原始记录，保持不改写。项目级固定参数见 [RELEASE_PROFILE.md](RELEASE_PROFILE.md)。
 
 ## 0.3.9
 
