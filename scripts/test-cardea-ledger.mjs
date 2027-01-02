@@ -5,11 +5,15 @@
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+	appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync,
+} from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-import { createCardeaLedger, loadFxConfig, priceCall, sanitizeText } from '../packages/cardea/lib/ledger.js'
+import {
+	ARCHIVE_DIRECTORY_NAME, WAL_DIRECTORY_NAME, createCardeaLedger, loadFxConfig, priceCall, sanitizeText,
+} from '../packages/cardea/lib/ledger.js'
 import { observeModelStream, resolveCardeaDshHome } from '../packages/cardea/lib/index.js'
 import {
 	DEFAULT_HOLIDAY_URLS, PRICING_PAGE_URL, PRICING_PAGE_URLS, formatCurrency2, loadPricingConfig,
@@ -1161,4 +1165,467 @@ test('Cardea expands ~ in DSH_HOME the same way as the Host path resolver', () =
 	assert.equal(resolveCardeaDshHome('   ', fakeHome), path.resolve(fakeHome, '.dsh'))
 	const explicit = path.join(fakeHome, 'custom')
 	assert.equal(resolveCardeaDshHome(explicit, fakeHome), path.resolve(explicit))
+})
+
+const ONE_DAY = 86_400_000
+const walFilesIn = (dir) => {
+	const walDir = path.join(dir, WAL_DIRECTORY_NAME)
+	if (!existsSync(walDir)) return []
+	return readdirSync(walDir).filter((name) => name.endsWith('.jsonl')).map((name) => path.join(walDir, name))
+}
+const legacySnapshot = ({ calls = {}, process = [], sessions = {} } = {}) => ({
+	schemaVersion: 1,
+	updatedAt: new Date(FIXED_NOW).toISOString(),
+	calls,
+	process,
+	sessions,
+})
+const legacySession = (id, updatedAt = new Date(FIXED_NOW).toISOString()) => ({
+	processedSeq: 10,
+	inheritedEventCount: 0,
+	route: null,
+	turn: 1,
+	step: 1,
+	stepStartedAt: null,
+	requestHeaderTime: null,
+	pendingTools: {},
+	lastCallId: null,
+	lastRequestId: null,
+	latestTurnStatus: 'completed',
+	updatedAt,
+})
+const legacyProcess = ({
+	id, sessionId = 'ses-ret', severity = 'info', epochMs = FIXED_NOW - 1000,
+	stepName = 'llm', model = 'deepseek-flash', action = 'completed', code = null,
+	message = 'ledger fixture', eventSeq = null,
+}) => ({
+	id,
+	sessionId,
+	epochMs,
+	time: new Date(epochMs).toISOString(),
+	provider: 'deepseek-account',
+	model,
+	stepName,
+	action,
+	severity,
+	code,
+	message,
+	context: { eventSeq, eventType: 'fixture' },
+})
+const legacyCall = ({
+	callId, sessionId = 'ses-ret', seq = 1, epochMs = FIXED_NOW - 60_000, status = 'succeeded',
+	amountNanos = '2800000',
+}) => ({
+	callId,
+	sessionId,
+	seq,
+	eventType: 'assistant/message',
+	epochMs,
+	time: new Date(epochMs).toISOString(),
+	provider: 'deepseek-account',
+	model: 'deepseek-flash',
+	purpose: null,
+	requestId: `req-${callId}`,
+	status,
+	finishKind: status === 'succeeded' ? 'stop' : 'error',
+	usage: { inputTokens: 1000, outputTokens: 100, cacheReadTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0, totalTokens: 1100 },
+	durationMs: null,
+	startedAt: epochMs - 100,
+	endedAt: epochMs,
+	billingStatus: 'priced',
+	reason: null,
+	amountNanos,
+	sourceAmountNanos: amountNanos,
+	currency: 'CNY',
+	pricing: { sourceConfigured: true, model: 'deepseek-flash', period: 'offPeak', currency: 'CNY', computedAt: new Date(FIXED_NOW).toISOString() },
+})
+
+test('WAL keeps per-event writes incremental and survives a truncated tail and replay', async (t) => {
+	const dir = temporary(t)
+	const ledger = createFixtureLedger(t, dir, { snapshotIntervalMs: 3_600_000, snapshotMaxOps: 100_000 })
+	await ledger.refreshPrices()
+	const ledgerFile = path.join(dir, 'ledger.json')
+	const initial = readFileSync(ledgerFile)
+	ledger.ingestEvents('ses-wal', [
+		at(0, 'turn/start', '2026-03-02T01:59:59Z', { turn: 1 }),
+		at(1, 'step/start', '2026-03-02T02:00:00Z', { turn: 1, step: 1 }),
+		header(2, '2026-03-02T02:00:00Z'),
+		message(3, '2026-03-02T02:00:01Z', {
+			usage: { inputTokens: 1000, outputTokens: 100, totalTokens: 1100 }, requestId: 'wal-req-1',
+		}),
+	])
+	assert.equal(ledger.summary('ses-wal').totalCalls, 1)
+	assert.deepEqual(readFileSync(ledgerFile), initial, 'session events must be appended to the WAL, not rewrite the snapshot')
+	let files = walFilesIn(dir)
+	assert.equal(files.length, 1)
+	assert.match(path.basename(files[0]), /-g\d+\.jsonl$/)
+	for (let index = 0; index < 30; index += 1) {
+		ledger.recordAuxiliaryCall({
+			sessionId: 'ses-wal', purpose: 'title', provider: 'deepseek-account', model: 'deepseek-flash',
+			startedAt: FIXED_NOW - 5000 + index * 100, endedAt: FIXED_NOW - 4950 + index * 100,
+			usage: { inputTokens: 1000, outputTokens: 100, totalTokens: 1100 },
+			status: 'succeeded', requestId: `wal-aux-${index}`, finishKind: 'stop',
+		})
+	}
+	const before = ledger.summary('ses-wal')
+	assert.equal(before.totalCalls, 31)
+	assert.equal(before.pricedCount, 31)
+	assert.deepEqual(readFileSync(ledgerFile), initial, 'many incremental writes must still leave the snapshot untouched')
+	files = walFilesIn(dir)
+	assert.equal(files.length, 1)
+	const walText = readFileSync(files[0], 'utf8')
+	const walLines = walText.split('\n').filter((line) => line !== '')
+	assert.ok(walLines.length >= 31)
+	for (const line of walLines) {
+		const entry = JSON.parse(line)
+		assert.equal(entry.v, 1)
+		assert.ok(Array.isArray(entry.ops))
+	}
+	assert.equal(walText.includes('SECRET_USER_CONTENT_MUST_NOT_BE_STORED'), false)
+	assert.ok(Buffer.byteLength(walText, 'utf8') < 300_000, 'WAL delta should stay small relative to a full snapshot rewrite')
+
+	// Simulate a crash in the middle of a WAL line, then append a duplicate of
+	// an already-applied complete line. Recovery must ignore both.
+	appendFileSync(files[0], '{"v":1,"w":"broken', 'utf8')
+	const reopened = createFixtureLedger(t, dir, { snapshotIntervalMs: 3_600_000, snapshotMaxOps: 100_000 })
+	const recovered = reopened.summary('ses-wal')
+	assert.equal(recovered.totalCalls, 31)
+	assert.equal(recovered.amountNanos, before.amountNanos)
+	appendFileSync(files[0], `\n${walLines[0]}\n`, 'utf8')
+	const replayed = createFixtureLedger(t, dir, { snapshotIntervalMs: 3_600_000, snapshotMaxOps: 100_000 })
+	const afterReplay = replayed.summary('ses-wal')
+	assert.equal(afterReplay.totalCalls, 31)
+	assert.equal(afterReplay.amountNanos, before.amountNanos)
+	assert.equal(afterReplay.pricedCount, 31)
+})
+
+test('automatic snapshots compact the WAL after snapshotMaxOps', async (t) => {
+	const dir = temporary(t)
+	const ledger = createFixtureLedger(t, dir, { snapshotIntervalMs: 3_600_000, snapshotMaxOps: 1 })
+	await ledger.refreshPrices()
+	const callId = ledger.recordAuxiliaryCall({
+		sessionId: 'ses-auto', purpose: 'title', provider: 'deepseek-account', model: 'deepseek-flash',
+		startedAt: FIXED_NOW - 1000, endedAt: FIXED_NOW - 500,
+		usage: { inputTokens: 1000, outputTokens: 100, totalTokens: 1100 },
+		status: 'succeeded', requestId: 'auto-1', finishKind: 'stop',
+	})
+	assert.equal(walFilesIn(dir).length, 1)
+	await new Promise((resolve) => setTimeout(resolve, 60))
+	const disk = JSON.parse(readFileSync(path.join(dir, 'ledger.json'), 'utf8'))
+	assert.ok(disk.calls[callId], 'automatic snapshot should persist the call')
+	assert.equal(disk.process.some((record) => record.sessionId === 'ses-auto'), true)
+	assert.equal(walFilesIn(dir).length, 0, 'snapshot must drop the WAL lines it contains')
+	assert.equal(ledger.summary('ses-auto').totalCalls, 1)
+	assert.equal('checkpoints' in disk, true)
+})
+
+test('retention archives old calls and process problems while keeping summaries intact', async (t) => {
+	const dir = temporary(t)
+	const process = []
+	for (const sessionId of ['ses-ret', 'ses-ret-2']) {
+		for (let index = 0; index < 60; index += 1) {
+			process.push(legacyProcess({
+				id: `info-${sessionId}-${index}`, sessionId, epochMs: FIXED_NOW - index * 1000, eventSeq: index,
+			}))
+		}
+	}
+	process.push(legacyProcess({
+		id: 'old-error', sessionId: 'ses-ret', severity: 'error', epochMs: FIXED_NOW - 100 * ONE_DAY,
+		stepName: 'tool', code: 'TOOL_FAILED', message: 'old failure',
+	}))
+	process.push(legacyProcess({
+		id: 'old-warn', sessionId: 'ses-ret', severity: 'warn', epochMs: FIXED_NOW - 100 * ONE_DAY + 1,
+		stepName: 'retry', code: 'RETRY', message: 'old retry',
+	}))
+	process.push(legacyProcess({
+		id: 'recent-error', sessionId: 'ses-ret', severity: 'error', epochMs: FIXED_NOW - ONE_DAY,
+		stepName: 'tool', code: 'TOOL_FAILED', message: 'recent failure',
+	}))
+	const oldCall = legacyCall({ callId: 'ses-ret:1', sessionId: 'ses-ret', seq: 1, epochMs: FIXED_NOW - 400 * ONE_DAY })
+	const recentCall = legacyCall({ callId: 'ses-ret:2', sessionId: 'ses-ret', seq: 2, epochMs: FIXED_NOW - ONE_DAY })
+	const original = JSON.stringify(legacySnapshot({
+		calls: { [oldCall.callId]: oldCall, [recentCall.callId]: recentCall },
+		process,
+		sessions: { 'ses-ret': legacySession('ses-ret'), 'ses-ret-2': legacySession('ses-ret-2') },
+	}))
+	writeFileSync(path.join(dir, 'ledger.json'), original, 'utf8')
+	const ledger = createFixtureLedger(t, dir)
+	const backup = path.join(dir, 'ledger.json.pre-retention.bak')
+	assert.equal(existsSync(backup), true)
+	assert.equal(readFileSync(backup, 'utf8'), original)
+	const summary = ledger.summary('ses-ret')
+	assert.equal(summary.totalCalls, 2)
+	assert.equal(summary.pricedCount, 2)
+	assert.equal(summary.amountNanos, '5600000')
+	assert.equal(summary.errorCount, 3)
+	assert.equal(Object.keys(ledger.state.calls).length, 1)
+	assert.equal(Boolean(ledger.state.calls[recentCall.callId]), true)
+	assert.equal(Boolean(ledger.state.calls[oldCall.callId]), false)
+	assert.equal(ledger.state.process.length, 101)
+	assert.equal(ledger.state.process.filter((record) => record.sessionId === 'ses-ret' && record.severity === 'info').length, 50)
+	assert.equal(ledger.state.process.filter((record) => record.sessionId === 'ses-ret-2' && record.severity === 'info').length, 50)
+	assert.equal(ledger.state.process.some((record) => record.id === 'old-error' || record.id === 'old-warn'), false)
+	assert.equal(ledger.state.process.some((record) => record.id === 'recent-error'), true)
+	assert.equal(ledger.filterErrors({ sessionId: 'ses-ret' }).some((record) => record.id === 'old-error'), false)
+	assert.equal(ledger.state.archived.calls['ses-ret'].totalCalls, 1)
+	assert.equal(ledger.state.archived.calls['ses-ret'].amountNanos, '2800000')
+	assert.equal(ledger.state.archived.errors['ses-ret'], 2)
+	const archiveDir = path.join(dir, ARCHIVE_DIRECTORY_NAME)
+	const archiveFiles = readdirSync(archiveDir)
+	const processLines = archiveFiles.filter((name) => name.startsWith('process-'))
+		.flatMap((name) => readFileSync(path.join(archiveDir, name), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line)))
+	const callLines = archiveFiles.filter((name) => name.startsWith('calls-'))
+		.flatMap((name) => readFileSync(path.join(archiveDir, name), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line)))
+	assert.equal(processLines.length, 22)
+	assert.equal(processLines.filter((entry) => entry.reason === 'info-retention').length, 20)
+	assert.equal(processLines.filter((entry) => entry.reason === 'problem-retention').length, 2)
+	assert.equal(callLines.length, 1)
+	assert.equal(callLines[0].record.callId, oldCall.callId)
+	const reopened = createFixtureLedger(t, dir)
+	assert.deepEqual(reopened.summary('ses-ret'), summary)
+	assert.equal(reopened.state.process.length, 101)
+	assert.equal(readdirSync(archiveDir).filter((name) => name.startsWith('process-'))
+		.flatMap((name) => readFileSync(path.join(archiveDir, name), 'utf8').split('\n').filter(Boolean)).length, 22)
+})
+
+test('ledger config reads retention and archive options from cardea.json', (t) => {
+	const dir = temporary(t)
+	writeFileSync(path.join(dir, 'cardea.json'), JSON.stringify({
+		pricing: null,
+		ledger: {
+			snapshotIntervalSeconds: 120,
+			snapshotMaxOps: 7,
+			processInfoPerSession: 12,
+			processProblemRetentionDays: 30,
+			callRetentionDays: 30,
+			idleSessionCleanupDays: 3,
+			archiveDir: 'cold-archive',
+		},
+	}), 'utf8')
+	const process = Array.from({ length: 15 }, (_, index) => legacyProcess({
+		id: `cfg-info-${index}`, sessionId: 'ses-cfg', epochMs: FIXED_NOW - index * 1000,
+	}))
+	writeFileSync(path.join(dir, 'ledger.json'), JSON.stringify(legacySnapshot({
+		process, sessions: { 'ses-cfg': legacySession('ses-cfg') },
+	})), 'utf8')
+	const ledger = createCardeaLedger({ dataDir: dir, configFile: path.join(dir, 'cardea.json'), now: () => FIXED_NOW })
+	assert.equal(ledger.state.process.length, 12)
+	assert.equal(existsSync(path.join(dir, 'cold-archive')), true)
+	assert.equal(existsSync(path.join(dir, ARCHIVE_DIRECTORY_NAME)), false)
+})
+
+test('error queries page deterministic results without rewriting the snapshot', (t) => {
+	const dir = temporary(t)
+	const process = []
+	for (let index = 0; index < 400; index += 1) {
+		process.push(legacyProcess({
+			id: `q-info-${String(index).padStart(4, '0')}`, sessionId: 'ses-query',
+			epochMs: FIXED_NOW - 50_000 - index * 10, eventSeq: index,
+		}))
+	}
+	for (let index = 0; index < 1200; index += 1) {
+		process.push(legacyProcess({
+			id: `q-problem-${String(index).padStart(4, '0')}`, sessionId: 'ses-query',
+			severity: index % 4 === 0 ? 'warn' : 'error',
+			epochMs: FIXED_NOW - 10_000 + index * 3, eventSeq: 1000 + index,
+			stepName: index % 2 === 0 ? 'tool' : 'retry', model: index % 3 === 0 ? 'deepseek-v4-pro' : 'deepseek-flash',
+			code: index % 2 === 0 ? 'TOOL_FAILED' : 'RETRY', message: `problem ${index}`,
+		}))
+	}
+	writeFileSync(path.join(dir, 'ledger.json'), JSON.stringify(legacySnapshot({
+		process, sessions: { 'ses-query': legacySession('ses-query') },
+	})), 'utf8')
+	const ledger = createFixtureLedger(t, dir, { processInfoPerSession: 1000, problemRetentionDays: 3650, callRetentionDays: 3650 })
+	ledger.persist()
+	const ledgerFile = path.join(dir, 'ledger.json')
+	const persisted = readFileSync(ledgerFile)
+	const beforeMtime = statSync(ledgerFile).mtimeMs
+	const all = ledger.filterErrors({ sessionId: 'ses-query' })
+	assert.equal(all.length, 1200)
+	assert.equal(all.every((record) => record.severity === 'warn' || record.severity === 'error'), true)
+	const sorted = [...all].sort((left, right) => (right.epochMs - left.epochMs)
+		|| ((right.context?.eventSeq ?? -1) - (left.context?.eventSeq ?? -1))
+		|| String(right.id).localeCompare(String(left.id)))
+	const page = ledger.queryErrors({ sessionId: 'ses-query' }, { limit: 25, offset: 10 })
+	assert.equal(page.total, 1200)
+	assert.deepEqual(page.items.map((record) => record.id), sorted.slice(10, 35).map((record) => record.id))
+	const tail = ledger.queryErrors({ sessionId: 'ses-query' }, { limit: 50, offset: 1180 })
+	assert.equal(tail.items.length, 20)
+	assert.deepEqual(tail.items.map((record) => record.id), sorted.slice(1180).map((record) => record.id))
+	assert.equal(ledger.queryErrors({ sessionId: 'ses-query', severity: 'info' }, { limit: 5 }).total, 400)
+	assert.equal(ledger.queryErrors({ sessionId: 'ses-query', severity: 'all' }, { limit: 5 }).total, 1600)
+	assert.equal(ledger.queryErrors({ sessionId: 'ses-query', step: 'tool' }, { limit: 5 }).total, 600)
+	assert.equal(ledger.queryErrors({ sessionId: 'ses-query', model: 'deepseek-v4-pro' }, { limit: 5 }).total, 400)
+	ledger.summary('ses-query')
+	ledger.errorsCsv({ sessionId: 'ses-query', severity: 'error', step: 'tool' })
+	assert.deepEqual(readFileSync(ledgerFile), persisted)
+	assert.equal(statSync(ledgerFile).mtimeMs, beforeMtime)
+})
+
+test('two Hosts converge through WAL tails and rotating snapshot segments', async (t) => {
+	const dir = temporary(t)
+	const first = createFixtureLedger(t, dir, { snapshotIntervalMs: 3_600_000, snapshotMaxOps: 100_000 })
+	await first.refreshPrices()
+	const second = createFixtureLedger(t, dir, { snapshotIntervalMs: 3_600_000, snapshotMaxOps: 100_000 })
+	const callInput = (requestId) => ({
+		sessionId: 'ses-hosts', purpose: 'title', provider: 'deepseek-account', model: 'deepseek-flash',
+		startedAt: FIXED_NOW - 2000, endedAt: FIXED_NOW - 1000,
+		usage: { inputTokens: 1000, outputTokens: 100, totalTokens: 1100 },
+		status: 'succeeded', requestId, finishKind: 'stop',
+	})
+	const firstId = first.recordAuxiliaryCall(callInput('host-a-1'))
+	const secondId = second.recordAuxiliaryCall(callInput('host-b-1'))
+	assert.equal(first.summary('ses-hosts').totalCalls, 2)
+	assert.equal(second.summary('ses-hosts').totalCalls, 2)
+	assert.equal(first.summary('ses-hosts').amountNanos, '2800000')
+	assert.equal(second.summary('ses-hosts').amountNanos, '2800000')
+	first.persist()
+	const firstSnapshot = readFileSync(path.join(dir, 'ledger.json'))
+	assert.ok(JSON.parse(firstSnapshot).calls[secondId])
+	const thirdId = second.recordAuxiliaryCall(callInput('host-b-2'))
+	assert.equal(first.summary('ses-hosts').totalCalls, 3, 'the snapshot Host must tail the peer segment that replaced its trimmed WAL')
+	assert.equal(first.state.calls[thirdId]?.callId, thirdId)
+	assert.equal(second.summary('ses-hosts').totalCalls, 3)
+	first.persist()
+	second.summary('ses-hosts')
+	second.persist()
+	const reopened = createFixtureLedger(t, dir, { snapshotIntervalMs: 3_600_000, snapshotMaxOps: 100_000 })
+	const summary = reopened.summary('ses-hosts')
+	assert.equal(summary.totalCalls, 3)
+	assert.equal(summary.pricedCount, 3)
+	assert.equal(summary.amountNanos, '4200000')
+	assert.deepEqual(new Set(Object.keys(reopened.state.calls)), new Set([firstId, secondId, thirdId]))
+	assert.equal(walFilesIn(dir).length, 0)
+})
+
+test('a Host keeps own WAL rows newer than a peer snapshot checkpoint until they are covered', async (t) => {
+	const dir = temporary(t)
+	const options = { snapshotIntervalMs: 3_600_000, snapshotMaxOps: 100_000 }
+	const first = createFixtureLedger(t, dir, options)
+	await first.refreshPrices()
+	const second = createFixtureLedger(t, dir, options)
+	const callInput = (requestId) => ({
+		sessionId: 'ses-stale-checkpoint', purpose: 'title', provider: 'deepseek-account', model: 'deepseek-flash',
+		startedAt: FIXED_NOW - 2000, endedAt: FIXED_NOW - 1000,
+		usage: { inputTokens: 1000, outputTokens: 100, totalTokens: 1100 },
+		status: 'succeeded', requestId, finishKind: 'stop',
+	})
+	second.recordAuxiliaryCall(callInput('b-1'))
+	const b2 = second.recordAuxiliaryCall(callInput('b-2'))
+	first.persist()
+	const snapshotFile = path.join(dir, 'ledger.json')
+	const delayed = JSON.parse(readFileSync(snapshotFile, 'utf8'))
+	const writerKey = Object.keys(delayed.checkpoints.includedThrough).find((key) => delayed.checkpoints.includedThrough[key] >= 2)
+	assert.ok(writerKey, 'snapshot should record the second Host writer')
+	// Model an external snapshot written while this Host already had b-2 in its
+	// WAL: the snapshot contains only through seq 1 and does not contain b-2.
+	delayed.checkpoints.includedThrough[writerKey] = 1
+	delete delayed.calls[b2]
+	delayed.process = delayed.process.filter((record) => record.id !== `${b2}:process`)
+	writeFileSync(snapshotFile, JSON.stringify(delayed), 'utf8')
+	assert.equal(second.summary('ses-stale-checkpoint').totalCalls, 2)
+	assert.ok(walFilesIn(dir).some((file) => readFileSync(file, 'utf8').includes(b2)),
+		'a replayed own WAL row newer than the snapshot checkpoint must not be trimmed')
+	second.recordAuxiliaryCall(callInput('b-3'))
+	assert.equal(first.summary('ses-stale-checkpoint').totalCalls, 3)
+	first.persist()
+	const reopened = createFixtureLedger(t, dir, options)
+	const summary = reopened.summary('ses-stale-checkpoint')
+	assert.equal(summary.totalCalls, 3)
+	assert.equal(summary.pricedCount, 3)
+})
+
+test('a fresh peer reprices pending calls received through another Host WAL', async (t) => {
+	const dir = temporary(t)
+	const options = { snapshotIntervalMs: 3_600_000, snapshotMaxOps: 100_000 }
+	const fresh = createFixtureLedger(t, dir, options)
+	await fresh.refreshPrices()
+	const peer = createFixtureLedger(t, dir, options)
+	peer.summary('ses-cross-pending')
+	const stale = createFixtureLedger(t, dir, {
+		...options,
+		now: () => FIXED_NOW + 40 * 86_400_000,
+	})
+	stale.recordAuxiliaryCall({
+		sessionId: 'ses-cross-pending', purpose: 'title', provider: 'deepseek-account', model: 'deepseek-flash',
+		startedAt: FIXED_NOW - 2000, endedAt: FIXED_NOW - 1000,
+		usage: { inputTokens: 1000, outputTokens: 100, totalTokens: 1100 },
+		status: 'succeeded', requestId: 'cross-pending-1', finishKind: 'stop',
+	})
+	const senderSummary = stale.summary('ses-cross-pending')
+	assert.equal(senderSummary.pendingCount, 1, 'the stale sender records its call as pending')
+	const summary = peer.summary('ses-cross-pending')
+	assert.equal(summary.pendingCount, 0)
+	assert.equal(summary.pricedCount, 1, 'a warmed Host with a fresh price book must reprice a peer pending call')
+	assert.equal(summary.amountNanos, '1400000')
+	assert.equal(fresh.summary('ses-cross-pending').pricedCount, 1)
+})
+
+test('maintainPricing refreshes a missing price book even on the first FX initialization', async (t) => {
+	const dir = temporary(t)
+	const configFile = path.join(dir, 'cardea.json')
+	writeFileSync(configFile, JSON.stringify({ pricing: { locale: 'zh-CN', currency: 'CNY' } }))
+	let fetches = 0
+	const fetchImpl = async (url) => {
+		fetches += 1
+		return {
+			ok: true, url: String(url), headers: new Headers(),
+			text: async () => String(url) === PRICING_PAGE_URL ? PRICE_FIXTURE : HOLIDAY_FIXTURE,
+		}
+	}
+	const ledger = createCardeaLedger({
+		dataDir: dir, configFile, fetchImpl, holidayUrls: [HOLIDAY_URL], now: () => FIXED_NOW,
+	})
+	ledger.ingestEvents('ses-startup-refresh', [
+		at(0, 'turn/start', '2026-03-02T02:00:00Z', { turn: 1 }),
+		at(1, 'step/start', '2026-03-02T02:00:00Z', { turn: 1, step: 1 }),
+		header(2, '2026-03-02T02:00:00Z'),
+		message(3, '2026-03-02T02:00:01Z', { usage: { inputTokens: 1000, outputTokens: 100 }, requestId: 'startup-refresh' }),
+	])
+	assert.equal(ledger.summary('ses-startup-refresh').pendingCount, 1)
+	await ledger.maintainPricing()
+	assert.ok(fetches > 0, 'the first maintenance pass must fetch a missing price book')
+	const summary = ledger.summary('ses-startup-refresh')
+	assert.equal(summary.pendingCount, 0)
+	assert.equal(summary.pricedCount, 1)
+	assert.equal(summary.amountNanos, '2800000')
+})
+
+test('automatic snapshots honor snapshotMaxOps while a longer interval timer is pending', async (t) => {
+	const dir = temporary(t)
+	const ledger = createFixtureLedger(t, dir, { snapshotIntervalMs: 3_600_000, snapshotMaxOps: 3 })
+	await ledger.refreshPrices()
+	const callInput = (requestId) => ({
+		sessionId: 'ses-maxops-timer', provider: 'deepseek-account', model: 'deepseek-flash',
+		startedAt: FIXED_NOW - 2000, endedAt: FIXED_NOW - 1000,
+		usage: { inputTokens: 1000, outputTokens: 100 }, status: 'succeeded', requestId, finishKind: 'stop',
+	})
+	ledger.recordAuxiliaryCall(callInput('maxops-1'))
+	ledger.recordAuxiliaryCall(callInput('maxops-2'))
+	assert.equal(walFilesIn(dir).length > 0, true)
+	ledger.recordAuxiliaryCall(callInput('maxops-3'))
+	for (let attempt = 0; attempt < 40 && walFilesIn(dir).length > 0; attempt += 1) {
+		await new Promise((resolve) => setTimeout(resolve, 10))
+	}
+	assert.equal(walFilesIn(dir).length, 0, 'reaching snapshotMaxOps must replace a pending interval timer with an immediate snapshot')
+	const summary = ledger.summary('ses-maxops-timer')
+	assert.equal(summary.totalCalls, 3)
+	assert.equal(summary.pricedCount, 3)
+})
+
+test('automatic snapshots fire on the interval after the last write', async (t) => {
+	const dir = temporary(t)
+	const ledger = createFixtureLedger(t, dir, { snapshotIntervalMs: 1000, snapshotMaxOps: 100_000 })
+	await ledger.refreshPrices()
+	ledger.recordAuxiliaryCall({
+		sessionId: 'ses-interval-timer', provider: 'deepseek-account', model: 'deepseek-flash',
+		startedAt: FIXED_NOW - 2000, endedAt: FIXED_NOW - 1000,
+		usage: { inputTokens: 1000, outputTokens: 100 }, status: 'succeeded', requestId: 'interval-1', finishKind: 'stop',
+	})
+	assert.equal(walFilesIn(dir).length > 0, true)
+	for (let attempt = 0; attempt < 100 && walFilesIn(dir).length > 0; attempt += 1) {
+		await new Promise((resolve) => setTimeout(resolve, 30))
+	}
+	assert.equal(walFilesIn(dir).length, 0, 'a pending WAL should be compacted even when no further write arrives')
+	assert.equal(ledger.summary('ses-interval-timer').totalCalls, 1)
 })

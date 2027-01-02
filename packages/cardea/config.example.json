@@ -8,5 +8,14 @@
     "rates": {},
     "source": "",
     "asOf": ""
+  },
+  "ledger": {
+    "snapshotIntervalSeconds": 60,
+    "snapshotMaxOps": 1000,
+    "processInfoPerSession": 50,
+    "processProblemRetentionDays": 90,
+    "callRetentionDays": 365,
+    "idleSessionCleanupDays": 7,
+    "archiveDir": "archive"
   }
 }
