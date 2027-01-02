@@ -6,7 +6,7 @@
   },
   "private": true,
   "type": "module",
-  "description": "AuraFolio prefill: a light next-turn suggestion above the composer guessed from only the latest user/assistant exchange; requested as soon as the previous turn ends, shown as text only when the composer is empty, sent directly with Tab, no buttons or draft fill.",
+  "description": "AuraFolio prefill: two light next-utterance candidates above the composer that help the user put their next utterance into words from only the previous assistant body, without reading the user's previous message or reading or rewriting the composer draft; requested as soon as the previous turn ends, shown only when the composer is empty, selected with Up/Down, and sent with Tab or the up-arrow button, with no draft fill.",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",

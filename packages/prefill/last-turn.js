@@ -1,20 +1,19 @@
-// Extract only the latest completed user/assistant exchange from DSH's derived
-// messages. Prefill is deliberately scoped to the last turn: no full history,
-// no compaction checkpoint, no workspace notes, no images.
+// Extract only the previous assistant body text from DSH's derived messages.
+// Prefill is deliberately scoped to the last assistant reply of the latest
+// completed exchange: no user message, no full history, no compaction
+// checkpoint, no workspace notes, no images.
 
 import { createHash } from 'node:crypto'
 
 export const PREFILL_LIMITS = Object.freeze({
-  maxUserChars: 3000,
   maxAssistantChars: 6000,
   maxSuggestionChars: 240,
+  maxSuggestions: 2,
 })
 
 const DIALOGUE_SOURCE_KINDS = new Set([
   'user', 'user-question-reply', 'im', 'agent-message', 'team-message', 'goal', 'schedule', 'webhook',
 ])
-const REMINDER_BLOCK = /^<system-reminder(?:\s[^>]*)?>[\s\S]*<\/system-reminder>$/i
-
 function textBlocks(message) {
   const content = Array.isArray(message?.content) ? message.content : []
   const parts = []
@@ -22,18 +21,6 @@ function textBlocks(message) {
     if (block?.type === 'text' && typeof block.text === 'string' && block.text.trim()) {
       parts.push(block.text.trim())
     }
-  }
-  return parts.join('\n')
-}
-
-function userTextBlocks(message) {
-  const content = Array.isArray(message?.content) ? message.content : []
-  const parts = []
-  for (const block of content) {
-    if (block?.type !== 'text' || typeof block.text !== 'string') continue
-    const text = block.text.trim()
-    if (!text || REMINDER_BLOCK.test(text)) continue
-    parts.push(text)
   }
   return parts.join('\n')
 }
@@ -46,27 +33,27 @@ export function clipText(text, maxChars) {
   return `${chars.slice(0, head).join('')}…${chars.slice(-tail).join('')}`
 }
 
-/** Keep the last user/assistant turn only when both sides have visible text. */
-export function extractLastTurn(messages) {
+/** Keep the last completed exchange's assistant body text only. */
+export function extractLastReply(messages) {
   let current = null
   for (const message of Array.isArray(messages) ? messages : []) {
     if (message?.role === 'user') {
       const sourceKind = message.source?.kind
       const dialogue = sourceKind === undefined || DIALOGUE_SOURCE_KINDS.has(sourceKind)
       if (!dialogue) continue
-      current = { userText: userTextBlocks(message), assistantText: '' }
+      current = { assistantText: '' }
     } else if (message?.role === 'assistant' && current) {
       const text = textBlocks(message)
       if (text) current.assistantText = text
     }
   }
-  if (!current || !current.userText || !current.assistantText) return null
+  if (!current || !current.assistantText) return null
   return current
 }
 
-export function turnFingerprint(sessionId, turn) {
+export function turnFingerprint(sessionId, reply) {
   return createHash('sha256')
-    .update(`${sessionId}\u0000${turn.userText}\u0000${turn.assistantText}`)
+    .update(`${sessionId}\u0000${reply.assistantText}`)
     .digest('hex')
     .slice(0, 16)
 }

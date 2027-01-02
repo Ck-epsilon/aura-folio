@@ -1,13 +1,13 @@
 /**
  * AuraFolio prefill — an optional hint row above the composer card.
  *
- * It reads one completed user/assistant exchange through the Host route and
- * shows one model-guessed next utterance as light text. The request starts as
+ * It reads only the previous assistant body text through the Host route and
+ * shows two candidate next utterances as light text. The request starts as
  * soon as a turn finishes, independent of whether the user has already begun
- * typing; the row itself is only visible while the composer is empty and idle.
- * Nothing is read or generated while the Folio setting is off; Tab in the
- * focused empty composer sends the suggestion directly and never leaves it in
- * the draft.
+ * typing; the rows are only visible while the composer is empty and idle.
+ * Nothing is read or generated while the Folio setting is off; Up/Down in the
+ * focused empty composer selects a candidate, and Tab or the up-arrow button
+ * sends the selected candidate directly without leaving it in the draft.
  */
 window.__ModuleLoader__.load({
   id: '@aurafolio/prefill',
@@ -18,8 +18,14 @@ window.__ModuleLoader__.load({
     const SETTINGS_ROUTE = ROUTE + '/settings'
 
     const CSS = `
-.auraf-prefill { box-sizing:border-box; width:calc(100% - var(--dsh-composer-side-clearance, 16px) - var(--dsh-composer-side-clearance, 16px)); max-width:var(--dsh-composer-card-max-width, 912px); margin:0 auto; padding:0 14px; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; min-width:0; }
-.auraf-prefill-text { flex:1 1 auto; min-width:0; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; overflow:hidden; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; overflow-wrap:anywhere; }
+.auraf-prefill { box-sizing:border-box; display:flex; align-items:flex-start; gap:8px; width:calc(100% - var(--dsh-composer-side-clearance, 16px) - var(--dsh-composer-side-clearance, 16px)); max-width:var(--dsh-composer-card-max-width, 912px); margin:0 auto; padding:0 14px; color:var(--dsw-alias-label-secondary); font-size:12px; line-height:18px; min-width:0; }
+.auraf-prefill-list { flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:2px; }
+.auraf-prefill-item { appearance:none; display:block; width:100%; margin:0; padding:1px 6px; border:0; border-left:2px solid transparent; border-radius:4px; background:transparent; color:var(--dsw-alias-label-secondary); font:inherit; font-size:12px; line-height:18px; text-align:left; overflow-wrap:anywhere; cursor:pointer; }
+.auraf-prefill-item[data-selected="true"] { border-left-color:var(--dsw-alias-label-primary); background:var(--dsw-alias-bg-layer-1, transparent); color:var(--dsw-alias-label-primary); }
+.auraf-prefill-item:hover { color:var(--dsw-alias-label-primary); }
+.auraf-prefill-item:focus-visible, .auraf-prefill-send:focus-visible { outline:2px solid var(--dsw-alias-brand-primary); outline-offset:2px; }
+.auraf-prefill-send { appearance:none; flex:0 0 auto; width:24px; height:24px; padding:0; margin-top:1px; border:1px solid var(--dsw-alias-border-l1); border-radius:50%; background:transparent; color:var(--dsw-alias-label-secondary); font:inherit; font-size:13px; line-height:1; cursor:pointer; }
+.auraf-prefill-send:hover { border-color:var(--dsw-alias-label-primary); color:var(--dsw-alias-label-primary); }
 @media (max-width: 560px) { .auraf-prefill { padding:0 8px; } }
 `
 
@@ -48,11 +54,14 @@ window.__ModuleLoader__.load({
         throw new Error(detail || `本地服务返回 ${response.status}`)
       }
       const value = await response.json()
-      const suggestion = typeof value?.suggestion === 'string' && value.suggestion.trim()
-        ? value.suggestion.trim()
-        : null
+      const suggestions = Array.isArray(value?.suggestions)
+        ? value.suggestions
+          .filter((item) => typeof item === 'string' && item.trim())
+          .map((item) => item.trim())
+          .slice(0, 2)
+        : []
       return {
-        suggestion,
+        suggestions: suggestions.length > 0 ? suggestions : null,
         turnKey: typeof value?.turnKey === 'string' ? value.turnKey : null,
       }
     }
@@ -339,7 +348,7 @@ window.__ModuleLoader__.load({
       const enabled = prefsState.prefillEnabled !== false
       const session = typeof useSession === 'function' ? useSession((state) => state || null) : null
       const input = typeof useInput === 'function' ? useInput((state) => state || null) : null
-      const [view, setView] = React.useState({ suggestion: null, turnKey: null, loading: false })
+      const [view, setView] = React.useState({ suggestions: null, turnKey: null, loading: false, selectedIndex: 0 })
       const requestRef = React.useRef({ seq: 0, controller: null, attempted: '' })
       const sendingRef = React.useRef(false)
 
@@ -363,15 +372,15 @@ window.__ModuleLoader__.load({
         request.attempted = ''
         sendingRef.current = false
         setView((current) => (
-          current.suggestion === null && current.turnKey === null && current.loading === false
+          current.suggestions === null && current.turnKey === null && current.loading === false && current.selectedIndex === 0
             ? current
-            : { suggestion: null, turnKey: null, loading: false }
+            : { suggestions: null, turnKey: null, loading: false, selectedIndex: 0 }
         ))
       }, [enabled, sessionId, session?.running, session?.openState, session?.pendingSubmissions?.length])
 
       React.useEffect(() => {
         if (!enabled || !sessionReady) return undefined
-        if (view.suggestion || view.loading) return undefined
+        if (view.suggestions || view.loading) return undefined
         const request = requestRef.current
         if (request.attempted === sessionId) return undefined
         request.attempted = sessionId
@@ -383,14 +392,14 @@ window.__ModuleLoader__.load({
         requestPrefill(sessionId, controller.signal).then((result) => {
           if (seq !== requestRef.current.seq) return
           requestRef.current.controller = null
-          setView({ suggestion: result.suggestion, turnKey: result.turnKey, loading: false })
+          setView({ suggestions: result.suggestions, turnKey: result.turnKey, loading: false, selectedIndex: 0 })
         }).catch(() => {
           if (seq !== requestRef.current.seq || controller.signal.aborted) return
           requestRef.current.controller = null
           setView((current) => ({ ...current, loading: false }))
         })
         return undefined
-      }, [enabled, sessionReady, sessionId, view.suggestion, view.loading])
+      }, [enabled, sessionReady, sessionId, view.suggestions, view.loading])
 
       React.useEffect(() => () => {
         const request = requestRef.current
@@ -402,7 +411,7 @@ window.__ModuleLoader__.load({
       }, [])
 
       function sendSuggestion() {
-        const suggestion = view.suggestion
+        const suggestion = Array.isArray(view.suggestions) ? view.suggestions[view.selectedIndex] : null
         if (!suggestion || !enabled || !sessionReady || !emptyDraft || sendingRef.current) return
         if (!inputActions || typeof inputActions.setDraft !== 'function' || typeof inputActions.submit !== 'function') return
         sendingRef.current = true
@@ -414,25 +423,45 @@ window.__ModuleLoader__.load({
           try { inputActions.setDraft('') } catch {}
           return
         }
-        setView({ suggestion: null, turnKey: null, loading: false })
+        setView({ suggestions: null, turnKey: null, loading: false, selectedIndex: 0 })
       }
 
       React.useEffect(() => {
-        if (!enabled || !sessionReady || !emptyDraft || !view.suggestion || session?.running) return undefined
+        if (!enabled || !sessionReady || !emptyDraft || !Array.isArray(view.suggestions)
+          || view.suggestions.length === 0 || session?.running) return undefined
         const doc = globalThis.document
         if (!doc || typeof doc.addEventListener !== 'function') return undefined
         function onKeyDown(event) {
-          if (event.key !== 'Tab' || event.shiftKey || event.ctrlKey || event.altKey || event.metaKey || event.isComposing) return
+          if (event.ctrlKey || event.altKey || event.metaKey || event.isComposing || event.keyCode === 229) return
           const target = event.target
           if (!target || typeof target.closest !== 'function' || !target.closest('[data-composer-input]')) return
-          event.preventDefault?.()
-          sendSuggestion()
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            if (event.shiftKey || view.suggestions.length < 2) return
+            event.preventDefault?.()
+            // The host composer also listens for ArrowUp to recall its message
+            // history. It still handles that key after preventDefault, so keep
+            // the handled arrow event from reaching the composer at all.
+            event.stopPropagation?.()
+            setView((current) => {
+              if (!Array.isArray(current.suggestions) || current.suggestions.length < 2) return current
+              const delta = event.key === 'ArrowDown' ? 1 : -1
+              const next = Math.min(current.suggestions.length - 1, Math.max(0, current.selectedIndex + delta))
+              return next === current.selectedIndex ? current : { ...current, selectedIndex: next }
+            })
+            return
+          }
+          if (event.key === 'Tab' && !event.shiftKey) {
+            event.preventDefault?.()
+            event.stopPropagation?.()
+            sendSuggestion()
+          }
         }
         doc.addEventListener('keydown', onKeyDown, true)
         return () => { doc.removeEventListener('keydown', onKeyDown, true) }
-      }, [enabled, sessionReady, emptyDraft, view.suggestion, sessionId, session?.running, inputActions])
+      }, [enabled, sessionReady, emptyDraft, view.suggestions, view.selectedIndex, sessionId, session?.running, inputActions])
 
-      if (!enabled || !sessionReady || !emptyDraft || !view.suggestion) return null
+      if (!enabled || !sessionReady || !emptyDraft || !Array.isArray(view.suggestions) || view.suggestions.length === 0) return null
+      const selectedIndex = Math.min(view.selectedIndex, view.suggestions.length - 1)
 
       return h('div', {
         className: 'auraf-prefill',
@@ -441,7 +470,33 @@ window.__ModuleLoader__.load({
         'aria-label': '预填建议',
       },
         h('style', { 'data-auraf-prefill-style': '' }, CSS),
-        h('span', { className: 'auraf-prefill-text' }, view.suggestion),
+        h('div', { className: 'auraf-prefill-list' },
+          view.suggestions.map((suggestion, index) => h('button', {
+            key: index,
+            type: 'button',
+            className: 'auraf-prefill-item',
+            'data-auraf-prefill-item': index,
+            'data-selected': index === selectedIndex ? 'true' : 'false',
+            'aria-pressed': index === selectedIndex,
+            tabIndex: -1,
+            title: '点击选择这条预填建议，按 Tab 发送',
+            onMouseDown: (event) => event.preventDefault?.(),
+            onClick: () => setView((current) => (
+              Array.isArray(current.suggestions) && current.suggestions[index] !== undefined
+                ? { ...current, selectedIndex: index }
+                : current
+            )),
+          }, suggestion))),
+        h('button', {
+          type: 'button',
+          className: 'auraf-prefill-send',
+          'data-auraf-prefill-send': '',
+          'aria-label': '发送选中的预填建议',
+          title: '发送选中的预填建议（Tab）',
+          tabIndex: -1,
+          onMouseDown: (event) => event.preventDefault?.(),
+          onClick: sendSuggestion,
+        }, '↑'),
       )
     }
 

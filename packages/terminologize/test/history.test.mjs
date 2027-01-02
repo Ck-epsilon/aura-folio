@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { HISTORY_LIMITS, collectHistoryTurns, formatHistoryContext, selectRelevantHistory } from '../history.js'
+import { HISTORY_LIMITS, collectHistoryTurns, formatHistoryContext, selectSessionHistory } from '../history.js'
 
 const imageRef = (id, bytes = 100) => ({
   attachmentId: `sha256:${id}`,
@@ -62,8 +62,6 @@ const messages = [
   { role: 'user', content: [{ type: 'text', text: '先继续聊天气吧。' }] },
   { role: 'assistant', content: [{ type: 'text', text: '今天晴。' }] },
 ]
-
-const draft = '请改写：蓝鲸计划的验收标准怎么补充？'
 
 test('history turns exclude system, developer and tool transcript and keep the final assistant text', () => {
   const turns = collectHistoryTurns(messages)
@@ -191,7 +189,7 @@ test('dialogue source kinds outside user are kept and skipped dialogue prompts n
   ])
 })
 
-test('common function words alone do not pull in older unrelated turns', () => {
+test('all visible dialogue turns are kept regardless of topic', () => {
   const raw = [
     { role: 'user', content: [{ type: 'text', text: '我们应该先做测试再上线。' }] },
     { role: 'assistant', content: [{ type: 'text', text: '好。' }] },
@@ -202,30 +200,45 @@ test('common function words alone do not pull in older unrelated turns', () => {
     { role: 'user', content: [{ type: 'text', text: '晚饭吃什么？' }] },
     { role: 'assistant', content: [{ type: 'text', text: '面。' }] },
   ]
-  const zh = selectRelevantHistory(raw, '我们应该怎么改写这个句子？')
-  assert.ok(!zh.some((turn) => turn.userText.includes('先做测试')))
-  const en = selectRelevantHistory(raw, 'Use the form to submit an application.')
-  assert.ok(!en.some((turn) => turn.userText.includes('cache')))
-  assert.deepEqual(zh.map((turn) => turn.index), [2, 3])
-  assert.deepEqual(en.map((turn) => turn.index), [2, 3])
+  const selected = selectSessionHistory(raw, {
+    draft: '请把刚才关于 cache 和 endpoint 的决定整理成说明。',
+  })
+  assert.deepEqual(selected.map((turn) => turn.sourceTurn), [1, 3, 2, 0])
+  assert.deepEqual(selected.map((turn) => turn.sourceTurn).sort(), [0, 1, 2, 3])
+  assert.ok(selected[0].relevance > 0)
+  assert.deepEqual(selected.slice(1).map((turn) => turn.relevance), [0, 0, 0])
+  const again = selectSessionHistory(raw, {
+    draft: '请把刚才关于 cache 和 endpoint 的决定整理成说明。',
+  })
+  assert.deepEqual(
+    again.map((turn) => [turn.sourceTurn, turn.relevance]),
+    selected.map((turn) => [turn.sourceTurn, turn.relevance]),
+  )
+  assert.match(selected.map((turn) => `${turn.userText}${turn.assistantText}`).join('\n'), /先做测试/)
+  assert.match(selected.map((turn) => `${turn.userText}${turn.assistantText}`).join('\n'), /cache/)
 })
 
-test('recent turns are kept while older turns need a meaningful match to the draft', () => {
-  const selected = selectRelevantHistory(messages, draft)
-  assert.deepEqual(selected.map((turn) => turn.index), [0, 2, 3])
+test('the complete conversation body is kept in draft-relevance order with original turn numbers', () => {
+  const draft = '请核对蓝鲸计划的验收标准，并把之前关于历史接入和原始草稿的决定带进改写。'
+  const selected = selectSessionHistory(messages, { draft })
+  assert.deepEqual(selected.map((turn) => turn.sourceTurn), [0, 3, 2, 1])
+  assert.ok(selected[0].relevance > 0)
   assert.match(selected[0].userText, /蓝鲸计划/)
-  assert.ok(!selected.some((turn) => turn.userText.includes('午饭')))
+  assert.ok(selected.some((turn) => turn.userText.includes('午饭')))
   const formatted = formatHistoryContext(selected)
-  assert.match(formatted.text, /\[历史 1 · 用户\]/)
-  assert.match(formatted.text, /\[历史 1 · 助手\]/)
+  assert.match(formatted.text, /\[历史 1 · 原第 1 轮 · 用户\]/)
+  assert.match(formatted.text, /\[历史 1 · 原第 1 轮 · 助手\]/)
+  assert.match(formatted.text, /\[历史 2 · 原第 4 轮 · 用户\]/)
   assert.match(formatted.text, /已确认：蓝鲸计划要参考相关历史/)
-  assert.doesNotMatch(formatted.text, /系统提示|工具结果|午饭/)
-  assert.equal(formatted.messageCount, 6)
+  assert.match(formatted.text, /午饭/)
+  assert.ok(formatted.text.indexOf('蓝鲸计划') < formatted.text.indexOf('午饭'))
+  assert.doesNotMatch(formatted.text, /系统提示|工具结果/)
+  assert.equal(formatted.messageCount, 8)
   assert.equal(formatted.imageCount, 0)
   assert.equal(formatted.text.includes('图片顺序：'), false)
 })
 
-test('history selection enforces turn and character budgets and keeps chronological order', () => {
+test('history selection enforces turn and character budgets by omitting the least relevant turns', () => {
   const turns = [
     { role: 'user', content: [{ type: 'text', text: '旧话题一' }] },
     { role: 'assistant', content: [{ type: 'text', text: '旧回复一' }] },
@@ -234,15 +247,16 @@ test('history selection enforces turn and character budgets and keeps chronologi
     { role: 'user', content: [{ type: 'text', text: '最新话题三' }] },
     { role: 'assistant', content: [{ type: 'text', text: '最新回复三' }] },
   ]
-  const budgeted = selectRelevantHistory(turns, '最新话题三', {
+  const draft = '核对旧话题二'
+  const budgeted = selectSessionHistory(turns, {
+    draft,
     maxTurns: 6,
-    recentTurns: 3,
     maxChars: 300,
     maxMessageChars: 100,
   })
-  assert.deepEqual(budgeted.map((turn) => turn.userText), ['旧话题二', '最新话题三'])
-  const limited = selectRelevantHistory(turns, '最新话题三', { maxTurns: 1, recentTurns: 2 })
-  assert.deepEqual(limited.map((turn) => turn.userText), ['最新话题三'])
+  assert.deepEqual(budgeted.map((turn) => turn.userText), ['旧话题二', '旧话题一'])
+  const limited = selectSessionHistory(turns, { draft, maxTurns: 1, maxMessageChars: 100 })
+  assert.deepEqual(limited.map((turn) => turn.userText), ['旧话题二'])
   const clipped = formatHistoryContext([{
     userText: '用户内容'.repeat(40),
     assistantText: '助手内容'.repeat(80),
@@ -253,24 +267,16 @@ test('history selection enforces turn and character budgets and keeps chronologi
   assert.ok(clipped.text.includes('助手内容'))
 })
 
-test('relevant older turns keep a budget share without taking the recent turn slots', () => {
-  const relevant = Array.from({ length: 4 }, (_, index) => [
-    { role: 'user', content: [{ type: 'text', text: `蓝鲸计划旧决定 ${index}` }] },
-    { role: 'assistant', content: [{ type: 'text', text: `已确认旧决定 ${index}` }] },
-  ]).flat()
-  const recent = [
-    { role: 'user', content: [{ type: 'text', text: '继续处理蓝鲸计划的最新请求' }] },
-    { role: 'assistant', content: [{ type: 'text', text: '收到最新请求' }] },
-    { role: 'user', content: [{ type: 'text', text: '再补充一个蓝鲸计划细节' }] },
-    { role: 'assistant', content: [{ type: 'text', text: '收到补充细节' }] },
+test('formatting keeps the most relevant turn first when another trim is needed', () => {
+  const turns = [
+    { userText: '高相关旧轮次', assistantText: '相关回答', images: [], sourceTurn: 4, index: 4, relevance: 9 },
+    { userText: '低相关新轮次', assistantText: '低相关回答', images: [], sourceTurn: 0, index: 0, relevance: 0 },
   ]
-  const selected = selectRelevantHistory([...relevant, ...recent], '请改写蓝鲸计划的验收标准', {
-    maxTurns: 3,
-    recentTurns: 2,
-  })
-  assert.equal(selected.length, 3)
-  assert.equal(selected.filter((turn) => turn.reason === 'recent').length, 2)
-  assert.equal(selected.filter((turn) => turn.reason === 'relevant').length, 1)
+  const formatted = formatHistoryContext(turns, { maxChars: 80 })
+  assert.match(formatted.text, /\[历史 1 · 原第 5 轮 · 用户\]/)
+  assert.match(formatted.text, /高相关旧轮次/)
+  assert.doesNotMatch(formatted.text, /低相关新轮次/)
+  assert.equal(formatted.messageCount, 2)
 })
 
 test('history images are ordered after draft images and obey count and byte budgets', () => {
@@ -300,6 +306,7 @@ test('history images are ordered after draft images and obey count and byte budg
   assert.equal(history.imageCount, 1)
   assert.deepEqual(history.images[0], { type: 'image', attachment: first })
   assert.match(history.text, /图片顺序：前 1 张是当前草稿的图片/)
+  assert.match(history.text, /按下列历史轮次（已按与草稿的相关性排序）的排列顺序附带/)
   assert.match(history.text, /附带 1 张历史图片：对应本次输入图片顺序的第 2 张/)
   assert.match(history.text, /另有 1 张未附带/)
 })

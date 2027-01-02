@@ -83,7 +83,7 @@ test('tidy rejects text outside, duplicate blocks, missing markers, and inline b
 })
 
 test('tidy rejects a placeholder or an empty body after one protocol retry and never returns a result', async () => {
-  for (const body of ['<整理后的请求草稿>', '<重写后的请求草稿>', '<最终的完整请求>', '']) {
+  for (const body of ['<补全后的完整请求>', '<整理后的请求草稿>', '<重写后的请求草稿>', '<最终的完整请求>', '']) {
     const { events, calls } = await runPipeline((_call, { open, close }) => `${open}\n${body}\n${close}`)
     assert.equal(calls.length, 2)
     assert.equal(calls[1].system, calls[0].system)
@@ -153,7 +153,7 @@ test('old protocol-looking text may be preserved verbatim in a successful tidy r
 })
 
 test('a marked-up refusal is rejected instead of being written back', async () => {
-  const { events, calls } = await runPipeline((_call, { open, close }) => `${open}\n抱歉，我无法完成这个整理。\n${close}`)
+  const { events, calls } = await runPipeline((_call, { open, close }) => `${open}\n抱歉，我无法完成这次说AI话。\n${close}`)
   assert.equal(calls.length, 1)
   assert.deepEqual(events.map((event) => event.type), ['phase', 'error'])
   assert.match(events.at(-1).message, /拒绝|无法完成/)

@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Tidy",
-    "description": "Opens a dedicated dialog from the composer toolbar that clarifies the current draft (with optional current draft images) within its original goal and scope, previews an editable result, and fills it back into the input without sending. Settings → Tidy configures its own model and reasoning effort."
+    "title": "Speak AI",
+    "description": "Opens a dedicated dialog from the composer toolbar that completes the current draft (with optional current draft images and the current session's complete visible body history as background (every turn is a candidate; Host code orders turns by token relevance to the draft, newer first on ties, and omits the lowest-ranked turns when the context budget is exceeded)) by filling in the prompts the user left unsaid or did not think of within the current task boundary, rewriting it into a request AI can execute more accurately; no new goals or deliverables; previews an editable result and fills it back into the input without sending. Settings → Speak AI configures its own model and reasoning effort."
   }
 }

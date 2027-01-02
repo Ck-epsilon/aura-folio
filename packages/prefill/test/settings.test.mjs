@@ -99,8 +99,10 @@ async function createApp(config, options = {}) {
         const markers = request.system.match(marker)
         assert.equal(markers?.length, 2)
         const [open, close] = markers
-        const suggestion = callIndex === 0 ? '下一步先验证 390px 宽度？' : '再核对设置保存后的模型显示？'
-        const reply = `${open}\n${suggestion}\n${close}`
+        const suggestions = callIndex === 0
+          ? ['下一步先验证 390px 宽度？', '先核对设置保存后的模型显示？']
+          : ['再核对设置保存后的模型显示？', '最后确认推理强度显示？']
+        const reply = `${open}\n${suggestions.join('\n')}\n${close}`
         yield { type: 'text-delta', index: 0, text: reply }
         yield { type: 'finish', reason: { kind: 'stop' } }
       },
@@ -200,7 +202,7 @@ test('saving a prefill model and effort persists it and the next suggestion uses
     restarted = await createApp(app.state.config)
     const suggestion = await restarted.prefill({ sessionId: 'session-a' })
     assert.equal(suggestion.status, 200)
-    assert.equal(suggestion.body.suggestion, '下一步先验证 390px 宽度？')
+    assert.deepEqual(suggestion.body.suggestions, ['下一步先验证 390px 宽度？', '先核对设置保存后的模型显示？'])
     assert.equal(restarted.streamCalls.length, 1)
     assert.equal(restarted.streamCalls[0].provider, 'vision-provider')
     assert.equal(restarted.streamCalls[0].model, 'flash')
@@ -265,30 +267,30 @@ test('a reasoning-only override keeps the shared default route and reaches the p
   }
 })
 
-test('the host cache serves one suggestion per turn; refresh bypasses it and asks for a different suggestion', async () => {
+test('the host cache serves one suggestion pair per turn; refresh bypasses it and asks for a different pair', async () => {
   const app = await createApp({})
   try {
     const first = await app.prefill({ sessionId: 'session-a' })
     assert.equal(first.status, 200)
-    assert.equal(first.body.suggestion, '下一步先验证 390px 宽度？')
+    assert.deepEqual(first.body.suggestions, ['下一步先验证 390px 宽度？', '先核对设置保存后的模型显示？'])
     assert.equal(app.streamCalls.length, 1)
-    assert.ok(!app.streamCalls[0].messages[0].content[0].text.includes('上一次已经给过这条建议'))
+    assert.ok(!app.streamCalls[0].messages[0].content[0].text.includes('上一次已经给过这两条建议'))
 
     const cached = await app.prefill({ sessionId: 'session-a' })
     assert.equal(cached.status, 200)
-    assert.equal(cached.body.suggestion, first.body.suggestion)
+    assert.deepEqual(cached.body.suggestions, first.body.suggestions)
     assert.equal(cached.body.turnKey, first.body.turnKey)
     assert.equal(app.streamCalls.length, 1)
 
     const refreshed = await app.prefill({ sessionId: 'session-a', refresh: true })
     assert.equal(refreshed.status, 200)
-    assert.equal(refreshed.body.suggestion, '再核对设置保存后的模型显示？')
+    assert.deepEqual(refreshed.body.suggestions, ['再核对设置保存后的模型显示？', '最后确认推理强度显示？'])
     assert.equal(refreshed.body.turnKey, first.body.turnKey)
     assert.equal(app.streamCalls.length, 2)
     const refreshText = app.streamCalls[1].messages[0].content[0].text
-    assert.match(refreshText, /上一次已经给过这条建议/)
+    assert.match(refreshText, /上一次已经给过这两条建议/)
     assert.match(refreshText, /下一步先验证 390px 宽度？/)
-    assert.match(refreshText, /请输出一条与上一次不同的建议/)
+    assert.match(refreshText, /请输出两条与上一次不同的建议/)
   } finally {
     app.close()
   }
