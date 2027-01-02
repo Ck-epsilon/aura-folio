@@ -23,7 +23,7 @@
   - `launcher/known-good.json` 的桌面版本说明、根 `README.md` 与 `folio-desktop/README.md` 的当前版本文档、`folio-desktop/RELEASE-<version>.md`、本版 `RELEASE.md`
 - 下一版本规则：用户明确给出 `<version>` 时按该版本；否则从当前 main 六个版本声明与公开 `latest.json` 的 `version` 取较大者，只把 `PATCH` 加一；若存在非 PATCH 需求、目标版本 tag/资产已存在，或公开 feed 不是可读的正式清单，则停下请用户给出新版本与发布范围。
 - 正式 tag 规则：轻量标签 `folio-desktop-vX.Y.Z`，指向包含版本元数据、发布说明、`RELEASE_PROFILE.md` 和本版初始 `RELEASE.md` 登记的 `main` 提交；只推一次，不得移动、删除或重写旧标签。固定的 `folio-desktop-feed` 是更新 Release 标签，不是版本 tag。
-- 已保留的失败历史标签：`folio-desktop-v0.3.8` → `0511c4be1f8828d51b4cba2f785ea8a80c8e2042` 是 0.3.8 未发布 V1 失败（测试同步竞态）的记录，不是发布基线、更新来源或回滚点；不得移动、删除或在它上面发布。回滚点为上一公开版本 **0.3.10**。
+- 已保留的失败历史标签：`folio-desktop-v0.3.8` → `0511c4be1f8828d51b4cba2f785ea8a80c8e2042` 是 0.3.8 未发布 V1 失败（测试同步竞态）的记录，不是发布基线、更新来源或回滚点；不得移动、删除或在它上面发布。回滚点为上一公开版本 **0.3.11**。
 - 已发布版本的查询方式：`git ls-remote --tags origin 'refs/tags/folio-desktop-v*'`；`gh release view folio-desktop-feed --json assets,publishedAt`；公开 `latest.json` / `release-receipt.json`。
 
 ## 全量验证
@@ -51,14 +51,14 @@
 - 是否一次调用完成构建 → 签名 → 发布（是 / 否；若不是，写清各步骤及它们是同一次发布还是多个独立入口）：否。tag push 入口只做全量验证、签名构建和 artifact；手动 `publish=true` dispatch 是第二个独立入口，再做一次全量验证/签名构建并发布。按本项目预算，二者各消耗一次 V，因此发布前必须确认 V1/V2 预算并预先登记。
 - 正式构建次数：不限；每次发出前都要先完成构建前检查并把本轮 V 行（若自动跑全量）和正式构建行写进 `RELEASE.md`。
 - 构建、签名需要的运行环境或服务（只写变量/secret 名称或环境说明，不写值）：GitHub Actions `windows-latest`、Node 24、pnpm 11.22.0、Rust stable、Caddy/cloudflared 固定下载、repository secret `FOLIO_DESKTOP_SIGNING_PRIVATE_KEY`（由独立 Tauri signer 使用）；公钥内嵌在 `folio-desktop/src-tauri/tauri.conf.json`。更新签名是 Tauri updater minisign，不是 Windows Authenticode。
-- 产物列表及路径：公开更新 Release `folio-desktop-feed` 上新增 `Folio_0.3.11_x64-setup.exe`、`Folio_0.3.11_x64-setup.exe.sig`，并更新 `latest.json`、`SHA256SUMS.txt`、`release-receipt.json`；既有旧版安装器/签名保留在同一个 Release 下。每个验证 run 的 `desktop` job 还会上传 Actions artifact `folio-desktop-<run_id>`，只用于读回/验收，不等同公开发布。
+- 产物列表及路径：公开更新 Release `folio-desktop-feed` 上新增 `Folio_0.3.12_x64-setup.exe`、`Folio_0.3.12_x64-setup.exe.sig`，并更新 `latest.json`、`SHA256SUMS.txt`、`release-receipt.json`；既有旧版安装器/签名保留在同一个 Release 下。每个验证 run 的 `desktop` job 还会上传 Actions artifact `folio-desktop-<run_id>`，只用于读回/验收，不等同公开发布。
 - 更新源 / 更新清单及地址：`https://github.com/Ck-epsilon/aura-folio/releases/tag/folio-desktop-feed`；应用内 updater 读取 `https://github.com/Ck-epsilon/aura-folio/releases/download/folio-desktop-feed/latest.json`。仓库内 `folio-desktop/src-tauri/tauri.conf.json` 与 `folio-desktop/src-tauri/src/updater.rs` 指向同一地址。
 - 发布后读回核验步骤：
   1. `gh run view <run-id>` / Actions 日志确认 `desktop` job 与 `publish` job 全部成功，`headSha` 为正式 tag 提交；核对版本、测试与装配步骤。
-  2. `gh release view folio-desktop-feed --repo Ck-epsilon/aura-folio` 确认 `Folio_0.3.11_x64-setup.exe`、对应 `.sig` 存在，`latest.json` 的 `version` 为 `0.3.11`，`release-receipt.json.sourceCommit` 为正式 tag 提交。
-  3. 将公开 assets 下载到隔离目录（保留旧版资产），用 `node folio-desktop/scripts/verify-release.mjs --directory <目录> --version 0.3.11` 校验哈希、版本、签名与清单；独立核对安装器 SHA-256 与 `release-receipt.json`、`SHA256SUMS.txt` 一致，不能把旧版资产或本地测试签名当新证据。
+  2. `gh release view folio-desktop-feed --repo Ck-epsilon/aura-folio` 确认 `Folio_0.3.12_x64-setup.exe`、对应 `.sig` 存在，`latest.json` 的 `version` 为 `0.3.12`，`release-receipt.json.sourceCommit` 为正式 tag 提交。
+  3. 将公开 assets 下载到隔离目录（保留旧版资产），用 `node folio-desktop/scripts/verify-release.mjs --directory <目录> --version 0.3.12` 校验哈希、版本、签名与清单；独立核对安装器 SHA-256 与 `release-receipt.json`、`SHA256SUMS.txt` 一致，不能把旧版资产或本地测试签名当新证据。
   4. 读回公开 `latest.json` 的 URL/signature/version 与 `.sig` 字节一致，确认未覆盖/移动旧 release 与旧 tag；记录结果到 `RELEASE.md`。
-- 用户入口的更新验收方式：普通已安装用户从托盘“检查更新…”接收并确认更新，或从公开 Release 手动下载签名安装器；本机当前运行已发布的 0.3.10，本次发布不自动升级本机；用户另行明确授权本机升级时，须先制作新的静止快照并在升级后完成安装包/实启/数据读回验收。未完成用户验收前只写“已发布，待用户更新验收”。
+- 用户入口的更新验收方式：普通已安装用户从托盘“检查更新…”接收并确认更新，或从公开 Release 手动下载签名安装器；本机当前运行已发布的 0.3.11，本次发布不自动升级本机；用户另行明确授权本机升级时，须先制作新的静止快照并在升级后完成安装包/实启/数据读回验收。未完成用户验收前只写“已发布，待用户更新验收”。
 
 ## “进行发布”的授权范围
 
@@ -68,6 +68,6 @@
 
 ## 回滚
 
-- 上一版可用的产物 / 版本 / tag：上一公开版本 **0.3.10**（tag `folio-desktop-v0.3.10` 指向 `1277274bdd39e5a65a315817a7d477ffa03c7fae`；`release-receipt.json` 记录 `sourceCommit` `1277274bdd39e5a65a315817a7d477ffa03c7fae`，安装器 `Folio_0.3.10_x64-setup.exe` 37,252,021 bytes，SHA-256 `6d0e6a26c0b934a3528e4a5c55486710a9e3077b4c23687c3cbda5a110b3adc9`，仍在 `folio-desktop-feed` Release）。
-- 回滚步骤：保留 0.3.11 Release、tag 与历史收据不重写；需要回退时使用保留的 0.3.10 签名安装器重装并核对版本/哈希/收据；是否把公开 `latest.json` 回退到 0.3.10 是额外发布决定，需再次确认。生产机的本轮回滚使用新做的静止快照恢复旧 Folio 安装目录、DSH 配置/用户会话、DSH 包与 shim、注册表和 junction，再启动旧版验证；不能只回滚安装包而留下新 DSH 数据。
-- 是否已在隔离环境验证过回滚：0.3.11 尚未验证；此前 0.3.6→0.3.7 的本机回滚演练是历史证据，不能替代 0.3.11 的新静止快照和三数据域回滚验收。
+- 上一版可用的产物 / 版本 / tag：上一公开版本 **0.3.11**（tag `folio-desktop-v0.3.11` 指向 `794760a6c91f3e47e60c131fb730cc53a26be51b`；`release-receipt.json` 记录 `sourceCommit` `794760a6c91f3e47e60c131fb730cc53a26be51b`，安装器 `Folio_0.3.11_x64-setup.exe` 37,357,790 bytes，SHA-256 `0db4cfbce1d625c9872b40d100549e98475b89612a39b64e395ec182ee7290ca`，仍在 `folio-desktop-feed` Release）。
+- 回滚步骤：保留 0.3.12 Release、tag 与历史收据不重写；需要回退时使用保留的 0.3.11 签名安装器重装并核对版本/哈希/收据；是否把公开 `latest.json` 回退到 0.3.11 是额外发布决定，需再次确认。生产机的本轮回滚使用新做的静止快照恢复旧 Folio 安装目录、DSH 配置/用户会话、DSH 包与 shim、注册表和 junction，再启动旧版验证；不能只回滚安装包而留下新 DSH 数据。
+- 是否已在隔离环境验证过回滚：0.3.12 尚未验证；此前 0.3.6→0.3.7 的本机回滚演练是历史证据，不能替代 0.3.12 的新静止快照和三数据域回滚验收。

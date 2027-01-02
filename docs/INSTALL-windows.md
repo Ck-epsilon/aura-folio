@@ -1,6 +1,6 @@
-# Windows 安装、更新与卸载（Folio Desktop 0.3.11）
+# Windows 安装、更新与卸载（Folio Desktop 0.3.12）
 
-本文适用于 **Folio Desktop 0.3.11**：`folio-desktop` 中的 Tauri 2 Windows x64 应用（产品名 **Folio**，应用标识 `dev.aurafolio.folio`）。它是官方 DeepSeek Harness（DSH）Web Host 的桌面入口，不是独立的聊天、任务或模型运行时。外观、与原版 DSH 的区别和安装价值见[项目 README](../README.md)；使用时各功能的边界见[桌面说明](../folio-desktop/README.md)；本版变更与验证范围见 [0.3.11 发布说明](../folio-desktop/RELEASE-0.3.11.md) 和[代码签名政策](CODE_SIGNING_POLICY.md)。公开版本与资产以 [folio-desktop-feed](https://github.com/Ck-epsilon/aura-folio/releases/tag/folio-desktop-feed) 及对应的 GitHub Actions 记录为准；0.3.10 及更早的发布记录见各自发布说明。
+本文适用于 **Folio Desktop 0.3.12**：`folio-desktop` 中的 Tauri 2 Windows x64 应用（产品名 **Folio**，应用标识 `dev.aurafolio.folio`）。它是官方 DeepSeek Harness（DSH）Web Host 的桌面入口，不是独立的聊天、任务或模型运行时。外观、与原版 DSH 的区别和安装价值见[项目 README](../README.md)；使用时各功能的边界见[桌面说明](../folio-desktop/README.md)；本版变更与验证范围见 [0.3.12 发布说明](../folio-desktop/RELEASE-0.3.12.md) 和[代码签名政策](CODE_SIGNING_POLICY.md)。公开版本与资产以 [folio-desktop-feed](https://github.com/Ck-epsilon/aura-folio/releases/tag/folio-desktop-feed) 及对应的 GitHub Actions 记录为准；0.3.11 及更早的发布记录见各自发布说明。
 
 ## 1. 安装前
 
@@ -10,7 +10,7 @@
 
 ## 2. 安装
 
-1. 以[下载说明](DOWNLOAD.md)与公开的 `folio-desktop-feed` Release 为准。当前安装器文件名为 `Folio_0.3.11_x64-setup.exe`，同页有分离 `.sig`、`latest.json`、`SHA256SUMS.txt` 与 `release-receipt.json`。`.sig` 由内置更新器核验，不是 Authenticode 签名，也不是需要单独运行的安装器。
+1. 以[下载说明](DOWNLOAD.md)与公开的 `folio-desktop-feed` Release 为准。当前安装器文件名为 `Folio_0.3.12_x64-setup.exe`，同页有分离 `.sig`、`latest.json`、`SHA256SUMS.txt` 与 `release-receipt.json`。`.sig` 由内置更新器核验，不是 Authenticode 签名，也不是需要单独运行的安装器。
 2. 运行该 NSIS 安装器并按提示完成安装。`installMode` 是 `currentUser`，通常不需要管理员权限；缺少 WebView2 时可能进入上一节的 Microsoft 获取步骤。
 3. 安装后的产品名是 **Folio**，Windows“设置 → 应用”中有卸载项。旧的 `AuraFolio-Setup-*.exe`、`AuraFolio-*.zip`、`aurafolio-feed` 与 `aurafolio-tauri-feed` 是历史分发物，不是当前下载或更新入口。
 
@@ -33,7 +33,7 @@
 - **下载和安装要分别确认。** 发现版本默认聚焦下载，下载后先显示无法按百分比计量的验签阶段；只有用内嵌公钥、密钥身份与版本绑定验证通过，才请求「立即重启并安装」，并默认把焦点放在「稍后」。已接收 100% 不表示已验签或已安装。已知总长时按真实字节显示确定百分比，未知时只显示已接收字节，不估算剩余时间；下载没有取消，忙碌时无操作按钮并忽略关闭。minisign 不是 Authenticode，不消除未知发布者提示。
 - **交接不回滚已开始的 NSIS。** 确认安装后、安装器启动前只停止本次拥有并会恢复的 Host 与远程进程；如果 Windows 根本无法启动安装器，Folio 尝试重启其停掉的 Host。NSIS 一旦开始执行，其失败处理由安装器负责，不能承诺自动回退；保留上一版安装器是有用的手动恢复准备。
 - **官方 DSH 升级先备份。** 无论由低版本自动准备，还是用户在升级 offer 中点击「备份并升级 DSH」，都会先再次确认没有官方 Host 运行且真实 `dsh --version` 仍是先前版本，再把 DSH 持久数据（顶层 `cache`、`logs`、`.tmp`、`tmp` 除外）连同旧程序树和 shim 复制到 `%APPDATA%\dev.aurafolio.folio\backups\dsh-upgrades`，清单记录文件、字节与 SHA-256；备份读回校验通过后才在同一 npm 前缀运行 `npm install --global … @deepseek-ai/dsh@<计划目标版本>`，再以真实 `dsh --version` 重探。安装开始后的失败（npm 安装失败、安装后版本不符、Host 就绪前准备失败）在确认没有其他官方 Host 且状态可确认时恢复旧程序与升级前的配置、会话数据并重探；若发现另一个官方 Host 或状态无法确认，则保留新程序、现场与完整备份并停止。Host 就绪后的写入不自动回退；升级成功后备份仍保留，未加密，可能含会话与凭据，保留与清理由用户决定。
-- **历史验收不是本版验收。** 0.3.3／0.3.5 的公开验收记录只描述当时的发布物；0.3.11 的签名构建、独立验签、哈希／版本绑定、公开读回与收据以对应的 Actions 运行和 `folio-desktop-feed` 清单为准。自动化、隔离环境与影子测试不替代真实 Windows 麦克风／扬声器回声环境、真实 DSH 模型／语音 provider、真实手机与蜂窝链路、多显示器／DPI、UAC 或不同机器上的安装验收。
+- **历史验收不是本版验收。** 0.3.3／0.3.5 的公开验收记录只描述当时的发布物；0.3.12 的签名构建、独立验签、哈希／版本绑定、公开读回与收据以对应的 Actions 运行和 `folio-desktop-feed` 清单为准。自动化、隔离环境与影子测试不替代真实 Windows 麦克风／扬声器回声环境、真实 DSH 模型／语音 provider、真实手机与蜂窝链路、多显示器／DPI、UAC 或不同机器上的安装验收。
 
 ## 5. 数据与卸载
 

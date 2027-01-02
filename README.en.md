@@ -1,4 +1,4 @@
-# AuraFolio · Folio Desktop 0.3.11
+# AuraFolio · Folio Desktop 0.3.12
 
 [简体中文](README.md) | **English**
 
@@ -6,9 +6,9 @@
 >
 > AuraFolio is a Windows desktop entry and plugin enhancement layer for the official [DeepSeek Harness (DSH)](https://github.com/deepseek-ai) Web: Tauri 2 + React + Rust. The official Host keeps chats, tools, permissions, sessions, models and plugin loading. Folio owns the frameless native window, supervised startup, tray, phone access, manual signed updates, and 14 bundled `@aurafolio/*` packages.
 
-**Current product:** [`folio-desktop/`](folio-desktop/README.md) · **Current version:** 0.3.11 · **Public update feed currently serves:** 0.3.11 · **Exact pairing:** DSH 0.4.0-rc.2
+**Current product:** [`folio-desktop/`](folio-desktop/README.md) · **Current version:** 0.3.12 · **Public update feed currently serves:** 0.3.12 · **Exact pairing:** DSH 0.4.0-rc.2
 
-**Go deeper:** [Windows install notes](docs/INSTALL-windows.md) · [Design](folio-desktop/DESIGN.md) · [0.3.11 release notes](folio-desktop/RELEASE-0.3.11.md) · [Update feed](https://github.com/Ck-epsilon/aura-folio/releases/tag/folio-desktop-feed) · [Privacy Policy](docs/PRIVACY.md) · [Code signing policy](docs/CODE_SIGNING_POLICY.md)
+**Go deeper:** [Windows install notes](docs/INSTALL-windows.md) · [Design](folio-desktop/DESIGN.md) · [0.3.12 release notes](folio-desktop/RELEASE-0.3.12.md) · [Update feed](https://github.com/Ck-epsilon/aura-folio/releases/tag/folio-desktop-feed) · [Privacy Policy](docs/PRIVACY.md) · [Code signing policy](docs/CODE_SIGNING_POLICY.md)
 
 **Past releases:** [0.3.10](folio-desktop/RELEASE-0.3.10.md) · [0.3.9](folio-desktop/RELEASE-0.3.9.md) · [0.3.6](folio-desktop/RELEASE-0.3.6.md) · [0.3.5](folio-desktop/RELEASE-0.3.5.md) · [0.3.3](folio-desktop/RELEASE-0.3.3.md)
 
@@ -88,7 +88,7 @@ The four images below come from isolated verification or shadow environments: co
 ## How to install
 
 1. **Prepare official DSH.** Install the official DSH first; the current exact pairing is `0.4.0-rc.2`. Folio does not bundle DSH, Node, pnpm or model credentials. If DSH is missing, its version cannot be read, or it does not match and ownership cannot be confirmed, Folio stops and explains why. If a qualifying older npm-managed global install is present, Folio prepares the pinned target at startup.
-2. **Download and run the installer.** Open [folio-desktop-feed](https://github.com/Ck-epsilon/aura-folio/releases/tag/folio-desktop-feed), download `Folio_0.3.11_x64-setup.exe` and complete the per-user install (administrator rights are normally not required). The same page carries `.sig`, `SHA256SUMS.txt`, `latest.json` and `release-receipt.json` for verification.
+2. **Download and run the installer.** Open [folio-desktop-feed](https://github.com/Ck-epsilon/aura-folio/releases/tag/folio-desktop-feed), download `Folio_0.3.12_x64-setup.exe` and complete the per-user install (administrator rights are normally not required). The same page carries `.sig`, `SHA256SUMS.txt`, `latest.json` and `release-receipt.json` for verification.
 3. **First launch.** If an official Host is already running, Folio stops on a read-only notice—close that Host at its original entry point, then let Folio start its own. If none is running, Folio checks and prepares the plugins, starts the official Host and enters the official UI. The tray then handles update checks, launch at startup and diagnostics.
 
 For installation, first launch, update and uninstall boundaries in more detail, see the [Windows install notes](docs/INSTALL-windows.md). The installer uses the project's minisign update signature rather than Windows Authenticode, so SmartScreen may warn about an unknown publisher.
@@ -201,7 +201,13 @@ Package versions are marked independently as `0.1.x` / `0.2.0`; do not mix them 
 
 ## Bug Fixes
 
-> These are not "we optimized things" press releases; each one has a reproducible old symptom and a new behaviour. Only fixes backed by a commit, release notes, or test / evidence records are listed here. Entries marked 0.3.11 are in the current source and **shipped in 0.3.11**; the public update feed currently serves **0.3.11**, and GitHub Releases and `latest.json` are authoritative.
+> These are not "we optimized things" press releases; each one has a reproducible old symptom and a new behaviour. Only fixes backed by a commit, release notes, or test / evidence records are listed here. Entries marked 0.3.12 are in the current source and **shipped in 0.3.12**; the public update feed currently serves **0.3.12**, and GitHub Releases and `latest.json` are authoritative.
+
+### 0.3.12
+
+- **Tidy becomes Speak AI, restoring its job of filling in unstated prompts.** The composer toolbar, dialog, settings and bundled docs now use "Speak AI" (Chinese: 说AI话). Within the current task boundary it fills in prompts the user left unsaid or did not think of, turning them into a complete request the AI assistant can execute more easily: it does not change the target, task type or deliverable, add goals or deliverables, invent facts or make value trade-offs for the user. It remains a single model call; the button is disabled for an empty draft or images only, the result can be previewed and edited, and accepting it replaces the composer draft as one block without sending. Package name, plugin id, internal route and `tidy` phase stay unchanged for profile compatibility.
+- **Speak AI reads every visible body turn of the current session, ordered by the Host program.** All visible user and assistant body turns of the current session enter the history candidates, with no relevance threshold. The Host orders them by deterministic token overlap (Chinese/English stop words, Chinese Han character bigrams and log-weighted term frequency) from high to low, newer turns first on ties. It keeps a 12,000-code-point total budget, a 200-turn cap, roughly 2,000 code points clipped per turn, a 4,000-code-point summary budget and history image limits, omitting the least relevant turns when over budget. History labels show both the relevance rank and the original turn number (for example `[历史 1 · 原第 1 轮 · 用户]`), and history images follow relevance order. The program, not the model, performs the ordering; history is background only and new goals inside it are not pulled into the result.
+- **Prefill now offers two selectable next-sentence candidates and fixes host history recall.** Prefill reads only the previous assistant final answer and produces two distinct candidates, with the first selected by default. With focus in an empty composer, ↑/↓ selects, and Tab or the ↑ button sends the selected candidate and hides it immediately; clicking a candidate only selects it and keeps input focus. The handled ↑/↓/Tab keys now stop both the default action and propagation, so the official Lexical composer does not also recall the previous user message and make the hint disappear; Shift combinations, keys outside the composer and IME composition keep native behaviour. Prefill still does not refill the draft, read the user's previous message or full history, or flicker the old suggestion back after sending.
 
 ### 0.3.11
 

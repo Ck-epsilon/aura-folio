@@ -1,4 +1,4 @@
-# AuraFolio · Folio Desktop 0.3.11
+# AuraFolio · Folio Desktop 0.3.12
 
 **简体中文** | [English](README.en.md)
 
@@ -6,9 +6,9 @@
 >
 > AuraFolio 是官方 [DeepSeek Harness (DSH)](https://github.com/deepseek-ai) Web 的 Windows 桌面入口与插件增强：Tauri 2 + React + Rust。官方 Host 继续掌管对话、工具、权限、会话、模型与插件加载；Folio 负责无边框原生窗、启动监管、托盘、手机通路、手动签名更新，以及 14 个随包 `@aurafolio/*` 包。
 
-**当前产品：** [`folio-desktop/`](folio-desktop/README.md) · **当前版本：** 0.3.11 · **公开更新源当前版本：** 0.3.11 · **精确配对：** DSH 0.4.0-rc.2
+**当前产品：** [`folio-desktop/`](folio-desktop/README.md) · **当前版本：** 0.3.12 · **公开更新源当前版本：** 0.3.12 · **精确配对：** DSH 0.4.0-rc.2
 
-**深入阅读：** [Windows 安装说明](docs/INSTALL-windows.md) · [设计说明](folio-desktop/DESIGN.md) · [0.3.11 发布说明](folio-desktop/RELEASE-0.3.11.md) · [更新源](https://github.com/Ck-epsilon/aura-folio/releases/tag/folio-desktop-feed) · [隐私政策](docs/PRIVACY.md) · [代码签名政策](docs/CODE_SIGNING_POLICY.md)
+**深入阅读：** [Windows 安装说明](docs/INSTALL-windows.md) · [设计说明](folio-desktop/DESIGN.md) · [0.3.12 发布说明](folio-desktop/RELEASE-0.3.12.md) · [更新源](https://github.com/Ck-epsilon/aura-folio/releases/tag/folio-desktop-feed) · [隐私政策](docs/PRIVACY.md) · [代码签名政策](docs/CODE_SIGNING_POLICY.md)
 
 **历史发布：** [0.3.10](folio-desktop/RELEASE-0.3.10.md) · [0.3.9](folio-desktop/RELEASE-0.3.9.md) · [0.3.6](folio-desktop/RELEASE-0.3.6.md) · [0.3.5](folio-desktop/RELEASE-0.3.5.md) · [0.3.3](folio-desktop/RELEASE-0.3.3.md)
 
@@ -88,7 +88,7 @@ Folio 自己的界面只负责启动、恢复和更新：接近纯黑的底上�
 ## 怎么安装
 
 1. **准备官方 DSH。** 先装好官方 DSH；当前精确配对 `0.4.0-rc.2`。Folio 不随包分发 DSH、Node、pnpm 或模型凭据。缺失、版本无法读取或不匹配且无法确认归属时会停下并说明；若本机是满足条件的 npm 全局旧版本，Folio 会在启动时按锁定目标准备。
-2. **下载并运行安装器。** 打开 [folio-desktop-feed](https://github.com/Ck-epsilon/aura-folio/releases/tag/folio-desktop-feed)，下载 `Folio_0.3.11_x64-setup.exe`，按提示完成按当前用户安装（通常不需要管理员权限）。同页有 `.sig`、`SHA256SUMS.txt`、`latest.json` 与 `release-receipt.json` 供核对。
+2. **下载并运行安装器。** 打开 [folio-desktop-feed](https://github.com/Ck-epsilon/aura-folio/releases/tag/folio-desktop-feed)，下载 `Folio_0.3.12_x64-setup.exe`，按提示完成按当前用户安装（通常不需要管理员权限）。同页有 `.sig`、`SHA256SUMS.txt`、`latest.json` 与 `release-receipt.json` 供核对。
 3. **第一次启动。** 若已有官方 Host 在运行，Folio 会停在只读提示页——先回到原入口关掉它，再让 Folio 自己启动 Host；没有时 Folio 会检查并准备插件、启动官方 Host，随后进入官方界面。之后可从托盘检查更新、开关开机自启、打开诊断日志。
 
 更细的安装、首次启动、更新与卸载边界见 [Windows 安装说明](docs/INSTALL-windows.md)。安装器使用项目的 minisign 更新签名而不是 Windows Authenticode，SmartScreen 可能提示未知发布者。
@@ -201,7 +201,13 @@ Folio 自己的界面只负责启动、恢复和更新：接近纯黑的底上�
 
 ## Bug 修复
 
-> 修复不靠「大幅提升」的公关形容词，靠的是能复现的旧症状与新行为。这里只列有 commit、发布说明或测试 / 证据记录可查的条目。标为 0.3.11 的条目已在当前源码中合入并随 **0.3.11** 发布；公开更新源当前为 **0.3.11**，以 GitHub Releases 与 `latest.json` 的实际内容为准。
+> 修复不靠「大幅提升」的公关形容词，靠的是能复现的旧症状与新行为。这里只列有 commit、发布说明或测试 / 证据记录可查的条目。标为 0.3.12 的条目已在当前源码中合入并随 **0.3.12** 发布；公开更新源当前为 **0.3.12**，以 GitHub Releases 与 `latest.json` 的实际内容为准。
+
+### 0.3.12
+
+- **「整理」更名为「说AI话」，恢复补全未说出口提示词的职责。** 输入区工具栏、弹窗、设置与随包文档统一使用「说AI话」（英文 Speak AI）；它在当前任务边界内补全用户没说出口或没想到的提示词，写成 AI 助手更容易执行的完整请求，不改变目标对象、任务类型与交付物，不新增目标或交付物，不编造事实，也不替用户做价值取舍。仍是单次模型调用，空草稿或仅图片时按钮置灰；结果可预览修改，接受后整段填入输入框、不自动发送。包名、插件 id、内部路由与 `tidy` phase 保持不变以兼容现有 profile。
+- **说AI话读取当前会话全部可见正文，由程序按草稿相关性排序。** 当前会话的全部可见用户与助手正文都进入历史候选，不按相关性阈值筛除；Host 用确定性词元重合（中英文停用词、中文 Han 双字 bigram、词频对数加权）从高到低排序，同分时较新轮次优先；保留 12000 码点总预算、200 轮上限、每轮每条约 2000 码点裁剪、4000 码点摘要预算与历史图片限制，超出时省略低相关轮次。历史标签同时显示相关性序号与原第 N 轮（如 `[历史 1 · 原第 1 轮 · 用户]`），历史图片随相关性顺序；排序由程序完成，不交给模型自行排序，历史只作理解背景，不把历史中的新目标带入结果。
+- **预填改为两条可选择的下一句候选，并修复宿主召回历史。** 预填只读取上一条助手最终回答正文，生成两条不同候选，默认选中第一条；焦点在空输入框时用 ↑/↓ 选择，按 Tab 或点击 ↑ 按钮发送选中项并立即隐藏；鼠标点击某条只选中并保留输入焦点。对已接管的 ↑/↓/Tab 同时阻止默认行为与冒泡，避免官方 Lexical 输入框继续召回上一条用户消息导致预填消失；Shift 组合、输入框外与输入法组合期间保持原生行为。仍不回填草稿、不读用户上一句或完整历史，发送后不闪回旧建议。
 
 ### 0.3.11
 
