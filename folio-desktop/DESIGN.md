@@ -38,8 +38,8 @@ Folio 把「打开官方 DSH」做成本机一个安静、可靠的桌面入口�
 
 - **本地页：** React `WindowChrome` 提供最小化、最大化/还原、关闭按钮，顶部 38px 为可拖动区；原生 Tauri window 权限只在本地 capability。`src/launcher.css` 给内容留出顶部空间，不盖住标题/按钮。
 - **官方页：** `window_chrome.rs` 把共享 CSS/JS 注入初始文档。脚本仅在顶层 loopback 官方页运行；`127.0.0.1` 任意端口是官方 Host 导航后的来源，`tauri.localhost`/Vite 开发来源由本地 shell 自己负责，不重复绘制。它追加三个真实可聚焦 `<button>`，用窗口标签 `main` 调用 Tauri 内置窗口命令，并在 resize 时重读最大化状态更新图标/中文无障碍标签。
-- **官方页的拖动：** 官方顶栏保留自己的 DOM，不替换 React。给顶部可见 `header` 加 `data-tauri-drag-region="deep"`，空白区由 Tauri 自带监听器调用 `start_dragging`；双击走原生 `internal_toggle_maximize`。这是需要真实按住、移动、释放的系统手势，不能用浏览器 `.click()` 或一条 `invoke resolved` 冒充。边缘调整大小继续由 Windows 原生窗框处理。
-- **避让：** 只给顶栏右侧预留 160px gutter；右侧边栏等顶端操作若落在控制按钮区域，则给其紧凑 action 组加 144px margin，按钮本身不移动出可点区。只在官方页尚未存在合格顶栏（例如加载/错误状态）时显示透明 fallback rail；不平时不拦截官方点击。
+- **官方页的拖动：** 官方顶栏保留自己的 DOM，不替换 React。给贴住视口顶边的可见 `header` 加 `data-tauri-drag-region="deep"`，空白区由 Tauri 自带监听器调用 `start_dragging`；双击走原生 `internal_toggle_maximize`。顶栏高度不设上限：笔记面板的标题区约 92px，它仍是顶栏（否则会被当成没有顶栏，fallback rail 会盖住顶部 38px 的按钮）。这是需要真实按住、移动、释放的系统手势，不能用浏览器 `.click()` 或一条 `invoke resolved` 冒充。边缘调整大小继续由 Windows 原生窗框处理。
+- **避让：** 只给顶栏右侧预留 160px gutter；右侧边栏等顶端操作若落在控制按钮区域，则给其紧凑 action 组加 144px margin，按钮本身不移动出可点区。只在官方页完全没有贴顶 `header`（例如加载/错误状态）时显示透明 fallback rail；不平时不拦截官方点击。
 - **窄权限：** `capabilities/official-window-controls.json` 只对 `main`、`local:false`、`remote.urls = http://127.0.0.1:*/*` 开放 `minimize`、`toggle-maximize`、`close`、`start-dragging`、`internal-toggle-maximize`、`is-maximized` 六个操作。没有 `core:default`、文件、shell、对话或启动器自定义命令。这个受信来源到原生最小能力的映射是独立的审查对象，不能因为按钮能点就认为权限已经足够窄。
 
 不把最大化/还原状态存在某个插件内存，而由原生窗口 `is_maximized` 回答；窗口可能已被系统手势、托盘或快捷键改变。

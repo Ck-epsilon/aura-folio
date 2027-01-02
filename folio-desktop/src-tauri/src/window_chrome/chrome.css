@@ -99,7 +99,8 @@
 
 /* Official startup and error documents may not have a header yet. In that one
    case only, an invisible top rail supplies the missing native drag / double-
-   click target. It disappears as soon as an official header is reconcilable. */
+   click target. It disappears as soon as any top-anchored header is present,
+   including tall panel headers such as the workspace notes header. */
 .folio-shell-drag-fallback {
   display: none !important;
 }

@@ -55,7 +55,11 @@
     for (var i = 0; i < headers.length; i++) {
       var header = headers[i];
       var r = header.getBoundingClientRect();
-      if (r.width > 0 && r.height > 0 && r.top <= 1 && r.bottom <= 80 && r.left >= 0 && r.right <= window.innerWidth + 1) {
+      // Any header anchored to the top edge is the page's top bar, whatever
+      // its height. The notes panel's header is about 92px tall; using a
+      // height cutoff would report "no header" there, and the fallback rail
+      // would then cover the top 38px of the header's own action buttons.
+      if (r.width > 0 && r.height > 0 && r.top <= 1 && r.left >= 0 && r.right <= window.innerWidth + 1) {
         hasTopHeader = true;
         header.setAttribute('data-folio-window-reserve', 'gutter');
         // Tauri's native drag handler ignores buttons, links and inputs below
