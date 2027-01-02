@@ -12,7 +12,7 @@ export const INITIAL_STATUS = {
   pluginCount: 0,
   canRetry: false,
   existingHost: false,
-  shellVersion: '0.3.10',
+  shellVersion: '0.3.11',
   upgrade: null,
 }
 
