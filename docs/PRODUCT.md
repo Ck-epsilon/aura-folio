@@ -1,5 +1,7 @@
 # AuraFolio 产品简介
 
+> **历史快照（对应 0.3.5，2026-12-19）：** 本页记录的是 0.3.5 发布时的产品简介，其中“当前”版本、包数量与部分行为已不是 0.3.11 的事实。当前外观、与原版 DSH 的区别、安装价值与入口见[项目 README](../README.md)；当前功能与边界见 [Folio Desktop 说明](../folio-desktop/README.md) 和 [0.3.11 发布说明](../folio-desktop/RELEASE-0.3.11.md)。
+
 > 一句话：AuraFolio 是 DeepSeek Harness（DSH）的**桌面使用方式**——一个自带启动器的窗口，加上一组把项目、手机访问和主题做顺手的客户端插件。
 
 > **方向修订（2026-12-19）：** 本页描述的是已发行 AuraFolio 外壳与插件。新的 Folio 是 DSH **之外**的总体任务/证据/核验层，复用 DSH 官方运行时、设置与远程实现，不另造 harness。新工作的职责、权威边界和首切片验收以[《Folio 总体设计：DSH 之外的总体层》](FOLIO-OUTER-SYSTEM.md)为准；不能用本页的桌面功能清单代替 Folio 的交付验收。
