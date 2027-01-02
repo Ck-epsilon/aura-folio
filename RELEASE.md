@@ -1,0 +1,68 @@
+# 发布记录：Folio Desktop
+
+> 项目级固定参数见 [RELEASE_PROFILE.md](RELEASE_PROFILE.md)。本文件只记录当前交付版本 **0.3.11**。0.3.10 的已发布记录归档于 [RELEASE-0.3.10.md](RELEASE-0.3.10.md)，0.3.9 的已发布记录归档于 [RELEASE-0.3.9.md](RELEASE-0.3.9.md)，0.3.8 的未发布失败记录归档于 [RELEASE-0.3.8.md](RELEASE-0.3.8.md)。
+
+## 0.3.11
+
+### 交付版本
+
+- 版本号：**0.3.11**
+- 交付范围：Windows x64 per-user NSIS 签名安装器及 updater 资产；包含 0.3.10 之后合入的 6 个候选：高顶栏避让（候选 `77c604b`）、Cardea 账本写放大与无界增长修复（候选 `a9c6bdc`）、大肥鱼弹窗越界与窗口出界修复（候选 `24041f3`，含 `865305a`）、主题移除正文列固定 `39rem` 并交还宿主宽度轴（候选 `a4e47b6`）、启动过渡 WebGL2 卡冈图雅（候选 `7cafa37`）、官方主视图「新版本」入口与 DSH 升级失败恢复（候选 `df12989`）；以及根 README 重写为五部分并新增英文 `README.en.md`（仅文档）。候选 `session-ca6bf2ca-484f-4d80-98f2-a7ceb7235e90`（Silex）按用户要求排除，不在本版范围。
+- 交付对象：Windows x64 用户；普通安装版用户经签名更新通道或 Release 页升级；本机生产升级不在本次授权内，需用户另行明确授权。
+
+### 起点与发布候选
+
+- main-integrator 已验证的 main 提交 R：`80430c7507bee256d0b6788bfe145db06532faa5`（6 个候选逐个 `--no-ff` 合入并 `--ff-only` 更新 main 的结果；集成验证见上轮回执：Node 66 项中 64 通过 / 1 跳过 / 1 既有随机失败 `dafeiyu-ui`，Rust 定向测试 78 项通过，Vite 构建成功，主题 4 个脚本 PASS，Cardea 账本 42/42 及 3 个脚本 PASS）。本次发布前公开 `latest.json` 的 `version` 为 `0.3.10`；当前 main 六个版本声明均为 `0.3.10`；按发布档案的下一版本规则（取较大者仅把 PATCH 加一）得到 `0.3.11`，目标 tag 与公开资产均不存在。
+- 发布候选提交 S：`28af432215dd70459b2deb3d63bd60ce39f1afb3`（`Prepare Folio Desktop 0.3.11 release metadata`）。
+- S 相对 R 只改动：`README.md`（重写为五部分）、`README.en.md`（新增）、`RELEASE.md` → `RELEASE-0.3.10.md`（归档改名并加归档说明）、`RELEASE_PROFILE.md`、`docs/CODE_SIGNING_POLICY.md`、`folio-desktop/README.md`、`folio-desktop/RELEASE-0.3.11.md`（新增）、`folio-desktop/package.json`、`folio-desktop/src-tauri/Cargo.lock`（仅 `folio-desktop` 包版本）、`folio-desktop/src-tauri/Cargo.toml`、`folio-desktop/src-tauri/tauri.conf.json`、`folio-desktop/src/launcher.js`、`launcher/known-good.json`、`packages/core/client.js`。没有产品行为、依赖或构建脚本改动。
+- 候选锁文件：`folio-desktop/pnpm-lock.yaml` SHA-256 `FAF421C10332EC12A9DC8C5459EC49BCE4CDC1FCF33D98748303EA0DC5C5D681`；`folio-desktop/src-tauri/Cargo.lock` SHA-256 `281C84A777C02890C05366F193054C82D1AA990DB835A3CC91C5335963D45101`；根 `pnpm-lock.yaml` SHA-256 `E827933D29D9E053480E4A5D15EF8F0F5C118E710B23D802323FD8D158F4285F`。正式 CI 使用 `folio-desktop/pnpm-lock.yaml` 与 `folio-desktop/src-tauri/Cargo.lock`。
+- 构建工具链（记录时本机）：Node `v24.22.3`、pnpm `11.22.0`、cargo/rustc `1.100.1`；正式 CI 固定 `windows-latest`、Node 24、pnpm 11.22.0、Rust stable。
+- 记录提交 U1：本文件本次提交，含 R/S 登记、交付范围与命令、回滚点与 V1/首次正式构建预登记；正式 tag `folio-desktop-v0.3.11` 将指向 U1。
+
+### 命令
+
+- 全量验证（V，计次数）：按发布档案，推送 `folio-desktop-v0.3.11` 后自动触发 `.github/workflows/folio-desktop-feed.yml` 的 `desktop` job，计 V1；该 run 成功后，在精确 tag 上手动 `workflow_dispatch` 且 `publish=true` 再次运行完整 `desktop` job，计 V2 并由 `publish` job 发布。
+- 定向测试（不计 V；实际执行时记录）：
+  - 在集成结果 R（`80430c7`）上：见上一轮集成回执（Node 66 项 64 通过 / 1 跳过 / 1 既有随机失败 `dafeiyu-ui`；Rust 定向 78 通过；Vite 构建、主题 4 个脚本、Cardea 42/42 与 3 个脚本通过；`git diff --check` 通过）。
+  - 在 S（`28af432`）上：`folio-desktop` 下 `node scripts/check-release.mjs` 在 tag 身份（`GITHUB_REF_TYPE=tag`、`GITHUB_REF_NAME=folio-desktop-v0.3.11`）且 `FOLIO_PUBLISH=false` / `true` 时均输出 `Release identity checked: 0.3.11`；`node --test tests/release.test.mjs` 9 通过 / 0 失败 / 1 项既有条件跳过；`folio-desktop/package.json`、`folio-desktop/src-tauri/tauri.conf.json`、`launcher/known-good.json` 解析通过；`git diff --check` 与 `git diff --cached --check` 通过。
+- 正式构建（不计次数，每次须登记）：见正式构建记录（第 1 次为 tag push 触发的 `desktop` job，只上传 artifact；第 2 次为精确 tag 上的 `publish=true` dispatch，同时发布公开更新源）。
+- 开发用（不计 V）——检查：版本声明、tag 身份与 `git diff --check` 如上。
+- 开发用（不计 V）——测试：见定向测试。
+- 开发用（不计 V）——类型检查 / lint：R 上已跑 Rust 定向测试（含编译期检查）；本轮未额外运行完整 lint。
+- 开发用（不计 V）——调试构建 / 本地运行：R 上 `folio-desktop` 的 Vite 构建已成功；本轮未做本地 Tauri 安装包构建（正式签名构建由 CI 执行）。
+- 验收：公开读回与独立验签待执行；用户更新验收待用户执行；本机生产升级未授权、未执行。
+- 冒烟：V1/V2 CI 的签名构建、装配校验和公开读回待执行。
+- 发布前置核对：`gh secret list` 仅见 `FOLIO_DESKTOP_SIGNING_PRIVATE_KEY`；`gh workflow list` 显示 `Folio Desktop signed release` 为 active；公开 `latest.json` 读回版本为 `0.3.10`；本地 `main` 为 R 后接 S；公开无 `folio-desktop-v0.3.11` tag。
+
+### 全量验证预算
+
+已用次数：**0 / 2**（V1 已在下方预登记，尚未发起）。0.3.10 的预算为 2 / 2 已用尽，不结转、不复用。
+
+| 轮次 | 发起时间 | 源码提交 / 哈希 | 全量验证命令或 CI job | 结果 | 阻断缺陷 / 后续 |
+|---|---|---|---|---|---|
+| V1 | 2027-01-02 12:47 +08:00（登记时间） | tag `folio-desktop-v0.3.11` → 记录提交 U1（main；父提交 S `28af432215dd70459b2deb3d63bd60ce39f1afb3`） | `git push origin main refs/tags/folio-desktop-v0.3.11` → `.github/workflows/folio-desktop-feed.yml` / `desktop` | 待执行 | 待执行 |
+| V2 | 待 V1 成功后登记 | 同上（tag 仍指向 U1） | 精确 tag 上 `gh workflow run folio-desktop-feed.yml --repo Ck-epsilon/aura-folio --ref folio-desktop-v0.3.11 -f publish=true` → `desktop`（V2）+ `publish` | 待登记；按预算将自动消耗第 2 次 | — |
+
+### 正式构建记录（次数不限，每次发出前先增加一行并填写输入）
+
+| 序号 | 发起时间 | 构建命令 | 源码提交 / 哈希 | 锁文件哈希 / 工具链 | 结果 | 产物与哈希 | 验收 / 冒烟 | 阻断缺陷 / 后续 |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 2027-01-02 12:47 +08:00（登记时间） | 标签 push 自动触发 `folio-desktop-feed.yml` 的 `desktop` job（V1） | tag 指向记录提交 U1（main；父提交 S `28af432`） | 锁文件哈希见上；CI Node 24、pnpm 11.22.0、Rust stable | 待执行 | 待执行（Actions artifact，不发布） | 待执行 | — |
+| 2 | 待 V1 成功后登记 | 精确 tag 上手动 `workflow_dispatch`、`publish=true`（V2） | 同上（tag 指向 U1） | 同上；CI Node 24、pnpm 11.22.0、Rust stable | 待登记 | 待登记（公开 0.3.11 安装器、`.sig`、`latest.json`、`release-receipt.json`、`SHA256SUMS.txt`） | 待登记 | — |
+
+### 回滚点
+
+- 上一版产物：公开版本 0.3.10，tag `folio-desktop-v0.3.10` 指向 `1277274bdd39e5a65a315817a7d477ffa03c7fae`；`release-receipt.json` 记录 `sourceCommit` `1277274bdd39e5a65a315817a7d477ffa03c7fae`；安装器 `Folio_0.3.10_x64-setup.exe`（37,252,021 bytes，SHA-256 `6d0e6a26c0b934a3528e4a5c55486710a9e3077b4c23687c3cbda5a110b3adc9`）与对应 `.sig` 及旧清单仍在 `folio-desktop-feed` Release。
+- 上一版源码：tag `folio-desktop-v0.3.10` 指向 `1277274bdd39e5a65a315817a7d477ffa03c7fae`；0.3.10 的发布记录归档于 [RELEASE-0.3.10.md](RELEASE-0.3.10.md)。
+- 0.3.8 tag 仅为未发布失败历史，不是回滚点；0.3.11 的任何回滚尚未演练。
+
+### 公开读回与用户更新验收
+
+- 公开更新源 / 版本 / 源码提交号 / 产物哈希核验：待发布后执行。
+- 用户更新入口及结果：普通已安装用户从托盘“检查更新…”接收并确认更新，或从公开 Release 页 https://github.com/Ck-epsilon/aura-folio/releases/tag/folio-desktop-feed 手动下载 `Folio_0.3.11_x64-setup.exe`。**用户更新验收尚未执行**；本机生产升级不在本次授权内、未执行（本机当前仍为 Folio 0.3.10）。
+
+### 当前状态
+
+**进行中**
+
+说明：S `28af432` 已提交，本文件为记录提交 U1；V1 与首次正式构建已预登记，待推送 `main` 与 tag `folio-desktop-v0.3.11` 触发。V1 成功后再登记 V2 与第二次正式构建，并触发 `publish=true`。
