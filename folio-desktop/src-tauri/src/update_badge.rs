@@ -1,10 +1,11 @@
 //! Persistent "update available" marker and the three Windows icon surfaces.
 //!
-//! A check is still exclusively user initiated. Once it finds a newer signed
-//! version, that target and its sanitized public release notes are remembered
-//! so the tray icon, the main window's taskbar icon, shortcut icons and the
-//! official page's update entry survive a restart. The next version or an
-//! up-to-date check clears them.
+//! Installed builds check read-only shortly after startup, every six hours,
+//! and when the user asks. Once a check finds a newer signed version, that
+//! target and its sanitized public release notes are remembered so the tray
+//! icon, the main window's taskbar icon, shortcut icons and the official page's
+//! update entry survive a restart. The next version or an up-to-date check
+//! clears them.
 
 use std::fs;
 use std::path::{Path, PathBuf};

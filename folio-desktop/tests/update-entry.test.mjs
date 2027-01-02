@@ -23,6 +23,23 @@ test('the official page entry uses only the narrow status and open commands', ()
   assert.match(script, /window\.setInterval\(refresh, REFRESH_MS\)/);
 });
 
+test('the proactive update card opens once per target, can be dismissed, and keeps the trigger', () => {
+  const script = read('src-tauri', 'src', 'update_entry', 'entry.js');
+  assert.match(script, /state\.promptedVersion = next\.version;/);
+  assert.match(script, /state\.pinned = true;/);
+  assert.match(script, /if \(state\.available && state\.pinned && !state\.tipOpen\) openTip\(\);/);
+  assert.match(script, /function dismissCard\(\)/);
+  assert.match(script, /state\.pinned = false;\s*\n\s*state\.promptedVersion = state\.version;/);
+  assert.match(script, /if \(state\.pinned\) return;/);
+  assert.match(script, /if \(!state\.tipOpen \|\| state\.pinned\) return;/);
+  assert.match(script, /setAttribute\('aria-expanded', visible \? 'true' : 'false'\)/);
+  assert.match(script, /button\.setAttribute\('aria-controls', TIP_ID\)/);
+  assert.match(script, /make\('button', 'tip-close', '×'\)/);
+  assert.match(script, /close\.setAttribute\('aria-label', CLOSE_LABEL\)/);
+  assert.match(script, /make\('button', 'tip-update', '立即更新'\)/);
+  assert.match(script, /state\.pinned = state\.available;/);
+});
+
 test('the official page entry hides without an update and does not replace host layout', () => {
   const css = read('src-tauri', 'src', 'update_entry', 'entry.css');
   assert.match(css, /:host\s*\{[^}]*position: fixed;/);
@@ -30,6 +47,9 @@ test('the official page entry hides without an update and does not replace host 
   assert.match(css, /pointer-events:\s*none;/);
   assert.match(css, /\.entry\s*\{[^}]*pointer-events:\s*auto;/);
   assert.match(css, /\.entry:focus-visible/);
+  assert.match(css, /\.tip-close\s*\{[^}]*pointer-events:\s*auto;/);
+  assert.match(css, /\.tip-update\s*\{[^}]*pointer-events:\s*auto;/);
+  assert.match(css, /\.tip-close:focus-visible,\s*\n\.tip-update:focus-visible/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
   assert.doesNotMatch(css, /\[data-chat-flow\]|\[data-composer-input\]|--dsh-chat-content-width/);
 });
@@ -84,5 +104,52 @@ test('update notes are persisted with the badge and sanitized on both write and 
   assert.match(
     updater,
     /crate::update_badge::set_available\(app, &update\.version, &notes\)/,
+  );
+});
+
+test('installed builds refresh the badge from a read-only background check', () => {
+  const updater = read('src-tauri', 'src', 'updater.rs');
+  const lib = read('src-tauri', 'src', 'lib.rs');
+  assert.match(
+    lib,
+    /launcher\.start\(\);\s*\n\s*updater::start_background_checks\(app\.handle\(\)\.clone\(\)\);/,
+  );
+  assert.match(
+    updater,
+    /const BACKGROUND_INITIAL_DELAY: Duration = Duration::from_secs\(5\);/,
+  );
+  assert.match(
+    updater,
+    /const BACKGROUND_CHECK_INTERVAL: Duration = Duration::from_secs\(6 \* 60 \* 60\);/,
+  );
+  assert.match(updater, /pub\(crate\) fn start_background_checks/);
+  assert.match(
+    updater,
+    /if !is_installed\(\) \{[\s\S]*?background update checks disabled for portable build/,
+  );
+  assert.match(updater, /fn background_result_superseded/);
+
+  const checkStart = updater.indexOf('fn run_background_check(');
+  const checkEnd = updater.indexOf('\nfn apply_background_check(', checkStart);
+  assert.ok(checkStart >= 0 && checkEnd > checkStart, 'background check function must exist');
+  const checkBody = updater.slice(checkStart, checkEnd);
+  assert.match(checkBody, /check_via_mirrors\(&updater\)/);
+  assert.match(checkBody, /notes_preview\(/);
+  assert.doesNotMatch(
+    checkBody,
+    /download_and_install|\.download\(|\.install\(|update_window::open|decide\(/,
+  );
+
+  const applyStart = updater.indexOf('fn apply_background_check(');
+  const applyEnd = updater.indexOf('\nfn run_background_cycle(', applyStart);
+  assert.ok(applyStart >= 0 && applyEnd > applyStart, 'background apply function must exist');
+  const applyBody = updater.slice(applyStart, applyEnd);
+  assert.match(applyBody, /background_result_superseded\(/);
+  assert.match(applyBody, /crate::update_badge::set_available\(app, &version, &notes\)/);
+  assert.match(applyBody, /crate::update_badge::clear\(app, "up-to-date background check"\)/);
+  assert.match(applyBody, /BackgroundCheckResult::Failed\(error\)[\s\S]{0,400}return;/);
+  assert.match(
+    updater,
+    /if CHECK_ACTIVE\.swap\(true, Ordering::SeqCst\)[\s\S]{0,1200}USER_CHECK_GENERATION\.fetch_add\(1, Ordering::SeqCst\)/,
   );
 });
