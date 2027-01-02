@@ -22,15 +22,15 @@ Folio's own surfaces exist only for startup, recovery and updates: a near-black 
 
 - Industrial black, bone white, vermilion primary actions and copper micro-labels; right-angle panels, fine grids and condensed display type instead of large rounded cards.
 - A frameless Windows window with drawn minimize / maximize / close controls at the top right; drag the empty part of the top bar to move it, double-click to maximize. The official sidebar stays, with extra entries for Project Stack, Phone Remote, Handoff and Notes.
-- Chat, composer, model picker, tool calls and settings keep the official DSH layout. A single light line above the composer may suggest your next sentence; Tidy and Align sit below it.
+- Chat, composer, model picker, tool calls and settings keep the official DSH layout. Two light next-sentence suggestions can appear above the composer; Speak AI and Align sit below it.
 - The theme follows the official light / dark switch only. Motion, cue volume and paper-stack thickness live under Settings → AuraFolio.
 - The tray offers Check for updates…, Launch at startup, Open diagnostics… and more. An optional Dafeiyu desktop pet can live in a corner of your desktop.
 
 The four images below come from isolated verification or shadow environments: conversation content is test data, and versions and dates are in the captions. The installed build is authoritative for the current UI.
 
-![Folio 0.3.11 main window: the official DSH interface with the Constructivist theme, drawn window controls at top right, sidebar entries for Project Stack, Phone Remote, Handoff and Notes, and Tidy / Align in the composer](docs/evidence/2027-01-02-folio-0.3.11-main-window.png)
+![Folio 0.3.11 main window: the official DSH interface with the Constructivist theme, drawn window controls at top right, sidebar entries for Project Stack, Phone Remote, Handoff and Notes, and Tidy (now Speak AI) / Align in the composer](docs/evidence/2027-01-02-folio-0.3.11-main-window.png)
 
-*Main view (a real 0.3.11 window): the official DSH interface under the Constructivist theme, with drawn minimize / maximize / close controls at the top right and Tidy / Align below the composer. Captured from the debug build of 0.3.11 in the isolated shadow environment (source commit 52212c8, 2027-01-02); conversation content is test data from the isolated test state.*
+*Main view (a real 0.3.11 window): the official DSH interface under the Constructivist theme, with drawn minimize / maximize / close controls at the top right and Tidy (now Speak AI) / Align below the composer. Captured from the debug build of 0.3.11 in the isolated shadow environment (source commit 52212c8, 2027-01-02); conversation content is test data from the isolated test state.*
 
 ![Folio 0.3.11 Project Stack: session cards grouped by workspace with a "pick up where you left off" overview and the official sidebar with Folio entries](docs/evidence/2027-01-02-folio-0.3.11-project-stack.png)
 
@@ -56,7 +56,7 @@ The four images below come from isolated verification or shadow environments: co
 | Updates | Watch the release page, download and replace by hand. | On an installed build, Check for updates… in the tray opens a dedicated update window; download, signature verification and install each have their own stage, with download and install confirmed separately. When an update is available, the tray / taskbar icon shows a red dot and the official main view gains a New version entry. |
 | Upgrading DSH | Run npm yourself and deal with failures by hand. | For a confirmable npm-managed global install, Folio prepares the pinned target, or you explicitly confirm Backup and upgrade DSH on the startup page. It snapshots and verifies with SHA-256 first, and rolls back within its stated boundary if installation fails; writes after Host readiness are not rolled back. |
 | Continuing earlier work | Search the official session list; cross-session context lives in your head or in manual copying. | Project Stack lays sessions out per workspace and returns first to an overview of recent activity and progress before you open the top card. Handoff edits `HANDOFF.md` / `AGENTS.md`, and qualifying local top-level turns auto-write `HANDOFF.md` when they finish; `favilla` keeps settled conclusions in `.favilla/`; `notes` stores structured workspace notes. |
-| Writing prompts | Write the goal, constraints and acceptance criteria yourself. | With focus in an empty composer, a suggestion appears above it and can be sent with a single Tab. Tidy clarifies the current draft (with images) and previews it before refilling; Align asks five stages of questions with optional controlled web search to clarify goal, constraints and acceptance, then lets you edit the result and fill the composer without sending. |
+| Writing prompts | Write the goal, constraints and acceptance criteria yourself. | With focus in an empty composer, two next-sentence suggestions appear above it, the first selected by default; use ↑/↓ to choose, and Tab or the ↑ button sends the selection and hides it immediately. Speak AI fills in prompts left unsaid or not thought of within the current task boundary (with images) and previews the result before refilling; Align asks five stages of questions with optional controlled web search to clarify goal, constraints and acceptance, then lets you edit the result and fill the composer without sending. |
 | Process and cost | Tool calls and raw output mix into the conversation; cost must be summed by hand. | Tool cards cover read / bash / pwsh / edit / write / apply_patch; Cardea groups tools, reasoning, context and failures and aggregates calls and process records against the pricing you configure, without guessing CNY when pricing is missing. |
 | Look and feel | The official default UI. | Constructivist theme, wood-mallet tri-tone cues and an optional Dafeiyu pet; chat, tools, permissions, sessions, models and the plugin mechanism stay official. |
 
@@ -66,7 +66,7 @@ The four images below come from isolated verification or shadow environments: co
 
 - **Fewer repeated actions.** No terminal and port bookkeeping each time, no manual chase for releases; close the window to keep things running and come back from the tray. The first close asks and can remember your choice, so later closes do what you chose.
 - **Context breaks less often.** Project Stack gives each workspace a "pick up where you left off" entry; `HANDOFF.md` lets a new session continue from the previous goal and next steps; Favilla keeps only conclusions and Notes keeps structured notes, so the model does not have to guess from scratch every time.
-- **Clearer before you send.** Prefill, Tidy and Align only change the draft or offer advice; they never send for you. Align reads only the current session and controlled search results, and does not write the session history.
+- **Clearer before you send.** Prefill, Speak AI and Align only change the draft or offer advice; they never send for you. Align reads only the current session and controlled search results, and does not write the session history.
 - **Process and cost leave a trail.** Cardea groups tools, reasoning, context and failures; tool cards are easier to read than raw logs. You configure the pricing; it does not assume CNY when pricing is missing.
 - **A restrained but real sense of safety.** The official Host is still the only runtime. The permissions Folio grants the official page are narrow and itemised; the local bridge has no workspace writes and no generic shell. There is no Folio account, first-party telemetry or advertising by default; updates are user-initiated, with download and install confirmed separately.
 
@@ -74,7 +74,7 @@ The four images below come from isolated verification or shadow environments: co
 
 - You are not on Windows x64, or official DSH is not installed.
 - You want a chat product with a built-in model that works out of the box.
-- You do not want plugins to make additional model calls: automatic handoff, prefill, Tidy, Align and Dafeiyu conversations all consume tokens.
+- You do not want plugins to make additional model calls: automatic handoff, prefill, Speak AI, Align and Dafeiyu conversations all consume tokens.
 - You need a strong sandbox or cryptographic local tamper protection.
 
 **Costs and limits worth knowing before installing:**
