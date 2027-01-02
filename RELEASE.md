@@ -17,7 +17,7 @@
 - S 相对 R 只改动：`README.md`（重写为五部分）、`README.en.md`（新增）、`RELEASE.md` → `RELEASE-0.3.10.md`（归档改名并加归档说明）、`RELEASE_PROFILE.md`、`docs/CODE_SIGNING_POLICY.md`、`folio-desktop/README.md`、`folio-desktop/RELEASE-0.3.11.md`（新增）、`folio-desktop/package.json`、`folio-desktop/src-tauri/Cargo.lock`（仅 `folio-desktop` 包版本）、`folio-desktop/src-tauri/Cargo.toml`、`folio-desktop/src-tauri/tauri.conf.json`、`folio-desktop/src/launcher.js`、`launcher/known-good.json`、`packages/core/client.js`。没有产品行为、依赖或构建脚本改动。
 - 候选锁文件：`folio-desktop/pnpm-lock.yaml` SHA-256 `FAF421C10332EC12A9DC8C5459EC49BCE4CDC1FCF33D98748303EA0DC5C5D681`；`folio-desktop/src-tauri/Cargo.lock` SHA-256 `281C84A777C02890C05366F193054C82D1AA990DB835A3CC91C5335963D45101`；根 `pnpm-lock.yaml` SHA-256 `E827933D29D9E053480E4A5D15EF8F0F5C118E710B23D802323FD8D158F4285F`。正式 CI 使用 `folio-desktop/pnpm-lock.yaml` 与 `folio-desktop/src-tauri/Cargo.lock`。
 - 构建工具链（记录时本机）：Node `v24.22.3`、pnpm `11.22.0`、cargo/rustc `1.100.1`；正式 CI 固定 `windows-latest`、Node 24、pnpm 11.22.0、Rust stable。
-- 记录提交 U1：本文件本次提交，含 R/S 登记、交付范围与命令、回滚点与 V1/首次正式构建预登记；正式 tag `folio-desktop-v0.3.11` 将指向 U1。
+- 记录提交 U1：`794760a6c91f3e47e60c131fb730cc53a26be51b`（本文件初始登记提交，含 R/S 登记、交付范围与命令、回滚点与 V1/首次正式构建预登记）；正式 tag `folio-desktop-v0.3.11` 指向该提交。
 
 ### 命令
 
@@ -30,25 +30,25 @@
 - 开发用（不计 V）——测试：见定向测试。
 - 开发用（不计 V）——类型检查 / lint：R 上已跑 Rust 定向测试（含编译期检查）；本轮未额外运行完整 lint。
 - 开发用（不计 V）——调试构建 / 本地运行：R 上 `folio-desktop` 的 Vite 构建已成功；本轮未做本地 Tauri 安装包构建（正式签名构建由 CI 执行）。
-- 验收：公开读回与独立验签待执行；用户更新验收待用户执行；本机生产升级未授权、未执行。
-- 冒烟：V1/V2 CI 的签名构建、装配校验和公开读回待执行。
+- 验收：V1 的签名构建、装配校验与独立校验已通过；公开读回与独立验签待 V2 发布后执行；用户更新验收待用户执行；本机生产升级未授权、未执行。
+- 冒烟：V1 CI 的签名构建与装配校验已通过；V2 发布后的公开读回待执行。
 - 发布前置核对：`gh secret list` 仅见 `FOLIO_DESKTOP_SIGNING_PRIVATE_KEY`；`gh workflow list` 显示 `Folio Desktop signed release` 为 active；公开 `latest.json` 读回版本为 `0.3.10`；本地 `main` 为 R 后接 S；公开无 `folio-desktop-v0.3.11` tag。
 
 ### 全量验证预算
 
-已用次数：**0 / 2**（V1 已在下方预登记，尚未发起）。0.3.10 的预算为 2 / 2 已用尽，不结转、不复用。
+已用次数：**1 / 2**（V1 已通过；V2 已在下方预登记，尚未发起）。0.3.10 的预算为 2 / 2 已用尽，不结转、不复用。
 
 | 轮次 | 发起时间 | 源码提交 / 哈希 | 全量验证命令或 CI job | 结果 | 阻断缺陷 / 后续 |
 |---|---|---|---|---|---|
-| V1 | 2027-01-02 12:47 +08:00（登记时间） | tag `folio-desktop-v0.3.11` → 记录提交 U1（main；父提交 S `28af432215dd70459b2deb3d63bd60ce39f1afb3`） | `git push origin main refs/tags/folio-desktop-v0.3.11` → `.github/workflows/folio-desktop-feed.yml` / `desktop` | 待执行 | 待执行 |
-| V2 | 待 V1 成功后登记 | 同上（tag 仍指向 U1） | 精确 tag 上 `gh workflow run folio-desktop-feed.yml --repo Ck-epsilon/aura-folio --ref folio-desktop-v0.3.11 -f publish=true` → `desktop`（V2）+ `publish` | 待登记；按预算将自动消耗第 2 次 | — |
+| V1 | 2027-01-02 12:51:16 +08:00（workflow createdAt `2027-01-02T04:51:16Z`） | tag `folio-desktop-v0.3.11` → `794760a6c91f3e47e60c131fb730cc53a26be51b`（记录提交 U1；父提交 S `28af432215dd70459b2deb3d63bd60ce39f1afb3`） | `git push origin main refs/tags/folio-desktop-v0.3.11` → `.github/workflows/folio-desktop-feed.yml` / `desktop`，run [53250514385](https://github.com/Ck-epsilon/aura-folio/actions/runs/53250514385) | **通过**：`desktop` job 12m33s（`04:51:19Z`–`05:03:52Z`），版本/发布身份门、桌面测试、插件回归、Rust 库测试、隔离签名构建与验签、装配与独立校验全部成功；`publish` job 因未设置 publish 而 skipped。 | 无；artifact `folio-desktop-53250514385`（37,357,868 bytes）已上传，公开 feed 未变。 |
+| V2 | 2027-01-02 13:05 +08:00（登记时间） | 同上（tag 仍指向 U1 `794760a`） | 精确 tag 上 `gh workflow run folio-desktop-feed.yml --repo Ck-epsilon/aura-folio --ref folio-desktop-v0.3.11 -f publish=true` → `desktop`（V2）+ `publish`；run 待创建 | 待执行；按预算将消耗第 2 次 | — |
 
 ### 正式构建记录（次数不限，每次发出前先增加一行并填写输入）
 
 | 序号 | 发起时间 | 构建命令 | 源码提交 / 哈希 | 锁文件哈希 / 工具链 | 结果 | 产物与哈希 | 验收 / 冒烟 | 阻断缺陷 / 后续 |
 |---|---|---|---|---|---|---|---|---|
-| 1 | 2027-01-02 12:47 +08:00（登记时间） | 标签 push 自动触发 `folio-desktop-feed.yml` 的 `desktop` job（V1） | tag 指向记录提交 U1（main；父提交 S `28af432`） | 锁文件哈希见上；CI Node 24、pnpm 11.22.0、Rust stable | 待执行 | 待执行（Actions artifact，不发布） | 待执行 | — |
-| 2 | 待 V1 成功后登记 | 精确 tag 上手动 `workflow_dispatch`、`publish=true`（V2） | 同上（tag 指向 U1） | 同上；CI Node 24、pnpm 11.22.0、Rust stable | 待登记 | 待登记（公开 0.3.11 安装器、`.sig`、`latest.json`、`release-receipt.json`、`SHA256SUMS.txt`） | 待登记 | — |
+| 1 | 2027-01-02 12:51:16 +08:00 | 标签 push 自动触发 `folio-desktop-feed.yml` 的 `desktop` job（V1） | tag 指向 `794760a6c91f3e47e60c131fb730cc53a26be51b`（记录提交 U1） | 锁文件哈希见上；CI Node 24、pnpm 11.22.0、Rust stable | **成功**（run 53250514385，`desktop` job 12m33s） | Actions artifact `folio-desktop-53250514385`（37,357,868 bytes，created `2027-01-02T05:03:06Z`）；仅上传 artifact，未发布 | 版本/发布身份门、测试、签名/验签与装配校验全部通过；`publish` job skipped，公开 feed 仍为 0.3.10 | — |
+| 2 | 2027-01-02 13:05 +08:00（登记时间） | 精确 tag 上手动 `workflow_dispatch`、`publish=true`（V2） | 同上（tag 指向 U1 `794760a`） | 同上；CI Node 24、pnpm 11.22.0、Rust stable | 待执行 | 待登记（公开 `Folio_0.3.11_x64-setup.exe`、`.sig`、`latest.json`、`release-receipt.json`、`SHA256SUMS.txt`） | 待执行 | — |
 
 ### 回滚点
 
@@ -65,4 +65,4 @@
 
 **进行中**
 
-说明：S `28af432` 已提交，本文件为记录提交 U1；V1 与首次正式构建已预登记，待推送 `main` 与 tag `folio-desktop-v0.3.11` 触发。V1 成功后再登记 V2 与第二次正式构建，并触发 `publish=true`。
+说明：S `28af432`、记录提交 U1 `794760a`（tag `folio-desktop-v0.3.11` 指向 U1）与 V1 已登记；V1 run 53250514385 的 `desktop` job 12m33s 通过，`publish` job skipped，V 计数 **1 / 2**。现已登记 V2 与第二次正式构建，待推送本记录并触发精确 tag 上的 `publish=true` 发布。
