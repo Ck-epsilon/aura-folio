@@ -31,25 +31,25 @@
 - 开发用（不计 V）——测试：见定向测试；S 上 `pnpm test` 首轮含 1 项既有浏览器 UI 用例超时，已如实记录并单独重跑通过，未改动产品代码。
 - 开发用（不计 V）——类型检查 / lint：S 上运行 `node --check` 与 `pnpm test`（含 Node 测试与 dafeiyu 浏览器测试）；未运行完整 lint 或本地 Tauri 安装包构建。
 - 开发用（不计 V）——调试构建 / 本地运行：R 上候选验证覆盖 Node、Rust 与真实 Chrome CDP（mock Tauri invoke）；本轮未做本地 Vite 或 Tauri 安装包构建，正式签名构建由 CI 执行。
-- 验收：V1、V2 与公开读回待执行；本机生产升级未授权、未执行。
-- 冒烟：V1、V2 的 CI 签名构建、签名验证与装配校验待执行；发布后公开读回待 V2 完成。
+- 验收：V1 通过（run `53276768720`）；V2 与公开读回待执行；本机生产升级未授权、未执行。
+- 冒烟：V1 的 CI 签名构建、签名验证与装配校验通过；发布后公开读回待 V2 完成。
 - 发布前置核对：`gh secret list` 仅见 `FOLIO_DESKTOP_SIGNING_PRIVATE_KEY`；`gh workflow list` 显示 `Folio Desktop signed release` 为 active；公开 `latest.json` 读回版本为 `0.3.12`（`pub_date=2027-01-02T07:48:01Z`），公开收据 `sourceCommit=0df96062482bd00a788c13301fedf4ddedefa5a5`；公开 `folio-desktop-feed` 有 33 个资产（含 0.3.10、0.3.11、0.3.12 的安装器与 `.sig`，旧资产保留），`publishedAt` 仍为 2026-12-28T12:37:20Z；远端 `main` 为 `2243d7e`，远端 `folio-desktop-v0.3.12` 指向 `0df9606`，公开无 `folio-desktop-v0.3.13` tag，本地也无该 tag；本地 `main` 为 R 后接 S。
 
 ### 全量验证预算
 
-已用次数：**0 / 2**（V1、V2 已预登记，均待执行；0.3.12 的 2 / 2 已随其归档，不结转、不复用）。
+已用次数：**1 / 2**（V1 已执行并通过；V2 已预登记、待触发；0.3.12 的 2 / 2 已随其归档，不结转、不复用）。
 
 | 轮次 | 发起时间 | 源码提交 / 哈希 | 全量验证命令或 CI job | 结果 | 阻断缺陷 / 后续 |
 |---|---|---|---|---|---|
-| V1 | 预登记 2027-01-02 17:11:38 +08:00；待在推送 tag 后触发 | tag `folio-desktop-v0.3.13` → U1（本记录提交；父提交 S `69b7c91266eb687f2a45f40b1d9308f46fa17b85`） | `git push origin main refs/tags/folio-desktop-v0.3.13` → `.github/workflows/folio-desktop-feed.yml` / `desktop` | 待执行 | — |
-| V2 | 预登记 2027-01-02 17:11:38 +08:00；待 V1 成功后发起 | tag `folio-desktop-v0.3.13` → U1（`headSha` 待核对） | 精确 tag 上 `gh workflow run folio-desktop-feed.yml --repo Ck-epsilon/aura-folio --ref folio-desktop-v0.3.13 -f publish=true` → `desktop`（V2）+ `publish` | 待执行 | — |
+| V1 | 预登记 2027-01-02 17:11:38 +08:00；实际于 17:12:03 +08:00 推送 tag，run 创建于 17:12:10 +08:00 | tag `folio-desktop-v0.3.13` → U1 `458b42393a0bbcefa714b39a0f02b4da6f355e77`（父提交 S `69b7c91266eb687f2a45f40b1d9308f46fa17b85`） | `git push origin main refs/tags/folio-desktop-v0.3.13` → `.github/workflows/folio-desktop-feed.yml` / `desktop` | **通过**：`desktop` 17:12:14–17:24:40 +08:00 成功（12m26s），`publish` 按预期跳过；运行更新于 17:24:41 +08:00 | 无；artifact `folio-desktop-53276768720`（37,357,222 bytes，id `18457482370`） |
+| V2 | 预登记 2027-01-02 17:11:38 +08:00；进行中 | tag `folio-desktop-v0.3.13` → U1 `458b42393a0bbcefa714b39a0f02b4da6f355e77`（`headSha` 已核对） | 精确 tag 上 `gh workflow run folio-desktop-feed.yml --repo Ck-epsilon/aura-folio --ref folio-desktop-v0.3.13 -f publish=true` → `desktop`（V2）+ `publish` | 待执行 | — |
 
 ### 正式构建记录（次数不限，每次发出前先增加一行并填写输入）
 
 | 序号 | 发起时间 | 构建命令 | 源码提交 / 哈希 | 锁文件哈希 / 工具链 | 结果 | 产物与哈希 | 验收 / 冒烟 | 阻断缺陷 / 后续 |
 |---|---|---|---|---|---|---|---|---|
-| 1 | 预登记 2027-01-02 17:11:38 +08:00；待 tag push 触发（V1） | 标签 push 自动触发 `folio-desktop-feed.yml` 的 `desktop` job | tag `folio-desktop-v0.3.13` → U1（本记录提交；父提交 S `69b7c91266eb687f2a45f40b1d9308f46fa17b85`） | 见上；CI `windows-latest`、Node 24、pnpm 11.22.0、Rust stable；`folio-desktop/pnpm-lock.yaml` 未变，`Cargo.lock` 仅桌面包版本变更 `9F50BD809FC393B372076900C808A5E37E96E4E1B7D65667A3E066809BED7C13` | 待执行 | 待执行 | 待执行 | — |
-| 2 | 预登记 2027-01-02 17:11:38 +08:00；待 V1 成功后触发（V2，`workflow_dispatch`、`publish=true`） | 精确 tag 上手动 `workflow_dispatch`、`publish=true` | tag `folio-desktop-v0.3.13` → U1（`headSha` 待核对） | 同上；CI `windows-latest`、Node 24、pnpm 11.22.0、Rust stable；锁文件哈希同上 | 待执行 | 待执行 | 待执行 | — |
+| 1 | 预登记 2027-01-02 17:11:38 +08:00；实际由 tag push 于 17:12:03 +08:00 推送（V1，run `53276768720`） | 标签 push 自动触发 `folio-desktop-feed.yml` 的 `desktop` job | tag `folio-desktop-v0.3.13` → U1 `458b42393a0bbcefa714b39a0f02b4da6f355e77`（父提交 S `69b7c91266eb687f2a45f40b1d9308f46fa17b85`） | 见上；CI `windows-latest`、Node 24、pnpm 11.22.0、Rust stable；`folio-desktop/pnpm-lock.yaml` 未变，`Cargo.lock` 仅桌面包版本变更 `9F50BD809FC393B372076900C808A5E37E96E4E1B7D65667A3E066809BED7C13` | **成功**（desktop 17:12:14–17:24:40 +08:00，12m26s；publish skipped） | artifact `folio-desktop-53276768720`（37,357,222 bytes，id `18457482370`）；artifact 内产物哈希未单独下载计算，公开资产由第 2 次构建生成 | CI 构建、签名验证与装配校验通过；公开读回待 V2 后执行 | — |
+| 2 | 预登记 2027-01-02 17:11:38 +08:00；进行中（V2，`workflow_dispatch`、`publish=true`） | 精确 tag 上手动 `workflow_dispatch`、`publish=true` | tag `folio-desktop-v0.3.13` → U1 `458b42393a0bbcefa714b39a0f02b4da6f355e77`（`headSha` 已核对） | 同上；CI `windows-latest`、Node 24、pnpm 11.22.0、Rust stable；锁文件哈希同上 | 待执行 | 待执行 | 待执行 | — |
 
 ### 回滚点
 
@@ -66,4 +66,4 @@
 
 **进行中**
 
-说明：R `1d4bf5c`，S `69b7c91`；U1 为本记录提交，正式 tag `folio-desktop-v0.3.13` 将指向 U1；V1 与首次正式构建、V2 与第二次正式构建均已预登记但尚未执行；公开版本仍为 0.3.12。本机生产升级未授权、未执行；回滚尚未演练，上一公开版本 0.3.12 的资产与 tag 保留。
+说明：R `1d4bf5c`，S `69b7c91`；U1 为 `458b42393a0bbcefa714b39a0f02b4da6f355e77`，正式 tag `folio-desktop-v0.3.13` 指向 U1 且远端一致；V1（run `53276768720`）已通过并上传 artifact，`publish` 按预期跳过，公开版本仍为 0.3.12。V2 与第二次正式构建已预登记、待触发。本机生产升级未授权、未执行；回滚尚未演练，上一公开版本 0.3.12 的资产与 tag 保留。
