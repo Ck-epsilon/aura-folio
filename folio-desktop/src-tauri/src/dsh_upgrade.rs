@@ -1531,37 +1531,6 @@ fn record_failure(backup_dir: &Path, detail: &str) {
         .and_then(|mut file| file.write_all(text.as_bytes()));
 }
 
-fn after_program_restore(
-    plan: &UpgradePlan,
-    home: &Path,
-    receipt: &BackupReceipt,
-    detail: String,
-    probe: &impl Fn(&Path) -> Option<Version>,
-) -> String {
-    match restore_program_tree(plan, &receipt.directory) {
-        Ok(()) => match probe(home) {
-            Some(version) if version == plan.current_version => format!(
-                "{detail}。已恢复旧的 DSH 程序，真实入口重探为 {version}；安装阶段只恢复旧程序，没有回滚 DSH 数据。已校验的备份保留在 {}。",
-                plain_string(&receipt.directory)
-            ),
-            Some(version) => format!(
-                "{detail}。旧程序文件已放回，但真实入口仍报告 {version}，不是升级前的 {}。安装阶段只恢复旧程序，没有回滚 DSH 数据。已校验的备份保留在 {}。",
-                plan.current_version,
-                plain_string(&receipt.directory)
-            ),
-            None => format!(
-                "{detail}。旧程序文件已放回，但真实入口没有报告版本，未能确认恢复到 {}。安装阶段只恢复旧程序，没有回滚 DSH 数据。已校验的备份保留在 {}。",
-                plan.current_version,
-                plain_string(&receipt.directory)
-            ),
-        },
-        Err(error) => format!(
-            "{detail}。自动恢复旧 DSH 程序失败：{error}。安装阶段不会自动回滚 DSH 数据。已校验的备份仍保留在 {}。",
-            plain_string(&receipt.directory)
-        ),
-    }
-}
-
 fn blocked_recovery(detail: &str, blocker: &str, receipt: &BackupReceipt) -> String {
     format!(
         "{detail}。{blocker}。为避免覆盖另一个官方 Host 可能正在使用的程序或数据，Folio 没有自动恢复旧 DSH 程序，也没有回滚 DSH 数据。已校验的备份保留在 {}。",
@@ -1594,7 +1563,17 @@ fn apply_upgrade_with(
             let detail = format!("无法完成 npm 安装：{error}");
             record_failure(&receipt.directory, &detail);
             return Err(match recovery_gate() {
-                Ok(()) => after_program_restore(plan, home, &receipt, detail, &probe),
+                Ok(()) => match rollback_upgrade_with(plan, home, &receipt, &probe, || {}) {
+                    Ok(()) => format!(
+                        "{detail}。已自动恢复旧的 DSH 程序以及升级前的配置与会话数据，并重探确认入口为 {}。已校验的备份保留在 {}。",
+                        plan.current_version,
+                        plain_string(&receipt.directory)
+                    ),
+                    Err(error) => format!(
+                        "{detail}。自动恢复旧 DSH 程序与数据失败：{error}。已校验的备份仍保留在 {}。",
+                        plain_string(&receipt.directory)
+                    ),
+                },
                 Err(blocker) => {
                     let detail = blocked_recovery(&detail, &blocker, &receipt);
                     record_failure(&receipt.directory, &detail);
@@ -1607,7 +1586,17 @@ fn apply_upgrade_with(
         let detail = format!("npm 安装目标版本失败：{}", log.join("；"));
         record_failure(&receipt.directory, &detail);
         return Err(match recovery_gate() {
-            Ok(()) => after_program_restore(plan, home, &receipt, detail, &probe),
+            Ok(()) => match rollback_upgrade_with(plan, home, &receipt, &probe, || {}) {
+                Ok(()) => format!(
+                    "{detail}。已自动恢复旧的 DSH 程序以及升级前的配置与会话数据，并重探确认入口为 {}。已校验的备份保留在 {}。",
+                    plan.current_version,
+                    plain_string(&receipt.directory)
+                ),
+                Err(error) => format!(
+                    "{detail}。自动恢复旧 DSH 程序与数据失败：{error}。已校验的备份仍保留在 {}。",
+                    plain_string(&receipt.directory)
+                ),
+            },
             Err(blocker) => {
                 let detail = blocked_recovery(&detail, &blocker, &receipt);
                 record_failure(&receipt.directory, &detail);
@@ -1653,9 +1642,11 @@ fn apply_upgrade_with(
 
 /// Execute one already-confirmed upgrade. Call `recovery_gate` before every
 /// automatic restore; rejection leaves the changed files and backup in place.
-/// When allowed, an installation failure restores the old program, and a
-/// version-check failure restores both program and DSH state. The backup always
-/// remains complete for manual recovery.
+/// When allowed, any installation or version-check failure restores both the
+/// old program and the complete pre-upgrade DSH home. Later failures before
+/// Host readiness also restore both. The verified backup is never deleted, so
+/// it remains complete for recovery even after a successful upgrade or when
+/// another Host makes automatic restoration unsafe.
 pub(crate) fn apply_upgrade(
     home: &Path,
     app_data: &Path,
@@ -1894,9 +1885,10 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_install_restores_the_old_program_and_reprobes_it() {
+    fn a_failed_install_restores_the_old_program_and_user_data() {
         let (_temp, plan, home, app_data) = setup();
         let package_root = plan.installation.package_root.clone();
+        let old_session = fs::read(home.join("sessions/existing.json")).unwrap();
         let error = apply_upgrade_with(
             &home,
             &app_data,
@@ -1913,14 +1905,23 @@ mod tests {
                     "new half",
                 );
                 write_file(&plan.installation.shim, &crlf("@echo new shim"));
+                write_file(
+                    &home.join("sessions/existing.json"),
+                    "changed by a partial install",
+                );
+                write_file(&home.join("settings.json"), "new settings written");
+                write_file(&home.join("sessions/new-during-install.json"), "new");
                 Ok((false, vec!["simulated npm failure".to_string()]))
             },
             |home| probe_fixture(home),
             || Ok(()),
         )
         .unwrap_err();
-        assert!(error.contains("已恢复旧的 DSH 程序"), "{error}");
-        assert!(error.contains("真实入口重探为 0.3.0-rc.1"), "{error}");
+        assert!(
+            error.contains("已自动恢复旧的 DSH 程序以及升级前的配置与会话数据"),
+            "{error}"
+        );
+        assert!(error.contains("重探确认入口为 0.3.0-rc.1"), "{error}");
         assert_eq!(
             fs::read_to_string(package_root.join("lib/bin.js")).unwrap(),
             "old-bin"
@@ -1933,6 +1934,12 @@ mod tests {
             fs::read_to_string(home.join("sessions/existing.json")).unwrap(),
             "saved session"
         );
+        assert_eq!(
+            fs::read(home.join("sessions/existing.json")).unwrap(),
+            old_session
+        );
+        assert!(!home.join("settings.json").exists());
+        assert!(!home.join("sessions/new-during-install.json").exists());
         let backups = backup_directories(&app_data);
         assert_eq!(backups.len(), 1);
         let failure = fs::read_to_string(backups[0].join("failure.txt")).unwrap();
@@ -2099,6 +2106,24 @@ mod tests {
         assert_eq!(probe_fixture(&home).unwrap().to_string(), "0.3.0-rc.4");
         assert!(receipt.directory.join("manifest.json").is_file());
         assert!(backup_directories(&app_data).contains(&receipt.directory));
+        assert!(receipt.directory.join("home/sessions/existing.json").is_file());
+        assert!(receipt
+            .directory
+            .join("home/profiles/web/package.json")
+            .is_file());
+        assert_eq!(
+            fs::read_to_string(receipt.directory.join("home/sessions/existing.json")).unwrap(),
+            "saved session"
+        );
+        // A successful DSH migration may change the live home; the verified
+        // pre-upgrade config and sessions remain untouched in the backup.
+        write_file(&home.join("sessions/existing.json"), "migrated by new DSH");
+        write_file(&home.join("settings.json"), "written by new DSH");
+        assert_eq!(
+            fs::read_to_string(receipt.directory.join("home/sessions/existing.json")).unwrap(),
+            "saved session"
+        );
+        assert!(!receipt.directory.join("home/settings.json").exists());
     }
 
     #[test]

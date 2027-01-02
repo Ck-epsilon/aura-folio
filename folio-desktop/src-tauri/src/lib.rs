@@ -29,6 +29,7 @@ mod startup;
 mod store;
 mod test_harness;
 mod update_badge;
+mod update_entry;
 mod update_window;
 mod updater;
 mod window_chrome;
@@ -369,7 +370,11 @@ fn setup_tray(
                 if updater::is_installing() {
                     log("tray: update check ignored while an install is active");
                 } else {
-                    updater::check_for_updates(app.clone(), update_launcher.clone());
+                    if let Err(error) =
+                        updater::check_for_updates(app.clone(), update_launcher.clone())
+                    {
+                        log(&format!("tray: {error}"));
+                    }
                 }
             }
             "quit" => {
@@ -563,9 +568,10 @@ pub fn run() {
             let bridge = bridge::Bridge::prepare(home.clone(), app_data.clone(), remote.clone())
                 .map_err(|err| format!("could not start the narrow Folio desktop bridge: {err}"))?;
             let initialization_script = format!(
-                "{}\n{}\n{}",
+                "{}\n{}\n{}\n{}",
                 bridge.initialization_script(),
                 window_chrome::initialization_script(),
+                update_entry::initialization_script(),
                 startup::probe_initialization_script()
             );
             let mut window_builder = WebviewWindowBuilder::new(
@@ -703,6 +709,8 @@ pub fn run() {
             report_metrics,
             update_window::updater_state,
             update_window::updater_action,
+            update_entry::update_entry_status,
+            update_entry::update_entry_open,
             dafeiyu::dafeiyu_state,
             dafeiyu::dafeiyu_save_profile,
             dafeiyu::dafeiyu_send,

@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "official-window-controls",
-  "description": "仅 loopback 官方 Host 页面：绘制的无边框窗口三按钮、读取最大化状态及拖动/双击标题区。不授予 core:default、文件、对话框或启动器命令。",
+  "description": "仅 loopback 官方 Host 页面：绘制的无边框窗口三按钮、读取最大化状态及拖动/双击标题区，并读取上次确认的更新说明、打开 Folio 更新窗。不授予 core:default、文件、对话框、下载安装或启动器写入命令。",
   "windows": ["main"],
   "local": false,
   "remote": {
@@ -20,6 +20,8 @@
     "allow-report-main-presented",
     "allow-report-crt-armed",
     "allow-report-crt-complete",
-    "allow-report-metrics"
+    "allow-report-metrics",
+    "allow-update-entry-status",
+    "allow-update-entry-open"
   ]
 }
