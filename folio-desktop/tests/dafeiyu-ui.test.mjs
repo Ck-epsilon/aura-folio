@@ -125,6 +125,9 @@ const mockInitScript = String.raw`
       return Promise.resolve(null)
     },
   }
+  window.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
+    unregisterListener() {},
+  }
   if (scenario === 'call' || scenario === 'call-voice') {
     const media = review.callMedia
     class FakeMediaRecorder {
@@ -327,10 +330,59 @@ test('DafeiyuApp keeps in-flight operator and draft state across close confirmat
         throw new Error(`${error.message}; page=${JSON.stringify(diagnostic)}; browser=${browserMessages.join(' | ')}`)
       }
     }
+    async function popupLayout(selector) {
+      return evaluate(`(() => {
+        const rect = (sel) => {
+          const element = document.querySelector(sel)
+          if (!element) return null
+          const r = element.getBoundingClientRect()
+          return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }
+        }
+        return {
+          viewport: { width: innerWidth, height: innerHeight },
+          pet: rect('.pet-sprite'),
+          popup: rect(${JSON.stringify(selector)}),
+          bubble: rect('.pet-speech-stack'),
+        }
+      })()`)
+    }
+    async function assertPopupClearsPet(label, selector) {
+      const layout = await popupLayout(selector)
+      assert.ok(layout.pet, `${label}: the pet sprite is rendered`)
+      assert.ok(layout.popup, `${label}: the popup is rendered`)
+      assert.ok(
+        layout.pet.left >= 0
+          && layout.pet.top >= 0
+          && layout.pet.right <= layout.viewport.width
+          && layout.pet.bottom <= layout.viewport.height,
+        `${label}: the pet stays fully inside the window ${JSON.stringify(layout)}`,
+      )
+      const overlaps = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+      assert.equal(
+        overlaps(layout.pet, layout.popup),
+        false,
+        `${label}: the popup must not cover the pet ${JSON.stringify(layout)}`,
+      )
+      if (layout.bubble) {
+        assert.equal(
+          overlaps(layout.pet, layout.bubble),
+          false,
+          `${label}: the speech bubble must not cover the pet ${JSON.stringify(layout)}`,
+        )
+      }
+    }
 
     // F-04: an operator result arrives while the close confirmation is open.
     await send('Page.enable')
     await send('Runtime.enable')
+    // Render at the real 80% pet window size (396x664 design box scaled by
+    // 0.8, 317x531 CSS px). Headless Chrome's default window is wider.
+    await send('Emulation.setDeviceMetricsOverride', {
+      width: 317,
+      height: 531,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
     await send('Page.addScriptToEvaluateOnNewDocument', {
       source: `(() => {
         const RealDate = Date
@@ -349,6 +401,12 @@ test('DafeiyuApp keeps in-flight operator and draft state across close confirmat
     await openScenario('operator')
     await click('.pet-tap')
     await waitFor("Boolean(document.querySelector('.operator-button'))")
+    await assertPopupClearsPet('chat/options', '.pet-options')
+    assert.equal(
+      await evaluate("window.__review.calls.some((call) => call.cmd === 'dafeiyu_keep_visible')"),
+      true,
+      'opening the chat/options sheet asks the shell to keep the pet window on screen',
+    )
     await click('.operator-button')
     await waitFor("document.querySelector('.operator-button').classList.contains('is-on')")
     await fill('.compose-input', '帮我看一下工作区')
@@ -359,6 +417,10 @@ test('DafeiyuApp keeps in-flight operator and draft state across close confirmat
     await waitFor("Boolean(document.querySelector('.hide-button'))")
     await click('.hide-button')
     await waitFor("Boolean(document.querySelector('.disable-confirm'))")
+    assert.ok(
+      await evaluate("window.__review.calls.filter((call) => call.cmd === 'dafeiyu_keep_visible').length") >= 2,
+      'opening the close confirmation asks the shell to keep the pet window on screen',
+    )
     await evaluate("window.__review.deliverOperator({ ok: true, status: 'waiting', sessionId: 'sess-test-1', reply: '检查还在继续' })")
     await sleep(250)
     assert.equal(await evaluate("document.querySelectorAll('.disable-confirm').length"), 1)
@@ -420,6 +482,7 @@ test('DafeiyuApp keeps in-flight operator and draft state across close confirmat
     assert.match(afterReopen.chat, /待回复的消息/)
     assert.match(afterReopen.chat, /迟到的回复/)
     assert.equal(afterReopen.speakCalls, 0)
+    await assertPopupClearsPet('chat/options with history', '.pet-options')
 
     // Settings exposes an explicit close action, not a switch whose other
     // position becomes unreachable together with the hidden pet window.
@@ -428,6 +491,12 @@ test('DafeiyuApp keeps in-flight operator and draft state across close confirmat
     await click('.pet-tap')
     await click('button[aria-label="打开名字、大小、记忆与声音设置"]')
     await waitFor("Boolean(document.querySelector('.pet-enabled-section'))")
+    await assertPopupClearsPet('settings', '.settings-panel')
+    assert.equal(
+      await evaluate("window.__review.calls.some((call) => call.cmd === 'dafeiyu_keep_visible')"),
+      true,
+      'opening the settings sheet asks the shell to keep the pet window on screen',
+    )
     const displayControls = await evaluate(`({
       switches: document.querySelectorAll('.pet-enabled-section [role="switch"]').length,
       closeLabel: document.querySelector('.pet-disable-button')?.textContent.trim() || '',
@@ -436,6 +505,7 @@ test('DafeiyuApp keeps in-flight operator and draft state across close confirmat
     assert.match(displayControls.closeLabel, /关闭大肥鱼/)
     await click('.pet-disable-button')
     await waitFor("Boolean(document.querySelector('.disable-confirm'))")
+    await assertPopupClearsPet('close confirmation', '.disable-confirm')
     assert.equal(await evaluate("document.querySelectorAll('.disable-confirm').length"), 1)
     await click('.disable-confirm .primary-button')
     await waitFor("!document.querySelector('.disable-confirm')")
@@ -452,6 +522,7 @@ test('DafeiyuApp keeps in-flight operator and draft state across close confirmat
     await waitFor("Boolean(document.querySelector('.call-button'))")
     await click('.call-button')
     await waitFor("Boolean(document.querySelector('.pet-call-panel'))")
+    await assertPopupClearsPet('in-app call', '.pet-call-panel')
     await waitFor("document.querySelector('.pet-call-status')?.innerText.includes('正在听你说')", 8_000)
     const callStarted = await evaluate(`({
       micRequests: window.__review.callMedia.micRequests,
@@ -478,6 +549,7 @@ test('DafeiyuApp keeps in-flight operator and draft state across close confirmat
 
     await evaluate("window.__review.deliverSend('本鱼在呢。')")
     await waitFor("document.querySelector('.pet-speech')?.innerText.includes('本鱼在呢。')", 5_000)
+    await assertPopupClearsPet('in-app call with a reply bubble', '.pet-call-panel')
     await waitFor("document.querySelector('.pet-call-status')?.innerText.includes('正在听你说')", 5_000)
     const resumedAfterReply = await evaluate(`({
       micRequests: window.__review.callMedia.micRequests,
@@ -583,6 +655,29 @@ test('DafeiyuApp keeps in-flight operator and draft state across close confirmat
     )
     assert.ok(regionSizes.length > 0, 'the rendered pet sends native hit regions')
     assert.ok(Math.max(...regionSizes) < 4096, 'the 256px mask stays within the Rust region budget')
+
+    // The same no-overlap rule holds at the smallest and largest window
+    // scales: the pet moves just enough to stay above the sheet.
+    for (const percent of [70, 120]) {
+      await send('Emulation.setDeviceMetricsOverride', {
+        width: Math.round(396 * percent / 100),
+        height: Math.round(664 * percent / 100),
+        deviceScaleFactor: 1,
+        mobile: false,
+      })
+      await evaluate(`window.__review.state.sizePercent = ${percent}; window.dispatchEvent(new Event('focus')); true`)
+      await waitFor(`getComputedStyle(document.querySelector('.dafeiyu-app')).getPropertyValue('--pet-scale').trim() === '${percent / 100}'`)
+      await click('.pet-tap')
+      await waitFor("Boolean(document.querySelector('.pet-options'))")
+      await assertPopupClearsPet(`chat/options at ${percent}%`, '.pet-options')
+      await click('button[aria-label="打开名字、大小、记忆与声音设置"]')
+      await waitFor("Boolean(document.querySelector('.settings-panel'))")
+      await assertPopupClearsPet(`settings at ${percent}%`, '.settings-panel')
+      await click('button[aria-label="关闭设置"]')
+      await waitFor("!document.querySelector('.settings-panel')")
+      await click('.pet-options-close')
+      await waitFor("!document.querySelector('.pet-options')")
+    }
   } finally {
     try { ws?.close() } catch {}
     try { chrome?.kill() } catch {}

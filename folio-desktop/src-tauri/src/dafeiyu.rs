@@ -8,7 +8,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -27,6 +27,9 @@ use crate::launcher::Launcher;
 pub(crate) const WINDOW: &str = "dafeiyu";
 const WIDTH: f64 = 396.0;
 const HEIGHT: f64 = 664.0;
+const WINDOW_START_MARGIN: f64 = 18.0;
+const WINDOW_EDGE_MARGIN: f64 = 12.0;
+const MOVE_SETTLE: Duration = Duration::from_millis(160);
 const DEFAULT_SIZE_PERCENT: u32 = 80;
 const MIN_SIZE_PERCENT: u32 = 70;
 const MAX_SIZE_PERCENT: u32 = 120;
@@ -185,6 +188,8 @@ pub(crate) struct Dafeiyu {
     busy: Arc<AtomicBool>,
     tray_item: Mutex<Option<CheckMenuItem<tauri::Wry>>>,
     pending_disable: AtomicBool,
+    move_sequence: AtomicU64,
+    clamp_pending: AtomicBool,
 }
 
 impl Dafeiyu {
@@ -200,6 +205,8 @@ impl Dafeiyu {
             busy: Arc::new(AtomicBool::new(false)),
             tray_item: Mutex::new(None),
             pending_disable: AtomicBool::new(false),
+            move_sequence: AtomicU64::new(0),
+            clamp_pending: AtomicBool::new(false),
         };
         pet.ensure_initialized()?;
         Ok(pet)
@@ -1135,8 +1142,8 @@ fn pet_position(app: &AppHandle, width: f64, height: f64) -> (f64, f64) {
     let right = (work.position.x as f64 + work.size.width as f64) / scale;
     let bottom = (work.position.y as f64 + work.size.height as f64) / scale;
     (
-        (right - width - 18.0).max(left + 12.0),
-        (bottom - height - 18.0).max(top + 12.0),
+        (right - width - WINDOW_START_MARGIN).max(left + WINDOW_EDGE_MARGIN),
+        (bottom - height - WINDOW_START_MARGIN).max(top + WINDOW_EDGE_MARGIN),
     )
 }
 
@@ -1161,6 +1168,94 @@ fn clamp_pet_window_position(
     )
 }
 
+/// Pull the pet window back inside its current monitor's work area.
+///
+/// The sprite is dragged as a whole window, and the lower part of that window
+/// is reserved for the popup sheets. Without this clamp the window can be left
+/// with its bottom edge below the display, which puts the close confirmation
+/// and the other bottom-anchored panels where they cannot be clicked.
+fn clamp_pet_window_into_work_area(window: &WebviewWindow) -> Result<(), String> {
+    let size = window
+        .outer_size()
+        .map_err(|error| format!("无法读取大肥鱼窗口的大小：{error}"))?;
+    let position = window
+        .outer_position()
+        .map_err(|error| format!("无法读取大肥鱼窗口的位置：{error}"))?;
+    let scale = window
+        .scale_factor()
+        .map_err(|error| format!("无法读取大肥鱼窗口的缩放：{error}"))?;
+    let monitor = window
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| window.primary_monitor().ok().flatten());
+    let Some(monitor) = monitor else {
+        return Ok(());
+    };
+    let work = monitor.work_area();
+    let edge = (WINDOW_EDGE_MARGIN * scale).round() as i32;
+    let (x, y) = clamp_pet_window_position(
+        position.x,
+        position.y,
+        size.width as i32,
+        size.height as i32,
+        work.position.x,
+        work.position.y,
+        work.size.width as i32,
+        work.size.height as i32,
+        edge,
+    );
+    if (x, y) == (position.x, position.y) {
+        return Ok(());
+    }
+    window
+        .set_position(tauri::Position::Physical(tauri::PhysicalPosition::new(
+            x, y,
+        )))
+        .map_err(|error| format!("无法把大肥鱼移回屏幕内：{error}"))?;
+    crate::log(&format!(
+        "dafeiyu: window moved back into the work area from ({}, {}) to ({x}, {y})",
+        position.x, position.y
+    ));
+    Ok(())
+}
+
+/// Clamp once the user has finished moving the window. Native window moving
+/// emits a burst of `Moved` events, so a single pending worker waits for the
+/// burst to settle before moving the window back; clamping during the drag
+/// itself would fight the pointer.
+fn schedule_pet_window_clamp(app: &AppHandle) {
+    let Some(pet) = app.try_state::<Arc<Dafeiyu>>() else {
+        return;
+    };
+    pet.move_sequence.fetch_add(1, Ordering::SeqCst);
+    if pet.clamp_pending.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let Some(pet) = app.try_state::<Arc<Dafeiyu>>() else {
+            return;
+        };
+        let mut seen = pet.move_sequence.load(Ordering::SeqCst);
+        loop {
+            std::thread::sleep(MOVE_SETTLE);
+            let latest = pet.move_sequence.load(Ordering::SeqCst);
+            if latest != seen {
+                seen = latest;
+                continue;
+            }
+            break;
+        }
+        pet.clamp_pending.store(false, Ordering::SeqCst);
+        if let Some(window) = app.get_webview_window(WINDOW) {
+            if let Err(error) = clamp_pet_window_into_work_area(&window) {
+                crate::log(&format!("dafeiyu: could not keep the window visible: {error}"));
+            }
+        }
+    });
+}
+
 fn resize_pet_window(window: &WebviewWindow, percent: u32) -> Result<(), String> {
     let (width, height) = pet_window_size(percent);
     let old_size = window
@@ -1183,7 +1278,7 @@ fn resize_pet_window(window: &WebviewWindow, percent: u32) -> Result<(), String>
     let mut new_y = old_position.y + old_size.height as i32 - new_height;
     if let Some(monitor) = window.current_monitor().ok().flatten() {
         let work = monitor.work_area();
-        let edge = (12.0 * scale).round() as i32;
+        let edge = (WINDOW_EDGE_MARGIN * scale).round() as i32;
         (new_x, new_y) = clamp_pet_window_position(
             new_x,
             new_y,
@@ -1208,6 +1303,9 @@ fn resize_pet_window(window: &WebviewWindow, percent: u32) -> Result<(), String>
 pub(crate) fn open(app: &AppHandle) -> Result<(), String> {
     if let Some(window) = app.get_webview_window(WINDOW) {
         let _ = window.unminimize();
+        if let Err(error) = clamp_pet_window_into_work_area(&window) {
+            crate::log(&format!("dafeiyu: could not keep the window visible: {error}"));
+        }
         let _ = window.show();
         let _ = window.set_focus();
         return Ok(());
@@ -1313,6 +1411,9 @@ fn request_disable_confirmation(app: &AppHandle) -> Result<(), String> {
     pet.pending_disable.store(true, Ordering::SeqCst);
     if let Some(window) = app.get_webview_window(WINDOW) {
         let _ = window.unminimize();
+        if let Err(error) = clamp_pet_window_into_work_area(&window) {
+            crate::log(&format!("dafeiyu: could not keep the window visible: {error}"));
+        }
         window
             .show()
             .map_err(|error| format!("无法显示大肥鱼确认框：{error}"))?;
@@ -1390,15 +1491,20 @@ fn apply_window_region(_window: &WebviewWindow, _rects: &[Vec<f64>]) -> Result<(
     Ok(())
 }
 
-pub(crate) fn on_close_request(window: &Window, event: &WindowEvent) {
-    if let WindowEvent::CloseRequested { api, .. } = event {
-        if window.label() == WINDOW {
+pub(crate) fn on_window_event(window: &Window, event: &WindowEvent) {
+    if window.label() != WINDOW {
+        return;
+    }
+    match event {
+        WindowEvent::CloseRequested { api, .. } => {
             api.prevent_close();
             let app = window.app_handle();
             if let Err(error) = request_disable_confirmation(app) {
                 crate::log(&format!("could not route 大肥鱼 close request to confirmation: {error}"));
             }
         }
+        WindowEvent::Moved(_) => schedule_pet_window_clamp(window.app_handle()),
+        _ => {}
     }
 }
 
@@ -1575,6 +1681,14 @@ pub(crate) fn dafeiyu_set_hit_region(
 ) -> Result<(), String> {
     require_pet_window(&window)?;
     apply_window_region(&window, &rects)
+}
+
+/// Called before opening any in-window popup so a pet that was dragged (or
+/// restored) partly outside the display moves back before the sheet appears.
+#[tauri::command]
+pub(crate) fn dafeiyu_keep_visible(window: WebviewWindow) -> Result<(), String> {
+    require_pet_window(&window)?;
+    clamp_pet_window_into_work_area(&window)
 }
 
 #[tauri::command]
@@ -1850,6 +1964,32 @@ mod tests {
         assert_eq!(
             clamp_pet_window_position(1700, 1000, 475, 797, 0, 0, 1920, 1040, 12),
             (1433, 231)
+        );
+    }
+
+    #[test]
+    fn popup_window_is_pulled_back_above_the_taskbar() {
+        // The reported state: a 475x797 window at 150% DPI whose bottom edge
+        // sits 100px below a 3840x2160 display. Every bottom-anchored sheet
+        // (close confirmation, chat/settings, call) opens in that hidden part.
+        assert_eq!(
+            clamp_pet_window_position(3346, 1463, 475, 797, 0, 0, 3840, 2160, 18),
+            (3346, 1345)
+        );
+        // Dragged past the left/top edges.
+        assert_eq!(
+            clamp_pet_window_position(-40, -30, 475, 797, 0, 0, 3840, 2160, 18),
+            (18, 18)
+        );
+        // On a secondary monitor the work area starts at its own offset.
+        assert_eq!(
+            clamp_pet_window_position(1900, 1030, 475, 797, 1920, 0, 1920, 1040, 12),
+            (1932, 231)
+        );
+        // A window larger than the work area keeps its top-left corner inside.
+        assert_eq!(
+            clamp_pet_window_position(500, 500, 3000, 3000, 0, 0, 1920, 1040, 12),
+            (12, 12)
         );
     }
 

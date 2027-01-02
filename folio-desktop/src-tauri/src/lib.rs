@@ -717,6 +717,7 @@ pub fn run() {
             dafeiyu::dafeiyu_set_proactive_greeting,
             dafeiyu::dafeiyu_take_disable_request,
             dafeiyu::dafeiyu_set_hit_region,
+            dafeiyu::dafeiyu_keep_visible,
             dafeiyu::dafeiyu_speech_status,
             dafeiyu::dafeiyu_transcribe,
             dafeiyu::dafeiyu_speech_output_status,
@@ -726,7 +727,7 @@ pub fn run() {
             if window.label() == update_window::WINDOW {
                 update_window::on_close_request(window, event);
             } else if window.label() == dafeiyu::WINDOW {
-                dafeiyu::on_close_request(window, event);
+                dafeiyu::on_window_event(window, event);
             } else if window.label() == startup::OVERLAY_WINDOW {
                 // The overlay is a presentation surface: it has no close
                 // button and must never inherit the main window's close prompt.

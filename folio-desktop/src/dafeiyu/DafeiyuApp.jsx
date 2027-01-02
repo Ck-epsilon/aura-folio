@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -593,10 +593,12 @@ export default function DafeiyuApp() {
     () => typeof document === 'undefined' || document.visibilityState !== 'hidden',
   );
   const [disableConfirmOpen, setDisableConfirmOpen] = useState(false);
+  const [sheetHeight, setSheetHeight] = useState(0);
   const [disabling, setDisabling] = useState(false);
   const [disableError, setDisableError] = useState('');
   const [greetingPending, setGreetingPending] = useState(false);
   const petButton = useRef(null);
+  const petWindow = useRef(null);
   const transcriptionEpoch = useRef(0);
   const pointerDrag = useRef(null);
   const skipPetClick = useRef(false);
@@ -929,6 +931,33 @@ export default function DafeiyuApp() {
   useEffect(() => {
     scheduleRegionUpdate()
   })
+
+  // Measure the open sheet so the pet can sit right above it instead of
+  // hiding behind it. Heights are read in the 396x664 design box (offsetHeight
+  // ignores the root transform), matching the CSS max-heights.
+  useLayoutEffect(() => {
+    const root = petWindow.current;
+    if (!root) return undefined;
+    const findSheet = () => {
+      if (settingsOpen) return root.querySelector('.settings-panel');
+      if (disableConfirmOpen) return root.querySelector('.disable-confirm');
+      if (optionsOpen) return root.querySelector('.pet-options');
+      return null;
+    };
+    const measure = () => {
+      const sheet = findSheet();
+      const next = sheet && sheet.offsetHeight > 0 ? sheet.offsetHeight : 0;
+      setSheetHeight((current) => (current === next ? current : next));
+    };
+    measure();
+    let observer = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(measure);
+      const sheet = findSheet();
+      if (sheet) observer.observe(sheet);
+    }
+    return () => observer?.disconnect();
+  }, [optionsOpen, settingsOpen, disableConfirmOpen, pet]);
 
   useEffect(() => {
     window.addEventListener('resize', scheduleRegionUpdate)
@@ -1431,6 +1460,7 @@ export default function DafeiyuApp() {
       callAttemptRef.current,
     );
     if (next === callRef.current) return;
+    keepPetWindowVisible();
     commitCall(next);
     callSpeechHeardRef.current = false;
     setCallListening(true);
@@ -1560,6 +1590,7 @@ export default function DafeiyuApp() {
     // the user answers this one. Consume any pending native request here.
     void invoke('dafeiyu_take_disable_request').catch(() => undefined);
     if (!pet?.enabled || confirmOpenRef.current) return;
+    keepPetWindowVisible();
     confirmOpenRef.current = true;
     greetingTokenRef.current += 1;
     setGreetingPending(false);
@@ -1634,7 +1665,16 @@ export default function DafeiyuApp() {
       return;
     }
     if (!pet || sleeping || waking || callActive || disableConfirmOpen) return;
+    keepPetWindowVisible();
     setOptionsOpen(true);
+  }
+
+  function keepPetWindowVisible() {
+    // The lower half of the window is reserved for popup sheets. If the pet
+    // was dragged so its bottom edge sits below the monitor, every one of
+    // those sheets would open off-screen. Ask Rust to pull the window back
+    // into the work area before the sheet is rendered.
+    void invoke('dafeiyu_keep_visible').catch(() => undefined);
   }
 
   function closeOptions() {
@@ -1839,6 +1879,7 @@ export default function DafeiyuApp() {
     stopReading();
     setReadingNotice(null);
     setSendError('');
+    keepPetWindowVisible();
     setSettingsOpen(true);
   }
 
@@ -2078,6 +2119,11 @@ export default function DafeiyuApp() {
       ? '点一下继续自动监听；也可以直接打字发送。'
       : voiceReady.text;
   const windowScale = (pet?.sizePercent ?? 80) / 100;
+  // Sheets (chat/settings/close confirmation) occupy the lower half of the
+  // pet window. While one is open the pet is lifted to the top half so the
+  // sheet never covers the character; the speech bubble is hidden for the
+  // same reason and the call panel is height-capped in CSS to stay below both.
+  const sheetOpen = Boolean(pet) && (optionsOpen || settingsOpen || disableConfirmOpen);
   const canStartCall = Boolean(pet?.enabled)
     && sleepState === 'awake'
     && !callActive
@@ -2098,7 +2144,12 @@ export default function DafeiyuApp() {
         height: `${100 / windowScale}vh`,
       }}
     >
-      <div className="pet-window">
+      <div
+        ref={petWindow}
+        className="pet-window"
+        data-sheet-open={sheetOpen ? 'true' : 'false'}
+        style={{ '--pet-sheet-height': `${sheetHeight}px` }}
+      >
         <div className="pet-base" inert={settingsOpen || disableConfirmOpen || undefined}>
           {!pet ? (
             <div className="pet-boot" data-hit-region aria-live="polite">
@@ -2168,7 +2219,7 @@ export default function DafeiyuApp() {
                 </button>
               </section>
 
-              {!optionsOpen && (sending || sendError || speechBubble || readingNotice) && (
+              {!sheetOpen && (sending || sendError || speechBubble || readingNotice) && (
                 <div className="pet-speech-stack">
                   {sending ? (
                     <WhaleSpeechBubble
@@ -2537,7 +2588,33 @@ export default function DafeiyuApp() {
                           {voiceNotice.text}
                         </p>
                       )}
-                      {call.phase === CALL_CONNECTED && (
+                      <p className="call-help">
+                        {call.phase === CALL_DIALING
+                          ? '正在把应用内对话和语音通道接起来，不会拨出真实电话号码。'
+                          : !voiceReady.canRecord
+                            ? '官方语音输入未就绪时仍可打字通话；回复会显示在气泡里。'
+                            : !callListeningEnabled
+                              ? '自动监听已暂停；点麦克风可继续。仍可打字通话。'
+                              : pet?.voiceOutputEnabled
+                                ? '接通后自动听着：直接说，停一下就会发送；回复读完自动继续听，不用每轮按麦克风。'
+                                : '接通后自动听着：直接说，停一下就会发送；「回复朗读」关闭时只显示气泡，然后自动继续听。'}
+                      </p>
+                      {readingPhase !== 'idle' && (
+                        <div className="voice-bar is-reading" role="status" aria-live="polite">
+                          <span className="voice-dot is-speaking" aria-hidden="true" />
+                          <span className="voice-bar-copy">
+                            {readingPhase === 'preparing'
+                              ? '正在用 DSH 官方语音准备朗读…'
+                              : '正在朗读这条回复…'}
+                          </span>
+                          <button type="button" className="voice-cancel" onClick={stopReading}>
+                            停止
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                    {call.phase === CALL_CONNECTED && (
+                      <div className="pet-call-footer">
                         <form
                           className="call-compose"
                           onSubmit={(event) => {
@@ -2583,32 +2660,8 @@ export default function DafeiyuApp() {
                             {sending ? <Spinner /> : <SendIcon />}
                           </button>
                         </form>
-                      )}
-                      <p className="call-help">
-                        {call.phase === CALL_DIALING
-                          ? '正在把应用内对话和语音通道接起来，不会拨出真实电话号码。'
-                          : !voiceReady.canRecord
-                            ? '官方语音输入未就绪时仍可打字通话；回复会显示在气泡里。'
-                            : !callListeningEnabled
-                              ? '自动监听已暂停；点麦克风可继续。仍可打字通话。'
-                              : pet?.voiceOutputEnabled
-                                ? '接通后自动听着：直接说，停一下就会发送；回复读完自动继续听，不用每轮按麦克风。'
-                                : '接通后自动听着：直接说，停一下就会发送；「回复朗读」关闭时只显示气泡，然后自动继续听。'}
-                      </p>
-                      {readingPhase !== 'idle' && (
-                        <div className="voice-bar is-reading" role="status" aria-live="polite">
-                          <span className="voice-dot is-speaking" aria-hidden="true" />
-                          <span className="voice-bar-copy">
-                            {readingPhase === 'preparing'
-                              ? '正在用 DSH 官方语音准备朗读…'
-                              : '正在朗读这条回复…'}
-                          </span>
-                          <button type="button" className="voice-cancel" onClick={stopReading}>
-                            停止
-                          </button>
-                        </div>
-                      )}
-                    </div>
+                      </div>
+                    )}
                   </section>
                 </div>
               )}
