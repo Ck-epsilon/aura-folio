@@ -30,25 +30,25 @@
 - 开发用（不计 V）——测试：见定向测试。
 - 开发用（不计 V）——类型检查 / lint：R 上已跑 Rust 定向测试（含编译期检查）；本轮未额外运行完整 lint。
 - 开发用（不计 V）——调试构建 / 本地运行：R 上 `folio-desktop` 的 Vite 构建已成功；本轮未做本地 Tauri 安装包构建（正式签名构建由 CI 执行）。
-- 验收：V1 的签名构建、装配校验与独立校验已通过；公开读回与独立验签待 V2 发布后执行；用户更新验收待用户执行；本机生产升级未授权、未执行。
-- 冒烟：V1 CI 的签名构建与装配校验已通过；V2 发布后的公开读回待执行。
+- 验收：V1 的签名构建、装配校验与独立校验已通过；V2 在 `desktop` job 的 UI 测试步骤失败，未进入签名构建与发布，公开读回与独立验签尚未执行；用户更新验收待用户执行；本机生产升级未授权、未执行。
+- 冒烟：V1 CI 的签名构建与装配校验已通过；V2 未产出签名安装包，公开读回未执行。
 - 发布前置核对：`gh secret list` 仅见 `FOLIO_DESKTOP_SIGNING_PRIVATE_KEY`；`gh workflow list` 显示 `Folio Desktop signed release` 为 active；公开 `latest.json` 读回版本为 `0.3.10`；本地 `main` 为 R 后接 S；公开无 `folio-desktop-v0.3.11` tag。
 
 ### 全量验证预算
 
-已用次数：**1 / 2**（V1 已通过；V2 已在下方预登记，尚未发起）。0.3.10 的预算为 2 / 2 已用尽，不结转、不复用。
+已用次数：**2 / 2 已用尽**（V1 通过；V2 失败并有阻断，本版本不得再发起全量验证）。0.3.10 的预算为 2 / 2 已用尽，不结转、不复用。
 
 | 轮次 | 发起时间 | 源码提交 / 哈希 | 全量验证命令或 CI job | 结果 | 阻断缺陷 / 后续 |
 |---|---|---|---|---|---|
 | V1 | 2027-01-02 12:51:16 +08:00（workflow createdAt `2027-01-02T04:51:16Z`） | tag `folio-desktop-v0.3.11` → `794760a6c91f3e47e60c131fb730cc53a26be51b`（记录提交 U1；父提交 S `28af432215dd70459b2deb3d63bd60ce39f1afb3`） | `git push origin main refs/tags/folio-desktop-v0.3.11` → `.github/workflows/folio-desktop-feed.yml` / `desktop`，run [53250514385](https://github.com/Ck-epsilon/aura-folio/actions/runs/53250514385) | **通过**：`desktop` job 12m33s（`04:51:19Z`–`05:03:52Z`），版本/发布身份门、桌面测试、插件回归、Rust 库测试、隔离签名构建与验签、装配与独立校验全部成功；`publish` job 因未设置 publish 而 skipped。 | 无；artifact `folio-desktop-53250514385`（37,357,868 bytes）已上传，公开 feed 未变。 |
-| V2 | 2027-01-02 13:05 +08:00（登记时间） | 同上（tag 仍指向 U1 `794760a`） | 精确 tag 上 `gh workflow run folio-desktop-feed.yml --repo Ck-epsilon/aura-folio --ref folio-desktop-v0.3.11 -f publish=true` → `desktop`（V2）+ `publish`；run 待创建 | 待执行；按预算将消耗第 2 次 | — |
+| V2 | 2027-01-02 13:05:44 +08:00（workflow createdAt `2027-01-02T05:05:44Z`） | 同上（tag 仍指向 U1 `794760a`） | 精确 tag 上 `gh workflow run folio-desktop-feed.yml --repo Ck-epsilon/aura-folio --ref folio-desktop-v0.3.11 -f publish=true` → `desktop`（V2）+ `publish`，run [53251939677](https://github.com/Ck-epsilon/aura-folio/actions/runs/53251939677) | **失败**：`desktop` job 1m50s（`05:05:47Z`–`05:07:37Z`）在「Launcher, window-control and release-assembly tests」步骤失败；测试 66 项中 64 通过 / 1 失败 / 1 跳过。失败为 `tests/dafeiyu-ui.test.mjs:220`「DafeiyuApp keeps in-flight operator and draft state across close confirmation」，断言 `tests/dafeiyu-ui.test.mjs:254` `headless browser opened a debug target`（约 10 秒轮询内未取得 headless 浏览器调试目标）。`publish` job skipped；无 artifact、无 0.3.11 公开资产，公开 feed 仍为 0.3.10。 | 阻断：V 预算已用尽，停止并等待用户决定；未自行重试。此前同一提交的 V1 已通过同一测试步骤；该用例在上一轮本地集成中也出现过既有波动（单跑通过、重复运行一次通过一次超时，并在干净基线复现），但本次 CI 失败的具体根因未进一步定位。 |
 
 ### 正式构建记录（次数不限，每次发出前先增加一行并填写输入）
 
 | 序号 | 发起时间 | 构建命令 | 源码提交 / 哈希 | 锁文件哈希 / 工具链 | 结果 | 产物与哈希 | 验收 / 冒烟 | 阻断缺陷 / 后续 |
 |---|---|---|---|---|---|---|---|---|
 | 1 | 2027-01-02 12:51:16 +08:00 | 标签 push 自动触发 `folio-desktop-feed.yml` 的 `desktop` job（V1） | tag 指向 `794760a6c91f3e47e60c131fb730cc53a26be51b`（记录提交 U1） | 锁文件哈希见上；CI Node 24、pnpm 11.22.0、Rust stable | **成功**（run 53250514385，`desktop` job 12m33s） | Actions artifact `folio-desktop-53250514385`（37,357,868 bytes，created `2027-01-02T05:03:06Z`）；仅上传 artifact，未发布 | 版本/发布身份门、测试、签名/验签与装配校验全部通过；`publish` job skipped，公开 feed 仍为 0.3.10 | — |
-| 2 | 2027-01-02 13:05 +08:00（登记时间） | 精确 tag 上手动 `workflow_dispatch`、`publish=true`（V2） | 同上（tag 指向 U1 `794760a`） | 同上；CI Node 24、pnpm 11.22.0、Rust stable | 待执行 | 待登记（公开 `Folio_0.3.11_x64-setup.exe`、`.sig`、`latest.json`、`release-receipt.json`、`SHA256SUMS.txt`） | 待执行 | — |
+| 2 | 2027-01-02 13:05:44 +08:00 | 精确 tag 上手动 `workflow_dispatch`、`publish=true`（V2） | 同上（tag 指向 U1 `794760a`） | 同上；CI Node 24、pnpm 11.22.0、Rust stable | **失败**（run 53251939677，`desktop` job 1m50s 在 UI 测试步骤失败；`publish` job skipped） | 无（未进入签名构建与装配，未上传 artifact；公开 feed 仍为 0.3.10） | 未执行（发布前即失败） | `tests/dafeiyu-ui.test.mjs:254` `headless browser opened a debug target`；V 预算已用尽，停止并等待用户决定 |
 
 ### 回滚点
 
@@ -63,6 +63,13 @@
 
 ### 当前状态
 
-**进行中**
+**停止，等待用户决定**
 
-说明：S `28af432`、记录提交 U1 `794760a`（tag `folio-desktop-v0.3.11` 指向 U1）与 V1 已登记；V1 run 53250514385 的 `desktop` job 12m33s 通过，`publish` job skipped，V 计数 **1 / 2**。现已登记 V2 与第二次正式构建，待推送本记录并触发精确 tag 上的 `publish=true` 发布。
+说明：S `28af432`、记录提交 U1 `794760a`（tag `folio-desktop-v0.3.11` 指向 U1）、V1 与 V2 均已登记。V1 run 53250514385 的 `desktop` job 12m33s 通过（`publish` skipped）；V2 run 53251939677 的 `desktop` job 1m50s 在 `tests/dafeiyu-ui.test.mjs:254` 的 headless 浏览器调试目标断言失败，`publish` job skipped，未产生 0.3.11 安装包或公开资产。V 计数 **2 / 2 已用尽**；按 release-gate，V2 后仍有阻断时停止并报告，未经用户明确同意不得发起第三次全量验证。
+
+### 停止报告（2027-01-02）
+
+- 已确认与完成：父仓库中文 README 已补齐 5 个子模块条目（未提交、未推送父仓库）；S `28af432215dd70459b2deb3d63bd60ce39f1afb3` 已提交，仅含版本元数据、发布说明与文档；U1 `794760a6c91f3e47e60c131fb730cc53a26be51b` 已提交并推送，tag `folio-desktop-v0.3.11` 指向 U1 且未移动；U2 `68795ea9741d66a336e0806cb9671eaa674a3b58` 已提交并推送；V1 通过（`desktop` 12m33s，artifact `folio-desktop-53250514385` 37,357,868 bytes）。
+- 实际排除：发布身份与版本门、桌面测试与插件回归在 V2 中已于失败步骤之前完成；本次失败发生在 `Launcher, window-control and release-assembly tests` 中的 headless UI 测试，不是版本元数据或发布身份校验失败。公开 `latest.json` 读回仍为 `0.3.10`，`folio-desktop-feed` 下没有 `0.3.11` 资产；未发布任何 0.3.11 产物。
+- 还缺什么：一次能完成 `desktop` 与 `publish` 的全量验证/发布 run（当前 V 已 2 / 2）。V2 失败的直接断言是 10 秒内未取得 headless 浏览器调试目标（`tests/dafeiyu-ui.test.mjs:254`），具体根因尚未定位；同一提交的 V1 已通过同一测试步骤，该用例此前也有不稳定记录。
+- 继续需要什么条件：用户明确同意发起第三次全量验证（记录为 `3 / 2`），然后在精确 tag `folio-desktop-v0.3.11` 上重新 `workflow_dispatch`、`publish=true`；或者由用户决定先以功能会话排查/修复该 UI 测试不稳定问题，再经 main-handoff → main-integrator 与新的明确授权回来。未经同意不自行触发第三次全量验证。
