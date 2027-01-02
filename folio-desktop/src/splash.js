@@ -2,6 +2,21 @@
 // and only consumes authoritative snapshots from Rust; it never decides that
 // the homepage is ready and never advances the Rust phase by itself.
 
+import {
+  GARGANTUA_ASPECT,
+  GARGANTUA_CAMERA,
+  GARGANTUA_DISK_BRIGHT,
+  GARGANTUA_DISK_IN,
+  GARGANTUA_DISK_OUT,
+  GARGANTUA_EXPOSURE,
+  GARGANTUA_FRAGMENT_SHADER,
+  GARGANTUA_HEIGHT_CSS,
+  GARGANTUA_STEPS,
+  GARGANTUA_VERTEX_SHADER,
+} from './gargantua.js';
+// `assets/gargantua.png` is a pre-rendered copy of the shader, used only by the
+// Canvas2D fallback (`scripts/gargantua-render.mjs` rebuilds it). The WebGL2
+// path renders the live shader at any DPR.
 import gargantuaUrl from './assets/gargantua.png';
 
 const invoke = window.__TAURI_INTERNALS__ && window.__TAURI_INTERNALS__.invoke
@@ -24,20 +39,12 @@ const BREATH_AMPLITUDE = 0.04;
 const FALLBACK_FADE_MS = 180;
 const UNIT = 36; // CSS px; base radius for a 72 DIP black hole.
 const MAX_DPR = 2;
-// The supplied Gargantua frame is 1238×646. `assets/gargantua.png` is the
-// reference frame with its space backdrop removed (see
-// `scripts/gargantua-cutout.mjs`): only the black hole body carries alpha.
-// Rendering it at 96 DIP high keeps its bright ring at roughly the specified
-// 72 DIP visual diameter while preserving the reference pixels 1:1.
-const GARGANTUA_HEIGHT_CSS = 96;
-const GARGANTUA_DEFAULT_ASPECT = 1238 / 646;
 
 const gargantuaImage = new Image();
 let gargantuaReady = false;
 gargantuaImage.decoding = 'async';
 gargantuaImage.onload = () => {
   gargantuaReady = true;
-  if (renderer) renderer.uploadTexture();
   kickLoop();
 };
 gargantuaImage.src = gargantuaUrl;
@@ -46,7 +53,7 @@ function gargantuaAspect() {
   if (gargantuaReady && gargantuaImage.naturalHeight > 0) {
     return gargantuaImage.naturalWidth / gargantuaImage.naturalHeight;
   }
-  return GARGANTUA_DEFAULT_ASPECT;
+  return GARGANTUA_ASPECT;
 }
 
 const reducedMedia = (() => {
@@ -300,8 +307,6 @@ class BlackHoleRenderer {
     this.gl = null;
     this.program = null;
     this.buffer = null;
-    this.texture = null;
-    this.textureReady = false;
     this.uniforms = {};
     this.useGL = false;
     this.contextLost = false;
@@ -356,85 +361,38 @@ class BlackHoleRenderer {
         gl.enableVertexAttribArray(loc);
         gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
         this.buffer = buffer;
-        for (const name of ['uResolution', 'uDpr', 'uScale', 'uBright', 'uAspect', 'uImageHeight', 'uTexture']) {
+        for (const name of [
+          'uResolution', 'uDpr', 'uScale', 'uBright', 'uAspect', 'uImageHeight', 'uTime',
+          'uCamPos', 'uCamFwd', 'uCamRight', 'uCamUp', 'uTanHalf', 'uSteps', 'uDiskIn',
+          'uDiskOut', 'uExposure', 'uDiskBright',
+        ]) {
           this.uniforms[name] = gl.getUniformLocation(program, name);
         }
         gl.disable(gl.DEPTH_TEST);
-        gl.enable(gl.BLEND);
-        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-        this.createTexture();
-        this.uploadTexture();
+        // The shader writes premultiplied color; a single fullscreen pass over
+        // a cleared transparent buffer needs no blending.
+        gl.disable(gl.BLEND);
         glCanvas.addEventListener('webglcontextlost', (event) => {
           event.preventDefault();
           this.contextLost = true;
           this.useGL = false;
-          this.texture = null;
-          this.textureReady = false;
           this.clearGL();
           this.show2d();
           // Next animation frame uses Canvas2D; this path is well under 100ms.
           kickLoop();
         }, false);
-        if (this.textureReady) {
-          this.useGL = true;
-          this.showGL();
-          return true;
-        }
-        this.useGL = false;
-        this.show2d();
-        return false;
+        this.useGL = true;
+        this.showGL();
+        return true;
       } catch (_) {
         this.unavailable = true;
         this.show2d();
         return false;
       }
     }
-    if (this.gl && !this.gl.isContextLost()) {
-      if (!this.texture) this.createTexture();
-      if (!this.textureReady) this.uploadTexture();
-      if (this.textureReady) {
-        this.useGL = true;
-        this.showGL();
-        return true;
-      }
-    }
     this.useGL = false;
     this.show2d();
     return false;
-  }
-
-  createTexture() {
-    const gl = this.gl;
-    const texture = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    this.texture = texture;
-    this.textureReady = false;
-  }
-
-  uploadTexture() {
-    if (!this.gl || this.gl.isContextLost()) return;
-    if (!gargantuaReady || gargantuaImage.naturalWidth === 0) return;
-    try {
-      if (!this.texture) this.createTexture();
-      const gl = this.gl;
-      gl.bindTexture(gl.TEXTURE_2D, this.texture);
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-      gl.texImage2D(
-        gl.TEXTURE_2D,
-        0,
-        gl.RGBA,
-        gl.RGBA,
-        gl.UNSIGNED_BYTE,
-        gargantuaImage,
-      );
-      this.textureReady = true;
-    } catch (_) {
-      this.textureReady = false;
-    }
   }
 
   compile(type, source) {
@@ -480,25 +438,35 @@ class BlackHoleRenderer {
     this.clear2d();
   }
 
-  drawBlackHole(_timeSec, scale, brightness, _ring) {
+  drawBlackHole(timeSec, scale, brightness, _ring) {
     if (this.ensure()) {
       const gl = this.gl;
+      const u = this.uniforms;
+      const camera = GARGANTUA_CAMERA;
       gl.viewport(0, 0, glCanvas.width, glCanvas.height);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.useProgram(this.program);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, this.texture);
-      gl.uniform2f(this.uniforms.uResolution, glCanvas.width, glCanvas.height);
-      gl.uniform1f(this.uniforms.uDpr, dpr);
-      gl.uniform1f(this.uniforms.uScale, scale);
-      gl.uniform1f(this.uniforms.uBright, brightness);
-      gl.uniform1f(this.uniforms.uAspect, gargantuaAspect());
-      gl.uniform1f(this.uniforms.uImageHeight, GARGANTUA_HEIGHT_CSS);
-      gl.uniform1i(this.uniforms.uTexture, 0);
+      gl.uniform2f(u.uResolution, glCanvas.width, glCanvas.height);
+      gl.uniform1f(u.uDpr, dpr);
+      gl.uniform1f(u.uScale, scale);
+      gl.uniform1f(u.uBright, brightness);
+      gl.uniform1f(u.uAspect, GARGANTUA_ASPECT);
+      gl.uniform1f(u.uImageHeight, GARGANTUA_HEIGHT_CSS);
+      gl.uniform1f(u.uTime, timeSec);
+      gl.uniform3f(u.uCamPos, camera.pos[0], camera.pos[1], camera.pos[2]);
+      gl.uniform3f(u.uCamFwd, camera.fwd[0], camera.fwd[1], camera.fwd[2]);
+      gl.uniform3f(u.uCamRight, camera.right[0], camera.right[1], camera.right[2]);
+      gl.uniform3f(u.uCamUp, camera.up[0], camera.up[1], camera.up[2]);
+      gl.uniform1f(u.uTanHalf, camera.tanHalf);
+      gl.uniform1i(u.uSteps, GARGANTUA_STEPS);
+      gl.uniform1f(u.uDiskIn, GARGANTUA_DISK_IN);
+      gl.uniform1f(u.uDiskOut, GARGANTUA_DISK_OUT);
+      gl.uniform1f(u.uExposure, GARGANTUA_EXPOSURE);
+      gl.uniform1f(u.uDiskBright, GARGANTUA_DISK_BRIGHT);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     } else {
-      this.draw2d(_timeSec, scale, brightness, _ring);
+      this.draw2d(timeSec, scale, brightness, _ring);
     }
   }
 
@@ -522,48 +490,6 @@ class BlackHoleRenderer {
     ctx.restore();
   }
 }
-
-const GARGANTUA_VERTEX_SHADER = `#version 300 es
-in vec2 aPos;
-out vec2 vUv;
-void main() {
-  vUv = aPos * 0.5 + 0.5;
-  gl_Position = vec4(aPos, 0.0, 1.0);
-}`;
-
-// Pixel-for-pixel reference frame texture. The 1238×646 cutout is sampled 1:1
-// inside the textured region; its own alpha is the entire silhouette (space
-// backdrop and stars are already transparent). Only breathing brightness and
-// breathing scale touch it. No procedural lensing or recolouring is applied to
-// the reference pixels.
-const GARGANTUA_FRAGMENT_SHADER = `#version 300 es
-precision highp float;
-uniform sampler2D uTexture;
-uniform vec2 uResolution;
-uniform float uDpr;
-uniform float uScale;
-uniform float uBright;
-uniform float uAspect;
-uniform float uImageHeight;
-out vec4 outColor;
-void main() {
-  vec2 css = gl_FragCoord.xy / uDpr;
-  vec2 center = (uResolution / uDpr) * 0.5;
-  float imageHeight = uImageHeight * uScale;
-  float imageWidth = imageHeight * uAspect;
-  vec2 uv = vec2(
-    (css.x - center.x) / imageWidth + 0.5,
-    (css.y - center.y) / imageHeight + 0.5
-  );
-  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
-    outColor = vec4(0.0);
-    return;
-  }
-  vec4 tex = texture(uTexture, uv);
-  float alpha = tex.a;
-  vec3 rgb = tex.rgb * uBright;
-  outColor = vec4(rgb * alpha, alpha);
-}`;
 
 // --------------------------------------------------------------------------
 // Snapshot-driven presentation loop.
