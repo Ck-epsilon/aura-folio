@@ -36,19 +36,19 @@
 
 ### 全量验证预算
 
-已用次数：**1 / 2**（V1 已使用；新交付版本 0.3.12；0.3.11 的 3 / 2 已随其归档，不结转、不复用）。V2 已在发起前预登记如下。
+已用次数：**2 / 2**（V1、V2 均已使用；新交付版本 0.3.12 未超过预算，未发起第三次全量验证；0.3.11 的 3 / 2 已随其归档，不结转、不复用）。
 
 | 轮次 | 发起时间 | 源码提交 / 哈希 | 全量验证命令或 CI job | 结果 | 阻断缺陷 / 后续 |
 |---|---|---|---|---|---|
 | V1 | 预登记 2027-01-02 15:47:49 +08:00；实际由 tag push 于 15:48:17 +08:00 创建 run `53268238671` | tag `folio-desktop-v0.3.12` → U1 `0df96062482bd00a788c13301fedf4ddedefa5a5`（父提交 S `75cfa2cf01905114fe6220d3b568bfeb18ac9142`） | `git push origin main refs/tags/folio-desktop-v0.3.12` → `.github/workflows/folio-desktop-feed.yml` / `desktop` | **通过**：`desktop` 15:48:19–16:00:10 +08:00 成功（11m51s），`publish` 按预期跳过；运行更新于 16:00:11 +08:00 | 无；artifact `folio-desktop-53268238671`（37,349,838 bytes，id `18454685411`） |
-| V2 | 预登记时间 2027-01-02 15:47:49 +08:00；V1 成功后，在精确 tag 上 `workflow_dispatch`、`publish=true` | 同上 | 精确 tag 上 `gh workflow run folio-desktop-feed.yml --repo Ck-epsilon/aura-folio --ref folio-desktop-v0.3.12 -f publish=true` → `desktop`（V2）+ `publish` | 待执行 | — |
+| V2 | 预登记 2027-01-02 15:47:49 +08:00；实际于 16:00:41 +08:00 创建 run `53269441403` | tag `folio-desktop-v0.3.12` → U1 `0df96062482bd00a788c13301fedf4ddedefa5a5`（`headSha` 确认一致） | 精确 tag 上 `gh workflow run folio-desktop-feed.yml --repo Ck-epsilon/aura-folio --ref folio-desktop-v0.3.12 -f publish=true` → `desktop`（V2）+ `publish` | **通过**：`desktop` 16:00:44–16:07:28 +08:00（6m44s），`publish` 16:07:30–16:08:02 +08:00（32s），均成功；运行更新于 16:08:03 +08:00 | 无；artifact `folio-desktop-53269441403`（37,351,185 bytes，id `18454004259`）；公开更新源已更新为 0.3.12 |
 
 ### 正式构建记录（次数不限，每次发出前先增加一行并填写输入）
 
 | 序号 | 发起时间 | 构建命令 | 源码提交 / 哈希 | 锁文件哈希 / 工具链 | 结果 | 产物与哈希 | 验收 / 冒烟 | 阻断缺陷 / 后续 |
 |---|---|---|---|---|---|---|---|---|
 | 1 | 预登记 2027-01-02 15:47:49 +08:00；实际由 tag push 于 15:48:17 +08:00 触发（V1，run `53268238671`） | 标签 push 自动触发 `folio-desktop-feed.yml` 的 `desktop` job | tag 指向 U1 `0df96062482bd00a788c13301fedf4ddedefa5a5`（父提交 S `75cfa2c`） | 见上；CI `windows-latest`、Node 24、pnpm 11.22.0、Rust stable；锁文件哈希未变 | **成功**（desktop 15:48:19–16:00:10 +08:00，11m51s；publish skipped） | artifact `folio-desktop-53268238671`（37,349,838 bytes，id `18454685411`）；artifact 内产物哈希未单独下载计算，公开资产由第 2 次构建生成 | CI 构建、签名验证与装配校验通过；公开读回待 V2 后执行 | — |
-| 2 | 预登记时间 2027-01-02 15:47:49 +08:00；V1 成功后（V2，`publish=true`） | 精确 tag 上手动 `workflow_dispatch`、`publish=true` | 同上 | 同上；CI Node 24、pnpm 11.22.0、Rust stable | 待执行 | 待执行 | 待执行 | — |
+| 2 | 预登记 2027-01-02 15:47:49 +08:00；实际于 16:00:41 +08:00 触发（V2，run `53269441403`，`workflow_dispatch`、`publish=true`） | 精确 tag 上手动 `workflow_dispatch`、`publish=true` | tag 指向 U1 `0df96062482bd00a788c13301fedf4ddedefa5a5`（`headSha` 确认一致） | 同上；CI `windows-latest`、Node 24、pnpm 11.22.0、Rust stable；锁文件哈希未变 | **成功**（desktop 16:00:44–16:07:28 +08:00，6m44s；publish 16:07:30–16:08:02 +08:00，32s） | artifact `folio-desktop-53269441403`（37,351,185 bytes，id `18454004259`），由 publish job 发布并切换清单；公开安装器 `Folio_0.3.12_x64-setup.exe` 37,355,115 bytes，SHA-256 `bbf00ec6d43d85ab712fcaa2bb98b56d9a5efd38cdc4d1dcac6686948f6c5e60`；`.sig` 436 bytes，SHA-256 `695906a8558ee9618ebd31ca9f02626cbd8ab8064c0884dcfa41b8076755b0d0`；`latest.json` 6,363 bytes，SHA-256 `500e1de49c5272f030a2b2d171c1d2b5078558680ae4a189e0645f405b81d719`；`release-receipt.json` 479 bytes，SHA-256 `19ef335fb19c5d186ab97282140470241bb9ad613bae574e53a0754e8e11a97a`；`SHA256SUMS.txt` 355 bytes，SHA-256 `31a3f284484ee9226c8f621e2d9b5345ff893906e499c7df7e08fe262c79a0b0` | 见公开读回：`verify-release.mjs --version 0.3.12` 退出 0；独立哈希、签名、收据与旧资产核对通过；用户更新验收未执行 | — |
 
 ### 回滚点
 
@@ -58,11 +58,11 @@
 
 ### 公开读回与用户更新验收
 
-- 公开更新源 / 版本 / 源码提交号 / 产物哈希核验：待发布后执行。
-- 用户更新入口及结果：普通已安装用户从托盘“检查更新…”接收并确认更新，或从公开 Release 页 https://github.com/Ck-epsilon/aura-folio/releases/tag/folio-desktop-feed 手动下载 `Folio_0.3.12_x64-setup.exe`。**用户更新验收尚未执行**；本机生产升级不在本次授权内、未执行。
+- 公开更新源 / 版本 / 源码提交号 / 产物哈希核验：公开 `https://github.com/Ck-epsilon/aura-folio/releases/download/folio-desktop-feed/latest.json` 读回 `version=0.3.12`（`pub_date=2027-01-02T07:48:01Z`，`notes` 为首段 `# Folio Desktop 0.3.12` 的发布说明），安装器 URL 指向 `folio-desktop-feed/Folio_0.3.12_x64-setup.exe`。`folio-desktop-feed` Release 现有 33 个资产，新增 0.3.12 的安装器与 `.sig` 并更新 `latest.json`、`release-receipt.json`、`SHA256SUMS.txt`；旧 0.3.6、0.3.9、0.3.10、0.3.11 的安装器与 `.sig` 均保留，`publishedAt` 仍为 2026-12-28T12:37:20Z。五个公开资产已下载到 `E:\aura\FolioRelease\public-0.3.12-20270102-1609`，`node folio-desktop/scripts/verify-release.mjs --directory E:\aura\FolioRelease\public-0.3.12-20270102-1609 --version 0.3.12` 退出 0，输出版本 0.3.12、安装器 `Folio_0.3.12_x64-setup.exe`、37,355,115 bytes、SHA-256 `bbf00ec6d43d85ab712fcaa2bb98b56d9a5efd38cdc4d1dcac6686948f6c5e60`、`updaterKeyId=49EF2EC97F20D12A`。独立核对：安装器 SHA-256/字节数与 `SHA256SUMS.txt` 一致；`SHA256SUMS.txt` 所列 `.sig`、`latest.json`、`release-receipt.json` 哈希与下载文件一致；`latest.json` 的 signature（436 字符）与 `.sig` 文件字节一致；`release-receipt.json` 的 `sourceCommit` 为 U1 `0df96062482bd00a788c13301fedf4ddedefa5a5`、`signedVersion=0.3.12`、`updaterKeyId=49EF2EC97F20D12A`、`bytes=37355115`、`sha256` 一致。远端 tag `folio-desktop-v0.3.12` 仍指向 U1，`folio-desktop-v0.3.10`、`folio-desktop-v0.3.11`、`folio-desktop-v0.3.8`、`folio-desktop-v0.3.9` 均未移动或删除。
+- 用户更新入口及结果：普通已安装用户从托盘“检查更新…”接收并确认更新，或从公开 Release 页 https://github.com/Ck-epsilon/aura-folio/releases/tag/folio-desktop-feed 手动下载 `Folio_0.3.12_x64-setup.exe`（下载、验签与安装分别在更新窗内确认；minisign 不是 Authenticode，SmartScreen 可能提示未知发布者，NSIS 开始后的失败不回滚）。**用户更新验收尚未执行**；本机生产升级不在本次授权内、未执行。本记录状态只到“已发布，待用户更新验收”。
 
 ### 当前状态
 
-**进行中**
+**已发布，待用户更新验收**
 
-说明：R `9134c0c`，S `75cfa2c`；U1 为 `0df96062482bd00a788c13301fedf4ddedefa5a5`，正式 tag `folio-desktop-v0.3.12` 指向 U1 且远端一致。V1 已通过并计 1 / 2（run `53268238671`，artifact `folio-desktop-53268238671`）；V2 已在发起前预登记，在精确 tag 上 `workflow_dispatch` 且 `publish=true`。若 V2 出现阻断缺陷（包括 `tests/dafeiyu-ui.test.mjs` 同一用例失败），将按 release-gate 停止并报告，不自行发起第三次全量验证。公开读回与用户更新验收未完成前，不写成“已发布”或“已通过”。
+说明：R `9134c0c`，S `75cfa2c`；U1 为 `0df96062482bd00a788c13301fedf4ddedefa5a5`，正式 tag `folio-desktop-v0.3.12` 指向 U1 且远端一致；V1 记录提交 `32a5093` 已推送至 main。V1（run `53268238671`）与 V2（run `53269441403`，`publish=true`）均通过，全量验证共使用 **2 / 2**，未超过预算、未发起第三次；正式构建共 2 次（V1 只上传 artifact，V2 构建并发布）。公开更新源、收据、签名、哈希与旧资产已读回核对；用户更新验收（从正常入口更新并确认）尚未执行，因此状态为“已发布，待用户更新验收”，不写成“已通过”。本机生产升级未授权、未执行；回滚尚未演练，上一公开版本 0.3.11 的资产与 tag 保留。
