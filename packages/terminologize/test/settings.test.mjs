@@ -283,7 +283,7 @@ test('settings are read-only without a config editor and invalid saved config fa
     const term = await invalid.termRequest('请整理这段需求。')
     assert.equal(term.status, 200)
     assert.equal(term.events.at(-1).type, 'error')
-    assert.match(term.events.at(-1).message, /整理模型配置无效/)
+    assert.match(term.events.at(-1).message, /说AI话模型配置无效/)
     assert.equal(invalid.streamCalls.length, 0)
   } finally {
     invalid.close()

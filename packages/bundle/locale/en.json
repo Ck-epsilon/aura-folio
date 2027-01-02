@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "AuraFolio",
-    "description": "AuraFolio bundle: one profile entry declares the enhancement packages for theme, core, rail, settings, tools, Cardea, Da Fei Yu chat, workspace handoff, tidy, prefill, workspace notes, alignment, and Favilla memory; the same patch also sets authentication-token cookieMaxAgeDays to 365 and lets the official instruction loader read HANDOFF.md.",
+    "description": "AuraFolio bundle: one profile entry declares the enhancement packages for theme, core, rail, settings, tools, Cardea, Da Fei Yu chat, workspace handoff, Speak AI, prefill, workspace notes, alignment, and Favilla memory; the same patch also sets authentication-token cookieMaxAgeDays to 365 and lets the official instruction loader read HANDOFF.md.",
     "detail": "docs/DETAIL.md"
   }
 }

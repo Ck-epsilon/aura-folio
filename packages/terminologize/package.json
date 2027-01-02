@@ -6,7 +6,7 @@
   },
   "private": true,
   "type": "module",
-  "description": "AuraFolio tidy dialog and model settings: a single-pass clarification of the current composer draft with optional current draft images, previewed and edited before filling it back into the input without sending.",
+  "description": "AuraFolio Speak AI dialog and model settings: a single model call completes the current composer draft within its task boundary by supplying the prompts the user left unsaid or did not think of, with optional draft images and the current session's complete visible body history as background (every turn is a candidate; Host code orders turns by token relevance to the draft, newer first on ties, and omits the lowest-ranked turns when the context budget is exceeded), previewed and edited before filling it back into the input without sending.",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",

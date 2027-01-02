@@ -102,8 +102,8 @@ test('a snapshot is current only for the same session, revision, draft, attachme
   assert.equal(snapshotIsCurrent(imageEntry, withImage, 'session-a', [{ kind: 'file' }]), false)
 })
 
-test('tidy shows a single running, done, or failed state without inventing stages', () => {
-  assert.deepEqual(stagesFor('working', 'tidy').map((stage) => stage.name), ['整理'])
+test('Speak AI shows a single running, done, or failed state without inventing stages', () => {
+  assert.deepEqual(stagesFor('working', 'tidy').map((stage) => stage.name), ['说AI话'])
   assert.deepEqual(stagesFor('working', 'tidy').map(({ id, state }) => ({ id, state })), [
     { id: 'tidy', state: 'active' },
   ])
@@ -171,7 +171,7 @@ test('NDJSON keeps server error messages and rejects half-open streams with no r
   )
   await assert.rejects(
     consumeProgress(eventResponse([{ type: 'error' }])),
-    /整理失败/,
+    /说AI话失败/,
   )
 })
 
@@ -236,8 +236,7 @@ test('tidy ignores legacy context events and only reports the tidy phase', async
       history: {
         messages: 5,
         images: 1,
-        recentTurns: 2,
-        relevantTurns: 1,
+        turns: 2,
         summary: 1,
         omittedImages: 2,
         imageOmission: 'provider',
@@ -439,6 +438,7 @@ test('settings page shows provider and model directory failures returned by the 
     hooks.mount(tested.__test.TerminologizeSettingsPage)
     await new Promise((resolve) => setTimeout(resolve, 20))
     const text = treeText(hooks.latest())
+    assert.match(text, /说AI话模型/)
     assert.match(text, /部分提供方或模型的目录读取失败，下拉列表可能不完整/)
     assert.match(text, /broken-provider：目录不可用/)
     assert.match(text, /provider-a \/ model-b：模型信息无效/)
@@ -508,11 +508,14 @@ test('accepting a tidy result only fills the composer draft and never submits it
     }))
     const trigger = findTreeNode(hooks.latest(), (node) => node.props && node.props['data-auraf-terminologize-button'] !== undefined)
     assert.ok(trigger, 'tidy trigger was not rendered')
-    assert.equal(trigger.props['aria-label'], '整理')
+    assert.equal(trigger.props['aria-label'], '说AI话')
     trigger.props.onClick()
     await new Promise((resolve) => setTimeout(resolve, 30))
     const accept = findTreeNode(hooks.latest(), (node) => node.props && node.props['data-auraf-terminologize-action'] === 'accept')
     assert.ok(accept, 'tidy accept button was not rendered after completion')
+    const dialogText = treeText(hooks.latest())
+    assert.match(dialogText, /替你说完没说出口、没想到的提示词/)
+    assert.match(dialogText, /说AI话结果/)
     assert.equal(accept.props.disabled, false)
     assert.equal(treeText(accept), '填入输入框')
     accept.props.onClick()

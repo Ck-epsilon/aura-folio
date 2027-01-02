@@ -9,7 +9,7 @@ window.__ModuleLoader__.load({
     const ROUTE = '/auraf-terminologize'
     const SETTINGS_ROUTE = '/auraf-terminologize/settings'
     const STAGES = [
-      { id: 'tidy', name: '整理' },
+      { id: 'tidy', name: '说AI话' },
     ]
     const TITLE_ID = 'auraf-terminologize-title'
     const DESCRIPTION_ID = 'auraf-terminologize-description'
@@ -37,7 +37,7 @@ window.__ModuleLoader__.load({
       if (ids.length === 0) return ''
       if (!attachments || attachments.length !== ids.length) return '图片附件尚未就绪，请稍候再试'
       if (attachments.some((attachment) => attachment?.kind !== 'image')) {
-        return '整理目前只支持图片附件，其他文件请使用原生发送'
+        return '说AI话目前只支持图片附件，其他文件请使用原生发送'
       }
       return ''
     }
@@ -48,10 +48,10 @@ window.__ModuleLoader__.load({
       if (typeof input.draft !== 'string' || !input.draft.trim()) {
         return input.attachmentIds?.length ? '带图片时仍需先写好提示词' : '请先写好提示词'
       }
-      if (input.draft.trimStart().startsWith('/')) return 'slash 命令不经过整理'
+      if (input.draft.trimStart().startsWith('/')) return 'slash 命令不经过说AI话'
       const attachmentReason = attachmentEligibility(input, attachments)
       if (attachmentReason) return attachmentReason
-      if (input.occurrences?.length) return '带引用或文件引用的草稿暂不整理'
+      if (input.occurrences?.length) return '带引用或文件引用的草稿暂不支持说AI话'
       return ''
     }
 
@@ -134,20 +134,14 @@ window.__ModuleLoader__.load({
       const images = Number.isInteger(history?.images) ? history.images : 0
       const summary = Number.isInteger(history?.summary) ? history.summary : 0
       if (messages <= 0 && summary <= 0) return ''
-      const recentTurns = Number.isInteger(history?.recentTurns) ? history.recentTurns : null
-      const relevantTurns = Number.isInteger(history?.relevantTurns) ? history.relevantTurns : null
+      const turns = Number.isInteger(history?.turns) ? history.turns : null
       const omitted = Number.isInteger(history?.omittedImages) ? history.omittedImages : 0
       let text
       if (messages > 0) {
-        if (recentTurns !== null && relevantTurns !== null) {
-          const parts = []
-          if (recentTurns > 0) parts.push(`最近 ${recentTurns} 轮`)
-          if (relevantTurns > 0) parts.push(`${relevantTurns} 轮相关旧消息`)
-          const counts = parts.length > 0 ? `（含${parts.join('与 ')}${images > 0 ? `，含 ${images} 张历史图片` : ''}）` : ''
-          text = `本次会参考当前会话中 ${messages} 条历史消息${counts}`
-        } else {
-          text = `本次会参考当前会话中 ${messages} 条相关历史消息${images > 0 ? `（含 ${images} 张历史图片）` : ''}`
-        }
+        const counts = turns !== null
+          ? `（${turns} 轮对话${images > 0 ? `，含 ${images} 张历史图片` : ''}）`
+          : images > 0 ? `（含 ${images} 张历史图片）` : ''
+        text = `本次会参考当前会话中 ${messages} 条历史正文${counts}`
         if (summary > 0) text += '，以及较早会话的自动压缩摘要'
         text += '。'
       } else {
@@ -155,7 +149,7 @@ window.__ModuleLoader__.load({
       }
       if (omitted > 0) {
         const reason = history?.imageOmission === 'model'
-          ? '（当前术语化模型不支持或未确认支持图片）'
+          ? '（当前说AI话模型不支持或未确认支持图片）'
           : history?.imageOmission === 'provider'
             ? '（当前模型或提供方的图片限制）'
             : history?.imageOmission === 'budget'
@@ -201,7 +195,7 @@ window.__ModuleLoader__.load({
           const images = Number(event.history?.images)
           if (onContext && Number.isFinite(messages) && messages >= 0 && Number.isFinite(images) && images >= 0) {
             const history = { messages: Math.floor(messages), images: Math.floor(images) }
-            for (const key of ['recentTurns', 'relevantTurns', 'summary', 'omittedImages']) {
+            for (const key of ['turns', 'summary', 'omittedImages']) {
               const value = Number(event.history?.[key])
               if (Number.isFinite(value) && value >= 0) history[key] = Math.floor(value)
             }
@@ -214,7 +208,7 @@ window.__ModuleLoader__.load({
           if (typeof event.text !== 'string' || !event.text.trim()) throw new Error('本地服务没有返回最终稿')
           finalText = event.text
         } else if (event?.type === 'error') {
-          serverError = typeof event.message === 'string' && event.message ? event.message : '整理失败'
+          serverError = typeof event.message === 'string' && event.message ? event.message : '说AI话失败'
         }
       }
 
@@ -307,7 +301,7 @@ window.__ModuleLoader__.load({
       if (!response.ok) {
         throw new Error(typeof payload?.error === 'string' && payload.error ? payload.error : `本地服务返回 ${response.status}`)
       }
-      if (!payload || typeof payload !== 'object') throw new Error('本地服务没有返回整理设置')
+      if (!payload || typeof payload !== 'object') throw new Error('本地服务没有返回说AI话设置')
       return payload
     }
 
@@ -777,7 +771,7 @@ html[data-auraf-theme-motion='off'] .auraf-term-spinner { animation: none !impor
             modelKey: modelKeyFor(result.saved?.model),
             reasoningEffort: result.saved?.reasoningEffort ?? '',
           })
-          setNotice('已保存；后续整理请求会使用这里的模型与推理强度。')
+          setNotice('已保存；后续说AI话请求会使用这里的模型与推理强度。')
         } catch (saveError) {
           setError(errorText(saveError))
         } finally {
@@ -825,15 +819,15 @@ html[data-auraf-theme-motion='off'] .auraf-term-spinner { animation: none !impor
       return h('div', { className: 'auraf-term-settings', 'data-auraf-terminologize-settings': '' },
         h('style', { 'data-auraf-terminologize-settings-style': '' }, SETTINGS_CSS),
         h('header', { className: 'auraf-term-settings-head' },
-          h('div', { className: 'auraf-term-settings-kicker' }, 'AURAFOLIO · 整理'),
-          h('h1', { className: 'auraf-term-settings-title' }, '整理'),
+          h('div', { className: 'auraf-term-settings-kicker' }, 'AURAFOLIO · 说AI话'),
+          h('h1', { className: 'auraf-term-settings-title' }, '说AI话'),
           h('p', { className: 'auraf-term-settings-lede' },
-            '为「整理」单独选择模型和推理强度。这里的设置不改变主对话、当前会话或新建会话的默认模型。')),
+            '为「说AI话」单独选择模型和推理强度。这里的设置不改变主对话、当前会话或新建会话的默认模型。')),
         loading && !view
-          ? h('p', { className: 'auraf-term-settings-status', role: 'status' }, '正在读取整理模型设置…')
+          ? h('p', { className: 'auraf-term-settings-status', role: 'status' }, '正在读取说AI话模型设置…')
           : !view
             ? h('div', null,
-                  h('p', { className: 'auraf-term-settings-alert', role: 'alert' }, error || '无法读取整理模型设置'),
+                  h('p', { className: 'auraf-term-settings-alert', role: 'alert' }, error || '无法读取说AI话模型设置'),
                 h('div', { className: 'auraf-term-settings-actions' },
                   h('button', {
                     type: 'button',
@@ -856,12 +850,12 @@ html[data-auraf-theme-motion='off'] .auraf-term-spinner { animation: none !impor
                   : null,
                 view.configError
                   ? h('p', { className: 'auraf-term-settings-alert', role: 'alert' },
-                      `已保存的整理模型配置无效：${view.configError}。重新保存会清除无效字段。`)
+                      `已保存的说AI话模型配置无效：${view.configError}。重新保存会清除无效字段。`)
                   : null,
                 h('div', { className: 'auraf-term-settings-row' },
-                  h('label', { className: 'auraf-term-settings-label', htmlFor: 'auraf-term-settings-model' }, '整理模型'),
+                  h('label', { className: 'auraf-term-settings-label', htmlFor: 'auraf-term-settings-model' }, '说AI话模型'),
                   h('span', { className: 'auraf-term-settings-hint' },
-                    '选择「跟随共享默认」时，整理继续使用 DSH 的共享默认模型。模型列表来自本机当前可用的提供方目录。'),
+                    '选择「跟随共享默认」时，说AI话继续使用 DSH 的共享默认模型。模型列表来自本机当前可用的提供方目录。'),
                   h('select', {
                     id: 'auraf-term-settings-model',
                     className: 'auraf-term-settings-select',
@@ -874,8 +868,8 @@ html[data-auraf-theme-motion='off'] .auraf-term-spinner { animation: none !impor
                   h('label', { className: 'auraf-term-settings-label', htmlFor: 'auraf-term-settings-reasoning' }, '推理强度'),
                   h('span', { className: 'auraf-term-settings-hint' },
                     draft.modelKey
-                      ? '只作用于整理。选择「模型默认」时使用该模型提供方的默认强度。'
-                      : '未单独指定时跟随共享默认模型的推理强度；也可以只覆盖整理的推理强度。'),
+                      ? '只作用于说AI话。选择「模型默认」时使用该模型提供方的默认强度。'
+                      : '未单独指定时跟随共享默认模型的推理强度；也可以只覆盖说AI话的推理强度。'),
                   h('select', {
                     id: 'auraf-term-settings-reasoning',
                     className: 'auraf-term-settings-select',
@@ -887,7 +881,7 @@ html[data-auraf-theme-motion='off'] .auraf-term-spinner { animation: none !impor
                 view.writable
                   ? null
                   : h('p', { className: 'auraf-term-settings-status' },
-                      '当前环境没有可用的配置编辑器，只能查看整理模型设置。'),
+                      '当前环境没有可用的配置编辑器，只能查看说AI话模型设置。'),
                 h('div', { className: 'auraf-term-settings-actions' },
                   h('button', {
                     type: 'submit',
@@ -1070,7 +1064,7 @@ html[data-auraf-theme-motion='off'] .auraf-term-spinner { animation: none !impor
         if (snapshotIsCurrent(current, input, sessionId, resolvedAttachments(input))) return
         abortRun()
         setDialog((previous) => previous && previous.id === current.id
-          ? { ...previous, status: 'error', error: '输入框中的草稿、图片或会话已变化，本次整理已取消；当前草稿和图片未被改写，也未发送。' }
+          ? { ...previous, status: 'error', error: '输入框中的草稿、图片或会话已变化，本次说AI话已取消；当前草稿和图片未被改写，也未发送。' }
           : previous)
       }, [input, sessionId])
 
@@ -1154,7 +1148,7 @@ html[data-auraf-theme-motion='off'] .auraf-term-spinner { animation: none !impor
       }, [dialog?.id])
 
       const currentAttachments = resolvedAttachments(input)
-      const reason = dialog ? '整理弹窗已打开' : !sessionId ? '当前会话尚未就绪' : inputEligibility(input, currentAttachments)
+      const reason = dialog ? '说AI话弹窗已打开' : !sessionId ? '当前会话尚未就绪' : inputEligibility(input, currentAttachments)
       const canOpen = !reason
       const snapshotOkay = !dialog || snapshotIsCurrent(dialog, input, sessionId, currentAttachments)
       const canAccept = Boolean(dialog)
@@ -1168,9 +1162,9 @@ html[data-auraf-theme-motion='off'] .auraf-term-spinner { animation: none !impor
         size: 'sm',
         className: 'auraf-term-trigger',
         disabled: !canOpen,
-        'aria-label': canOpen ? '整理' : `整理，不可用：${reason}`,
+        'aria-label': canOpen ? '说AI话' : `说AI话，不可用：${reason}`,
         'aria-haspopup': 'dialog',
-        title: canOpen ? '打开整理窗口，查看并编辑整理结果' : reason,
+        title: canOpen ? '打开说AI话窗口，查看并编辑说AI话结果' : reason,
         'data-auraf-terminologize-button': '',
         onClick: openFlow,
         style: {
@@ -1179,7 +1173,7 @@ html[data-auraf-theme-motion='off'] .auraf-term-spinner { animation: none !impor
           color: canOpen ? 'var(--auraf-accent-text, var(--dsw-alias-label-secondary))' : undefined,
           fontWeight: 500,
         },
-      }, '整理')
+      }, '说AI话')
 
       if (!dialog) {
         return h(React.Fragment, null, h('style', { 'data-auraf-terminologize-style': '' }, MODAL_CSS), trigger)
@@ -1188,17 +1182,17 @@ html[data-auraf-theme-motion='off'] .auraf-term-spinner { animation: none !impor
       const stages = stagesFor(dialog.status, dialog.stage)
       const editorId = `auraf-terminologize-editor-${dialog.id}`
       const stageLive = dialog.status === 'working'
-        ? '正在整理草稿。'
+        ? '正在说AI话。'
         : dialog.status === 'done'
           ? canAccept
-            ? '整理完成。结果可以编辑，右下角的「填入输入框」按钮已可用。'
-            : '整理完成。结果可以编辑；当前暂时不能填入输入框，原因见底部提示。'
+            ? '说AI话完成。结果可以编辑，右下角的「填入输入框」按钮已可用。'
+            : '说AI话完成。结果可以编辑；当前暂时不能填入输入框，原因见底部提示。'
           : ''
       const stale = !snapshotOkay
       let hint = ''
       let hintTone = ''
       if (dialog.status === 'working') {
-        hint = '关闭弹窗会取消本次整理，原稿不会被修改。'
+        hint = '关闭弹窗会取消本次说AI话，原稿不会被修改。'
       } else if (dialog.status === 'error') {
         hint = stale ? '草稿、图片或会话已变化，请关闭弹窗后重新开始。' : '本次没有改写输入框；可以重试。'
         if (stale) hintTone = 'warning'
@@ -1206,7 +1200,7 @@ html[data-auraf-theme-motion='off'] .auraf-term-spinner { animation: none !impor
         hint = '当前输入框的草稿、图片或会话已变化，不能填入这份结果；可以复制文本后关闭弹窗。'
         hintTone = 'warning'
       } else if (!dialog.edited.trim()) {
-        hint = '整理结果不能为空。'
+        hint = '说AI话结果不能为空。'
         hintTone = 'warning'
       } else {
         hint = /Mac|iPod|iPhone|iPad/.test(navigator.platform || '')
@@ -1244,7 +1238,7 @@ html[data-auraf-theme-motion='off'] .auraf-term-spinner { animation: none !impor
       const steps = h('div', {
         className: 'auraf-term-steps',
         role: 'list',
-        'aria-label': '整理状态',
+        'aria-label': '说AI话状态',
       }, stepChildren)
       const imageCount = dialog.originalAttachmentIds?.length ?? 0
       const imageNote = imageCount > 0
@@ -1258,7 +1252,7 @@ html[data-auraf-theme-motion='off'] .auraf-term-spinner { animation: none !impor
       if (dialog.status === 'done') {
         bodyContent = h('div', { className: 'auraf-term-result' },
           h('div', { className: 'auraf-term-result-head' },
-            h('label', { className: 'auraf-term-label', htmlFor: editorId }, '整理结果'),
+            h('label', { className: 'auraf-term-label', htmlFor: editorId }, '说AI话结果'),
             h('span', { className: 'auraf-term-meta' }, '可手动修改')),
           h('textarea', {
             id: editorId,
@@ -1288,11 +1282,11 @@ html[data-auraf-theme-motion='off'] .auraf-term-spinner { animation: none !impor
         )
       } else if (dialog.status === 'error') {
         bodyContent = h('div', { className: 'auraf-term-error', role: 'alert' },
-          h('p', { className: 'auraf-term-error-title' }, '整理没有完成'),
-          h('p', { className: 'auraf-term-error-copy' }, dialog.error || '整理失败'))
+          h('p', { className: 'auraf-term-error-title' }, '说AI话没有完成'),
+          h('p', { className: 'auraf-term-error-copy' }, dialog.error || '说AI话失败'))
       } else {
         bodyContent = h('div', { className: 'auraf-term-placeholder', 'aria-busy': 'true' },
-          h('p', { className: 'auraf-term-placeholder-title' }, '整理结果会显示在这里'),
+          h('p', { className: 'auraf-term-placeholder-title' }, '说AI话结果会显示在这里'),
           h('p', { className: 'auraf-term-placeholder-copy' }, '完成后可以逐字检查、手动修改，再填入输入框。'))
       }
 
@@ -1320,7 +1314,7 @@ html[data-auraf-theme-motion='off'] .auraf-term-spinner { animation: none !impor
           title: canAccept
             ? '填入输入框（Enter）'
             : dialog.status === 'working'
-              ? '整理完成后才可填入'
+              ? '说AI话完成后才可填入'
               : stale
                 ? '原稿已变化，不能填入'
                 : !dialog.edited.trim()
@@ -1352,12 +1346,12 @@ html[data-auraf-theme-motion='off'] .auraf-term-spinner { animation: none !impor
           h('div', { className: 'auraf-term-sr', role: 'status', 'aria-live': 'polite' }, stageLive),
           h('div', { className: 'auraf-term-header' },
             h('div', { className: 'auraf-term-heading' },
-              h('h2', { id: TITLE_ID, className: 'auraf-term-title' }, '整理'),
-              h('p', { id: DESCRIPTION_ID, className: 'auraf-term-subtitle' }, '把原目标说得更清楚、更深；不扩展广度，不增加新目标、新问题或新方案。')),
+              h('h2', { id: TITLE_ID, className: 'auraf-term-title' }, '说AI话'),
+              h('p', { id: DESCRIPTION_ID, className: 'auraf-term-subtitle' }, '替你说完没说出口、没想到的提示词；只在当前任务内补全，不加新目标。')),
             h('button', {
               type: 'button',
               className: 'auraf-term-close',
-              'aria-label': '关闭整理弹窗',
+              'aria-label': '关闭说AI话弹窗',
               title: '关闭（Esc）',
               'data-auraf-terminologize-action': 'dismiss',
               onClick: () => dismiss(true),
@@ -1414,7 +1408,7 @@ html[data-auraf-theme-motion='off'] .auraf-term-spinner { animation: none !impor
         name: 'settings.section',
         id: 'aurafolio-terminologize',
         order: 42,
-        label: () => '整理',
+        label: () => '说AI话',
       }, TerminologizeSettingsPage))
     }
 

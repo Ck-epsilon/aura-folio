@@ -1,10 +1,9 @@
-// Relevant prior conversation for the terminology flow. Session history is
-// read-only context: it is selected in the Host and always wrapped in random
-// input boundaries before it reaches either model stage.
+// Complete visible prior conversation for the terminology flow. Session history
+// is read-only context: it is selected in the Host and always wrapped in random
+// input boundaries before it reaches the model.
 
 export const HISTORY_LIMITS = Object.freeze({
-  maxTurns: 6,
-  recentTurns: 2,
+  maxTurns: 200,
   maxChars: 12000,
   maxMessageChars: 2000,
   maxSummaryChars: 4000,
@@ -15,10 +14,6 @@ const TURN_OVERHEAD = 96
 const SUMMARY_OVERHEAD = 64
 const ORDER_NOTE_OVERHEAD = 180
 const IMAGE_NOTE_OVERHEAD = 220
-const MIN_OLDER_TURN_SCORE = 3
-const RELEVANT_BUDGET_SHARE = 0.6
-const SEGMENTER = new Intl.Segmenter('zh', { granularity: 'word' })
-const CJK_CHAR = /^[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]$/u
 const REMINDER_BLOCK = /^<system-reminder(?:\s[^>]*)?>[\s\S]*<\/system-reminder>$/i
 const COMPACT_CHECKPOINT_KIND = 'compact-checkpoint'
 
@@ -32,29 +27,6 @@ const DIALOGUE_SOURCE_KINDS = new Set([
 // a turn and must stay transparent. Only sources known to start a fresh
 // autonomous turn end the previous turn.
 const NON_DIALOGUE_TURN_KINDS = new Set(['session-auto-resume'])
-
-const STOP_CHARS = new Set('的了是在我你他她它们这那个一不也就都而及与和或把被给对从到上下中里有没很还又再更最吗呢吧啊呀哪谁么之其为以于者所能会可要让请用去来说做看想时后前已经只但因如该此些种样等您咱大小多少好新旧每各本您'.split(''))
-const STOP_TERMS_ZH = new Set([
-  '这个', '那个', '一个', '一些', '我们', '你们', '他们', '她们', '它们', '因为', '所以', '但是', '然而',
-  '如果', '那么', '然后', '已经', '正在', '可以', '能够', '需要', '没有', '不是', '不能', '就是', '还是',
-  '或者', '以及', '关于', '对于', '为了', '通过', '进行', '目前', '现在', '当前', '本次', '这次', '什么',
-  '怎么', '如何', '哪些', '哪个', '是否', '有没有', '一下', '一点', '相关', '有关', '内容', '问题', '功能',
-  '支持', '实现', '部分', '用户', '时候', '之后', '之前', '应该', '应当', '可能', '希望', '觉得', '认为',
-  '知道', '看到', '一样', '这样', '那样', '为什么', '是不是', '能否', '而且', '并且', '不过', '虽然', '尽管',
-  '无论', '只要', '只有', '还有', '有些', '所有', '这种', '那种', '这里', '那里',
-])
-const STOP_WORDS = new Set([
-  'the', 'and', 'for', 'you', 'that', 'this', 'with', 'from', 'are', 'was', 'were', 'have', 'has', 'had',
-  'not', 'but', 'can', 'will', 'just', 'into', 'onto', 'about', 'please', 'should', 'would', 'could', 'then',
-  'than', 'there', 'their', 'what', 'when', 'where', 'which', 'while', 'your', 'our', 'its', 'it', 'to', 'of',
-  'in', 'on', 'at', 'by', 'an', 'as', 'is', 'be', 'or', 'if', 'we', 'he', 'she', 'they', 'them', 'me', 'my',
-  'use', 'make', 'get', 'need', 'work', 'want', 'like', 'good', 'new', 'now', 'one', 'two', 'also', 'how',
-  'why', 'who', 'all', 'any', 'some', 'more', 'most', 'very', 'much', 'many', 'being', 'been', 'does', 'did',
-  'doing', 'done', 'these', 'those', 'here', 'after', 'before', 'over', 'under', 'between', 'through',
-  'during', 'without', 'within', 'again', 'further', 'once', 'only', 'same', 'such', 'other', 'each', 'few',
-  'both', 'own', 'off', 'out', 'up', 'down', 'time', 'thing', 'things', 'way', 'still', 'even', 'too', 'yes',
-  'no', 'let',
-])
 
 function textBlocks(message) {
   const content = Array.isArray(message?.content) ? message.content : []
@@ -231,32 +203,75 @@ export function collectHistoryTurns(messages) {
     || turn.images.length > 0)
 }
 
-function tokensFor(text) {
-  const normalized = String(text ?? '').normalize('NFKC').toLowerCase()
-  const tokens = new Map()
-  for (const part of SEGMENTER.segment(normalized)) {
-    if (!part.isWordLike) continue
-    const word = part.segment
-    if (CJK_CHAR.test(word)) {
-      if (!STOP_CHARS.has(word)) tokens.set(`w:${word}`, 1)
-      continue
-    }
-    if (word.length < 2 || STOP_WORDS.has(word) || STOP_TERMS_ZH.has(word)) continue
-    tokens.set(`w:${word}`, 2)
+// Deterministic, local relevance: Han character bigrams plus alphanumeric
+// words, compared against the current draft. No model call or threshold is
+// involved, and no turn is removed for being unrelated. The score only orders
+// the complete candidate set and decides which turns fit when the existing
+// context budget is exceeded.
+const RELEVANCE_STOP_TOKENS = new Set([
+  'a', 'about', 'all', 'also', 'an', 'and', 'any', 'are', 'as', 'at',
+  'be', 'been', 'being', 'but', 'by', 'can', 'could', 'did', 'do', 'does',
+  'for', 'from', 'had', 'has', 'have', 'he', 'her', 'here', 'him', 'his',
+  'how', 'i', 'if', 'in', 'into', 'is', 'it', 'its', 'just', 'let', 'made',
+  'make', 'may', 'me', 'might', 'more', 'most', 'my', 'need', 'not', 'of',
+  'on', 'one', 'only', 'or', 'our', 'out', 'over', 'please', 'she', 'should',
+  'so', 'some', 'than', 'that', 'the', 'their', 'them', 'then', 'there',
+  'these', 'they', 'this', 'those', 'to', 'two', 'us', 'use', 'using', 'want',
+  'was', 'we', 'were', 'what', 'when', 'where', 'which', 'who', 'why', 'will',
+  'with', 'would', 'you', 'your',
+  '一个', '一下', '不要', '不能', '不会', '之前', '之后', '他们', '你们', '但是',
+  '关于', '其中', '可以', '可能', '因为', '因此', '如果', '已经', '并且', '应该',
+  '怎么', '怎样', '或者', '所以', '所有', '是否', '有些', '然后', '现在', '目前',
+  '尽量', '希望', '帮我', '对于', '很多', '我们', '或是', '这样', '那种', '这些',
+  '这里', '那么', '那里', '通过', '需要', '能够', '这个', '进行', '还是', '那个',
+  '什么', '如何', '以及', '顺便', '请帮', '同时', '完成',
+  '为', '之', '也', '了', '些', '于', '从', '他', '以', '们', '但', '你', '使',
+  '其', '到', '和', '呢', '吧', '啊', '在', '地', '她', '它', '对', '将', '就',
+  '并', '得', '我', '把', '按', '据', '更', '最', '有', '来', '没', '用', '的',
+  '着', '给', '而', '能', '要', '让', '过', '还', '这', '那', '都', '被', '请',
+  '么', '个', '吗', '呀', '与', '及', '或', '中', '上', '下', '里', '很', '可',
+])
+
+function relevanceTokens(value) {
+  const text = String(value ?? '').normalize('NFKC').toLowerCase()
+  const counts = new Map()
+  const add = (token) => {
+    if (!token || RELEVANCE_STOP_TOKENS.has(token)) return
+    counts.set(token, (counts.get(token) ?? 0) + 1)
   }
-  return tokens
+  for (const [segment] of text.matchAll(/\p{Script=Han}+|[\p{L}\p{N}_]+/gu)) {
+    if (/^\p{Script=Han}+$/u.test(segment)) {
+      const chars = Array.from(segment)
+      if (chars.length === 1) add(chars[0])
+      else for (let i = 0; i < chars.length - 1; i += 1) add(chars[i] + chars[i + 1])
+    } else if (Array.from(segment).length >= 2) {
+      add(segment)
+    }
+  }
+  return counts
+}
+
+function relevanceScore(turnCounts, draftCounts) {
+  let score = 0
+  for (const [token, count] of turnCounts) {
+    const draftCount = draftCounts.get(token)
+    if (!draftCount) continue
+    score += (1 + Math.log2(count)) * (1 + Math.log2(draftCount))
+  }
+  return score
 }
 
 /**
- * Choose prior turns worth showing to the terminology stages: the newest few
- * turns are kept when they fit, older turns need a shared meaningful term and
- * get a reserved share of the budget so long recent chatter cannot starve them,
- * and a code-point budget bounds the total. Returned turns stay in chronological
- * order. A compaction summary is always kept as a separate background item.
+ * Take the complete visible body history as background: every collected
+ * user/assistant turn is a candidate regardless of topic. The Host ranks all
+ * candidates by deterministic token overlap with the current draft (newer
+ * turns first on ties). The code-point and turn budgets still bound what fits;
+ * when they are exceeded, the lowest-ranked turns are omitted, never an
+ * arbitrary topical subset. A compaction summary is kept as a separate
+ * background item when it fits.
  */
-export function selectRelevantHistory(messages, draft, options = {}) {
+export function selectSessionHistory(messages, options = {}) {
   const maxTurns = options.maxTurns ?? HISTORY_LIMITS.maxTurns
-  const recentTurns = Math.max(0, options.recentTurns ?? HISTORY_LIMITS.recentTurns)
   const maxChars = options.maxChars ?? HISTORY_LIMITS.maxChars
   const maxMessageChars = options.maxMessageChars ?? HISTORY_LIMITS.maxMessageChars
   const maxSummaryChars = options.maxSummaryChars ?? HISTORY_LIMITS.maxSummaryChars
@@ -264,89 +279,57 @@ export function selectRelevantHistory(messages, draft, options = {}) {
   const turns = collectHistoryTurns(messages)
   if (turns.length === 0) return []
 
+  const draftCounts = relevanceTokens(options.draft)
   const summary = turns.find((turn) => turn.kind === 'summary')
   const dialogue = []
+  let sourceTurn = 0
   turns.forEach((turn, index) => {
-    if (turn.kind !== 'summary') dialogue.push({ turn, index })
+    if (turn.kind === 'summary') return
+    const entry = { turn, index }
+    if (!turn.postCheckpoint) {
+      entry.sourceTurn = sourceTurn
+      sourceTurn += 1
+    }
+    dialogue.push(entry)
   })
   let usedChars = 0
   let selectedSummary = null
   if (summary) {
     const text = clipText(summary.summaryText, Math.max(0, Math.min(maxSummaryChars, maxChars - SUMMARY_OVERHEAD)))
     if (text) {
-      selectedSummary = { ...summary, summaryText: text, reason: 'summary', index: 0 }
+      selectedSummary = { ...summary, summaryText: text, index: 0 }
       usedChars += codePointLength(text) + SUMMARY_OVERHEAD
     }
   }
   if (dialogue.length === 0) return selectedSummary ? [selectedSummary] : []
 
-  const draftTokens = tokensFor(draft)
-  const turnTokens = dialogue.map(({ turn }) => tokensFor(`${turn.userText}\n${turn.assistantText}`))
-  const frequency = new Map()
-  for (const tokens of turnTokens) {
-    for (const token of tokens.keys()) frequency.set(token, (frequency.get(token) ?? 0) + 1)
-  }
-  const scores = turnTokens.map((tokens) => {
-    let score = 0
-    for (const [token, weight] of draftTokens) {
-      if (!tokens.has(token)) continue
-      const idf = Math.log((dialogue.length + 1) / ((frequency.get(token) ?? 1) + 1)) + 1
-      score += weight * idf
+  const ranked = dialogue.map((entry) => {
+    const userText = clipText(entry.turn.userText, maxMessageChars)
+    const assistantText = clipText(entry.turn.assistantText, maxMessageChars)
+    const turnCounts = relevanceTokens(`${userText}\n${assistantText}`)
+    return {
+      ...entry,
+      relevance: relevanceScore(turnCounts, draftCounts),
+      cost: dialogueTurnCost(entry.turn, maxMessageChars),
     }
-    return score
-  })
-
-  const recentStart = Math.max(0, dialogue.length - recentTurns)
-  const recentCandidates = []
-  for (let index = dialogue.length - 1; index >= recentStart; index -= 1) recentCandidates.push(index)
-  const olderCandidates = []
-  for (let index = 0; index < recentStart; index += 1) {
-    if (scores[index] >= MIN_OLDER_TURN_SCORE) olderCandidates.push(index)
-  }
-  olderCandidates.sort((left, right) => scores[right] - scores[left] || right - left)
-  const costs = dialogue.map(({ turn }) => dialogueTurnCost(turn, maxMessageChars))
-  const reserveOrderNote = dialogue.some(({ turn }) => (turn.images?.length ?? 0) > 0) ? ORDER_NOTE_OVERHEAD : 0
+  }).sort((a, b) => b.relevance - a.relevance || b.index - a.index)
+  const reserveOrderNote = ranked.some(({ turn }) => (turn.images?.length ?? 0) > 0) ? ORDER_NOTE_OVERHEAD : 0
   const available = maxChars - usedChars - reserveOrderNote
   if (!(available > 0)) return selectedSummary ? [selectedSummary] : []
-  const chosen = new Set()
-  const reasons = new Map()
+  const selected = []
   let usedDialogue = 0
-  const take = (position, reason) => {
-    if (chosen.has(position) || chosen.size >= maxTurns) return false
-    if (usedDialogue + costs[position] > available) return false
-    chosen.add(position)
-    reasons.set(position, reason)
-    usedDialogue += costs[position]
-    return true
+  for (const item of ranked) {
+    if (selected.length >= maxTurns) break
+    if (usedDialogue + item.cost > available) continue
+    selected.push(item)
+    usedDialogue += item.cost
   }
-
-  // Reserve part of the budget for older turns that actually match the draft.
-  // Without this, two very long recent turns can consume the whole window and
-  // silently drop an older decision that the draft explicitly refers to.
-  const olderReserve = recentCandidates.length > 0
-    ? Math.min(available, Math.floor(available * RELEVANT_BUDGET_SHARE))
-    : available
-  const olderTurnCap = Math.max(0, maxTurns - recentCandidates.length)
-  let olderUsed = 0
-  for (const position of olderCandidates) {
-    if (chosen.size >= olderTurnCap) break
-    if (olderUsed + costs[position] > olderReserve) continue
-    if (take(position, 'relevant')) olderUsed += costs[position]
-  }
-  for (const position of recentCandidates) {
-    take(position, 'recent')
-  }
-  for (const position of olderCandidates) {
-    if (chosen.has(position)) continue
-    take(position, 'relevant')
-  }
-  const selectedDialogue = [...chosen]
-    .sort((left, right) => dialogue[left].index - dialogue[right].index)
-    .map((position) => ({
-      ...dialogue[position].turn,
-      index: dialogue[position].index,
-      reason: reasons.get(position),
-    }))
+  const selectedDialogue = selected.map(({ turn, index, sourceTurn: originalTurn, relevance }) => ({
+    ...turn,
+    index,
+    ...(originalTurn === undefined ? {} : { sourceTurn: originalTurn }),
+    relevance,
+  }))
   return selectedSummary ? [selectedSummary, ...selectedDialogue] : selectedDialogue
 }
 
@@ -375,7 +358,7 @@ function dialogueTurnCost(turn, maxMessageChars) {
 }
 
 function omissionReasonText(reason) {
-  if (reason === 'model') return '当前术语化模型不支持或未确认支持图片'
+  if (reason === 'model') return '当前说AI话模型不支持或未确认支持图片'
   if (reason === 'provider') return '当前模型或提供方的图片限制'
   if (reason === 'budget') return '本次图片预算'
   return '当前环境的图片限制'
@@ -385,7 +368,10 @@ function omissionReasonText(reason) {
  * Render selected summaries/turns as a bounded, clearly labelled transcript and
  * apply the image budget. The final text is capped in Unicode code points,
  * including labels, order notes and image notes. Current draft images always
- * occupy the first positions; historical images follow in chronological order.
+ * occupy the first positions; historical images follow the supplied turns'
+ * order, which is relevance order when the Host selects them. If formatting
+ * must still omit a turn, it drops the last (lowest-ranked) dialogue, not the
+ * first (most relevant) one.
  */
 export function formatHistoryContext(turns, options = {}) {
   const maxChars = options.maxChars ?? HISTORY_LIMITS.maxChars
@@ -458,7 +444,11 @@ export function formatHistoryContext(turns, options = {}) {
 
     const userText = clipText(turn.userText, maxMessageChars)
     const assistantText = clipText(turn.assistantText, maxMessageChars)
-    const lines = [`[历史 ${ordinal} · 用户]`]
+    const sourceNumber = Number.isInteger(turn?.sourceTurn)
+      ? turn.sourceTurn + 1
+      : Number.isInteger(turn?.index) ? turn.index + 1 : ordinal
+    const label = `历史 ${ordinal} · 原第 ${sourceNumber} 轮`
+    const lines = [`[${label} · 用户]`]
     if (userText) lines.push(userText)
     else if (included.length === 0 && omitted === 0) lines.push('（这条用户消息没有可显示的文字或图片）')
     if (included.length > 0) {
@@ -473,7 +463,7 @@ export function formatHistoryContext(turns, options = {}) {
     }
     let messages = 1
     if (assistantText) {
-      lines.push('', `[历史 ${ordinal} · 助手]`, assistantText)
+      lines.push('', `[${label} · 助手]`, assistantText)
       messages += 1
     }
     sections.push({ kind: 'dialogue', text: lines.join('\n'), images: included, messages, summaries: 0 })
@@ -484,8 +474,8 @@ export function formatHistoryContext(turns, options = {}) {
     const order = imageCount > 0
       ? [
           currentImageCount > 0
-            ? `图片顺序：前 ${currentImageCount} 张是当前草稿的图片；其后 ${imageCount} 张是下列历史摘录附带的图片，按历史从早到晚排列。`
-            : `图片顺序：下列历史摘录附带的 ${imageCount} 张图片从第 1 张起按历史从早到晚排列。`,
+            ? `图片顺序：前 ${currentImageCount} 张是当前草稿的图片；其后 ${imageCount} 张是下列历史正文附带的图片，按下列历史轮次（已按与草稿的相关性排序）的排列顺序附带。`
+            : `图片顺序：下列历史正文附带的 ${imageCount} 张图片从第 1 张起，按下列历史轮次（已按与草稿的相关性排序）的排列顺序附带。`,
           '历史中只有未被上下文压缩省略且未超出本次图片预算的图片会被附带。',
           '',
         ].join('\n')
