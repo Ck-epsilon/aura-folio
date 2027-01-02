@@ -6,15 +6,19 @@
 //! minisign signature with Folio's embedded public key before bytes are ready
 //! to install. The official origin is always the last fallback.
 //!
-//! A check starts only when the user selects the tray item or the main view's
-//! update entry, and both the download and the install need an explicit
-//! confirmation. Only the official Host and phone-remote processes owned by
-//! this launcher are stopped; another Host on the machine is left untouched.
+//! Installed builds also run a read-only check shortly after startup and every
+//! six hours. It only refreshes the persisted update badge; it never opens the
+//! update window, downloads, or installs. The user still has to open the update
+//! window (tray or main-view entry), and both the download and the install need
+//! an explicit confirmation. Only the official Host and phone-remote processes
+//! owned by this launcher are stopped; another Host on the machine is left
+//! untouched.
 
 use std::fs;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::Mutex;
 use std::thread;
 use std::time::Duration;
 
@@ -40,11 +44,21 @@ const MAX_MANIFEST_BYTES: usize = 2 * 1024 * 1024;
 const MANIFEST_TIMEOUT: Duration = Duration::from_secs(12);
 const MIRROR_DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(60);
 const OFFICIAL_DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(120);
+const BACKGROUND_INITIAL_DELAY: Duration = Duration::from_secs(5);
+const BACKGROUND_CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 #[cfg(windows)]
 const WINDOWS_REPARSE_POINT: u32 = 0x400;
 
 static CHECK_ACTIVE: AtomicBool = AtomicBool::new(false);
 static INSTALLING: AtomicBool = AtomicBool::new(false);
+static BACKGROUND_STARTED: AtomicBool = AtomicBool::new(false);
+/// A background result may refresh the badge only if no user-initiated check,
+/// download, install, or handoff has begun since that result was requested.
+static USER_CHECK_GENERATION: AtomicU64 = AtomicU64::new(0);
+/// Serializes the one-time badge writes with the generation bump performed by
+/// a user-initiated update flow. Only this short critical section is locked,
+/// never network or download work.
+static BADGE_WRITE_GATE: Mutex<()> = Mutex::new(());
 /// Set by the updater's pre-launch hook once this launcher's Host has been
 /// stopped. A failed install then knows that the Host must be restored.
 static HANDOFF_STARTED: AtomicBool = AtomicBool::new(false);
@@ -444,6 +458,127 @@ pub(crate) fn cleanup_update_dirs(app: &AppHandle, reason: &str) {
     }
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum BackgroundCheckResult {
+    Available { version: String, notes: String },
+    Current,
+    Failed(String),
+}
+
+/// A background result must not replace state written by a user-initiated
+/// update flow, and an overlapping install or handoff always wins.
+fn background_result_superseded(
+    requested_generation: u64,
+    current_generation: u64,
+    manual_active: bool,
+    installing: bool,
+    handoff_started: bool,
+) -> bool {
+    requested_generation != current_generation || manual_active || installing || handoff_started
+}
+
+fn background_check_allowed() -> bool {
+    !CHECK_ACTIVE.load(Ordering::SeqCst)
+        && !INSTALLING.load(Ordering::SeqCst)
+        && !HANDOFF_STARTED.load(Ordering::SeqCst)
+}
+
+/// Read-only: validates the signed feed and returns a badge decision. It never
+/// opens the update window, downloads bytes, or starts an installer.
+fn run_background_check(app: &AppHandle) -> BackgroundCheckResult {
+    let updater = match app.updater_builder().build() {
+        Ok(updater) => updater,
+        Err(error) => return BackgroundCheckResult::Failed(format!("plugin unavailable: {error}")),
+    };
+    match tauri::async_runtime::block_on(check_via_mirrors(&updater)) {
+        Ok(ManifestSelection::Update { update, .. }) => BackgroundCheckResult::Available {
+            version: update.version,
+            notes: notes_preview(update.body.as_deref().unwrap_or("")),
+        },
+        Ok(ManifestSelection::Current { .. }) => BackgroundCheckResult::Current,
+        Err(error) => BackgroundCheckResult::Failed(error),
+    }
+}
+
+fn apply_background_check(app: &AppHandle, generation: u64, result: BackgroundCheckResult) {
+    if let BackgroundCheckResult::Failed(error) = result {
+        // Keep the last known badge: a failed or ambiguous check proves nothing
+        // about whether the advertised update still exists.
+        crate::log(&format!(
+            "updater: background check failed; keeping current update badge: {}",
+            error_preview(&error)
+        ));
+        return;
+    }
+    let _gate = BADGE_WRITE_GATE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if background_result_superseded(
+        generation,
+        USER_CHECK_GENERATION.load(Ordering::SeqCst),
+        CHECK_ACTIVE.load(Ordering::SeqCst),
+        INSTALLING.load(Ordering::SeqCst),
+        HANDOFF_STARTED.load(Ordering::SeqCst),
+    ) {
+        crate::log("updater: discarded background result because a user update action started");
+        return;
+    }
+    match result {
+        BackgroundCheckResult::Available { version, notes } => {
+            crate::log(&format!(
+                "updater: background check found v{version}; refreshing update badge"
+            ));
+            crate::update_badge::set_available(app, &version, &notes);
+        }
+        BackgroundCheckResult::Current => {
+            crate::log("updater: background check is up to date; clearing update badge");
+            crate::update_badge::clear(app, "up-to-date background check");
+        }
+        BackgroundCheckResult::Failed(_) => unreachable!("failure returned above"),
+    }
+}
+
+fn run_background_cycle(app: &AppHandle) {
+    // Capture the generation before testing the activity flags. If a user check
+    // starts after this point, the result is discarded at write time.
+    let generation = USER_CHECK_GENERATION.load(Ordering::SeqCst);
+    if !background_check_allowed() {
+        crate::log("updater: background check skipped while a user update action is active");
+        return;
+    }
+    crate::log(&format!(
+        "updater: background check starting (running v{})",
+        app.package_info().version
+    ));
+    let result = run_background_check(app);
+    apply_background_check(app, generation, result);
+}
+
+/// Starts the installed build's bounded background refresh: one check shortly
+/// after startup, then one every six hours while Folio runs. Only the badge is
+/// refreshed; every download and install remains user initiated.
+pub(crate) fn start_background_checks(app: AppHandle) {
+    if !is_installed() {
+        crate::log("updater: background update checks disabled for portable build");
+        return;
+    }
+    if BACKGROUND_STARTED.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    crate::log(&format!(
+        "updater: background checks scheduled after {}s, then every {}h",
+        BACKGROUND_INITIAL_DELAY.as_secs(),
+        BACKGROUND_CHECK_INTERVAL.as_secs() / 3600
+    ));
+    thread::spawn(move || {
+        thread::sleep(BACKGROUND_INITIAL_DELAY);
+        loop {
+            run_background_cycle(&app);
+            thread::sleep(BACKGROUND_CHECK_INTERVAL);
+        }
+    });
+}
+
 pub(crate) fn check_for_updates(app: AppHandle, launcher: Arc<Launcher>) -> Result<(), String> {
     if INSTALLING.load(Ordering::SeqCst) {
         return Ok(());
@@ -452,6 +587,12 @@ pub(crate) fn check_for_updates(app: AppHandle, launcher: Arc<Launcher>) -> Resu
         crate::log("updater: a check or download is already in progress");
         update_window::focus(&app);
         return Ok(());
+    }
+    {
+        let _gate = BADGE_WRITE_GATE
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        USER_CHECK_GENERATION.fetch_add(1, Ordering::SeqCst);
     }
     let operation_id = crate::diagnostics::operation_id("update");
     let current = app.package_info().version.to_string();
@@ -837,7 +978,7 @@ fn checking_view(current: &str) -> UpdateView {
     let mut view = UpdateView::new("checking", current);
     view.heading = "正在核对更新".into();
     view.detail =
-        "正在依次尝试 gh-proxy.org、gh-proxy.com 镜像，再回退到 GitHub 官方源。只读取版本和更新说明，不会在后台自动检查。"
+        "正在依次尝试 gh-proxy.org、gh-proxy.com 镜像，再回退到 GitHub 官方源。只读取版本和更新说明；不会自动下载或安装。"
             .into();
     view
 }
@@ -1394,5 +1535,21 @@ mod tests {
             cleanup_stale_update_dirs(dir.path(), "  "),
             CleanupReport::default()
         );
+    }
+
+    #[test]
+    fn background_schedule_is_bounded_and_periodic() {
+        assert_eq!(BACKGROUND_INITIAL_DELAY, Duration::from_secs(5));
+        assert_eq!(BACKGROUND_CHECK_INTERVAL, Duration::from_secs(6 * 60 * 60));
+        assert!(BACKGROUND_INITIAL_DELAY < BACKGROUND_CHECK_INTERVAL);
+    }
+
+    #[test]
+    fn background_result_is_discarded_once_a_user_update_action_starts() {
+        assert!(!background_result_superseded(7, 7, false, false, false));
+        assert!(background_result_superseded(7, 8, false, false, false));
+        assert!(background_result_superseded(7, 7, true, false, false));
+        assert!(background_result_superseded(7, 7, false, true, false));
+        assert!(background_result_superseded(7, 7, false, false, true));
     }
 }

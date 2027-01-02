@@ -29,7 +29,7 @@
 
 ## 4. 更新与回滚边界
 
-- **Folio 更新入口只属于安装版。** 可执行文件旁存在 NSIS `uninstall.exe` 时托盘「检查更新…」才可用。启动时不检查；只有用户点选后才请求配置的 `folio-desktop-feed/latest.json`。官方主视图右下角的「新版本」入口也是只读的：仅在安装版且已确认存在可用更新时显示，点击只打开既有更新窗，下载、验签与安装仍需在更新窗内明确确认。
+- **Folio 更新入口只属于安装版。** 可执行文件旁存在 NSIS `uninstall.exe` 时托盘「检查更新…」和自动检查才可用。安装版在启动后约 5 秒及之后每 6 小时只读请求配置的 `folio-desktop-feed/latest.json`；只刷新可用更新状态，不打开更新窗、不下载、不安装，检查失败不撤销已有的可用更新标记。官方主视图右下角据此主动显示可关闭的更新卡片（版本、净化的发布说明、「立即更新」），关闭后保留「新版本」入口；同版本在本次页面会话中不再自动展开，重新打开 Folio 或出现更高版本会再次主动提示，悬浮或键盘聚焦仍可查看。点击「立即更新」或「新版本」只打开既有更新窗；下载、验签与安装仍需在更新窗内分别明确确认。
 - **下载和安装要分别确认。** 发现版本默认聚焦下载，下载后先显示无法按百分比计量的验签阶段；只有用内嵌公钥、密钥身份与版本绑定验证通过，才请求「立即重启并安装」，并默认把焦点放在「稍后」。已接收 100% 不表示已验签或已安装。已知总长时按真实字节显示确定百分比，未知时只显示已接收字节，不估算剩余时间；下载没有取消，忙碌时无操作按钮并忽略关闭。minisign 不是 Authenticode，不消除未知发布者提示。
 - **交接不回滚已开始的 NSIS。** 确认安装后、安装器启动前只停止本次拥有并会恢复的 Host 与远程进程；如果 Windows 根本无法启动安装器，Folio 尝试重启其停掉的 Host。NSIS 一旦开始执行，其失败处理由安装器负责，不能承诺自动回退；保留上一版安装器是有用的手动恢复准备。
 - **官方 DSH 升级先备份。** 无论由低版本自动准备，还是用户在升级 offer 中点击「备份并升级 DSH」，都会先再次确认没有官方 Host 运行且真实 `dsh --version` 仍是先前版本，再把 DSH 持久数据（顶层 `cache`、`logs`、`.tmp`、`tmp` 除外）连同旧程序树和 shim 复制到 `%APPDATA%\dev.aurafolio.folio\backups\dsh-upgrades`，清单记录文件、字节与 SHA-256；备份读回校验通过后才在同一 npm 前缀运行 `npm install --global … @deepseek-ai/dsh@<计划目标版本>`，再以真实 `dsh --version` 重探。安装开始后的失败（npm 安装失败、安装后版本不符、Host 就绪前准备失败）在确认没有其他官方 Host 且状态可确认时恢复旧程序与升级前的配置、会话数据并重探；若发现另一个官方 Host 或状态无法确认，则保留新程序、现场与完整备份并停止。Host 就绪后的写入不自动回退；升级成功后备份仍保留，未加密，可能含会话与凭据，保留与清理由用户决定。
@@ -45,4 +45,4 @@ Folio 自己的偏好设置、启动器文本日志、本机结构化操作记�
 
 ## 6. 核对来源
 
-版本、产品名、标识、NSIS／currentUser、WebView2 与资源在 [tauri.conf.json](../folio-desktop/src-tauri/tauri.conf.json)；发布门控在生产 workflow（`.github/workflows/folio-desktop-feed.yml`）与 `folio-desktop/scripts/build-signed-release.mjs`、`prepare-release.mjs`、`verify-release.mjs`。Host 探测、兼容门禁与官方 CLI 链接在 `folio-desktop/src-tauri/src/launcher.rs`，旧引用迁移在 `profile_migration.rs`，受保护升级在 `dsh_upgrade.rs`，所属进程监管在 `owned_process.rs`，手动更新器在 `updater.rs`。源码和自动化证据说明实现边界，不等同于每台机器的实机验收；历史 0.3.0／0.3.1 记录另见 `folio-desktop/RELEASE-0.3.1.md` 与 `docs/evidence/2026-12-20-folio-desktop-0.3.0.md`。旧 Electron／`launcher-tauri` 的安装、更新、隐藏行为不适用于当前应用。
+版本、产品名、标识、NSIS／currentUser、WebView2 与资源在 [tauri.conf.json](../folio-desktop/src-tauri/tauri.conf.json)；发布门控在生产 workflow（`.github/workflows/folio-desktop-feed.yml`）与 `folio-desktop/scripts/build-signed-release.mjs`、`prepare-release.mjs`、`verify-release.mjs`。Host 探测、兼容门禁与官方 CLI 链接在 `folio-desktop/src-tauri/src/launcher.rs`，旧引用迁移在 `profile_migration.rs`，受保护升级在 `dsh_upgrade.rs`，所属进程监管在 `owned_process.rs`，只读后台检查与用户确认的签名更新器在 `updater.rs`。源码和自动化证据说明实现边界，不等同于每台机器的实机验收；历史 0.3.0／0.3.1 记录另见 `folio-desktop/RELEASE-0.3.1.md` 与 `docs/evidence/2026-12-20-folio-desktop-0.3.0.md`。旧 Electron／`launcher-tauri` 的安装、更新、隐藏行为不适用于当前应用。
