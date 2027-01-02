@@ -1,4 +1,4 @@
-# AuraFolio · Folio Desktop 0.3.12
+# AuraFolio · Folio Desktop 0.3.13
 
 [简体中文](README.md) | **English**
 
@@ -6,9 +6,9 @@
 >
 > AuraFolio is a Windows desktop entry and plugin enhancement layer for the official [DeepSeek Harness (DSH)](https://github.com/deepseek-ai) Web: Tauri 2 + React + Rust. The official Host keeps chats, tools, permissions, sessions, models and plugin loading. Folio owns the frameless native window, supervised startup, tray, phone access, signed updates, and 14 bundled `@aurafolio/*` packages.
 
-**Current product:** [`folio-desktop/`](folio-desktop/README.md) · **Current version:** 0.3.12 · **Public update feed currently serves:** 0.3.12 · **Exact pairing:** DSH 0.4.0-rc.2
+**Current product:** [`folio-desktop/`](folio-desktop/README.md) · **Current version:** 0.3.13 · **Public update feed currently serves:** 0.3.13 · **Exact pairing:** DSH 0.4.0-rc.2
 
-**Go deeper:** [Windows install notes](docs/INSTALL-windows.md) · [Design](folio-desktop/DESIGN.md) · [0.3.12 release notes](folio-desktop/RELEASE-0.3.12.md) · [Update feed](https://github.com/Ck-epsilon/aura-folio/releases/tag/folio-desktop-feed) · [Privacy Policy](docs/PRIVACY.md) · [Code signing policy](docs/CODE_SIGNING_POLICY.md)
+**Go deeper:** [Windows install notes](docs/INSTALL-windows.md) · [Design](folio-desktop/DESIGN.md) · [0.3.13 release notes](folio-desktop/RELEASE-0.3.13.md) · [Update feed](https://github.com/Ck-epsilon/aura-folio/releases/tag/folio-desktop-feed) · [Privacy Policy](docs/PRIVACY.md) · [Code signing policy](docs/CODE_SIGNING_POLICY.md)
 
 **Past releases:** [0.3.10](folio-desktop/RELEASE-0.3.10.md) · [0.3.9](folio-desktop/RELEASE-0.3.9.md) · [0.3.6](folio-desktop/RELEASE-0.3.6.md) · [0.3.5](folio-desktop/RELEASE-0.3.5.md) · [0.3.3](folio-desktop/RELEASE-0.3.3.md)
 
@@ -88,7 +88,7 @@ The four images below come from isolated verification or shadow environments: co
 ## How to install
 
 1. **Prepare official DSH.** Install the official DSH first; the current exact pairing is `0.4.0-rc.2`. Folio does not bundle DSH, Node, pnpm or model credentials. If DSH is missing, its version cannot be read, or it does not match and ownership cannot be confirmed, Folio stops and explains why. If a qualifying older npm-managed global install is present, Folio prepares the pinned target at startup.
-2. **Download and run the installer.** Open [folio-desktop-feed](https://github.com/Ck-epsilon/aura-folio/releases/tag/folio-desktop-feed), download `Folio_0.3.12_x64-setup.exe` and complete the per-user install (administrator rights are normally not required). The same page carries `.sig`, `SHA256SUMS.txt`, `latest.json` and `release-receipt.json` for verification.
+2. **Download and run the installer.** Open [folio-desktop-feed](https://github.com/Ck-epsilon/aura-folio/releases/tag/folio-desktop-feed), download `Folio_0.3.13_x64-setup.exe` and complete the per-user install (administrator rights are normally not required). The same page carries `.sig`, `SHA256SUMS.txt`, `latest.json` and `release-receipt.json` for verification.
 3. **First launch.** If an official Host is already running, Folio stops on a read-only notice—close that Host at its original entry point, then let Folio start its own. If none is running, Folio checks and prepares the plugins, starts the official Host and enters the official UI. The tray then handles update checks, launch at startup and diagnostics.
 
 For installation, first launch, update and uninstall boundaries in more detail, see the [Windows install notes](docs/INSTALL-windows.md). The installer uses the project's minisign update signature rather than Windows Authenticode, so SmartScreen may warn about an unknown publisher.
@@ -201,7 +201,11 @@ Package versions are marked independently as `0.1.x` / `0.2.0`; do not mix them 
 
 ## Bug Fixes
 
-> These are not "we optimized things" press releases; each one has a reproducible old symptom and a new behaviour. Only fixes backed by a commit, release notes, or test / evidence records are listed here. Entries marked 0.3.12 are in the current source and **shipped in 0.3.12**; the public update feed currently serves **0.3.12**, and GitHub Releases and `latest.json` are authoritative.
+> These are not "we optimized things" press releases; each one has a reproducible old symptom and a new behaviour. Only fixes backed by a commit, release notes, or test / evidence records are listed here. Entries marked 0.3.13 are in the current source and **shipped in 0.3.13**; the public update feed currently serves **0.3.13**, and GitHub Releases and `latest.json` are authoritative.
+
+### 0.3.13
+
+- **Installed builds now check the signed feed automatically and proactively show an update card in the official main view.** About 5 seconds after startup and every 6 hours afterwards, an installed build checks the signed update feed read-only. Finding a new version only refreshes the update badge and state; it never opens the update window, downloads or installs. A failed check keeps an already-known available update. The bottom-right of the official main view proactively opens a dismissible card with the version, sanitized and truncated release notes and an "Update now" button. Dismissing it keeps the "New version" trigger; the same version does not reopen automatically during that page session, while hover or keyboard focus still shows it. The proactive card does not steal focus or change host layout, and lifts above the composer in narrow windows. Manual checks, downloads and installs take priority over background results. Download, signature verification and installation still require separate confirmation in the existing update window; the official page gains only the narrow read-only status and open-update-window commands.
 
 ### 0.3.12
 

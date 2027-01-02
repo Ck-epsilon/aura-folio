@@ -1,4 +1,4 @@
-# AuraFolio · Folio Desktop 0.3.12
+# AuraFolio · Folio Desktop 0.3.13
 
 **简体中文** | [English](README.en.md)
 
@@ -6,9 +6,9 @@
 >
 > AuraFolio 是官方 [DeepSeek Harness (DSH)](https://github.com/deepseek-ai) Web 的 Windows 桌面入口与插件增强：Tauri 2 + React + Rust。官方 Host 继续掌管对话、工具、权限、会话、模型与插件加载；Folio 负责无边框原生窗、启动监管、托盘、手机通路、签名更新，以及 14 个随包 `@aurafolio/*` 包。
 
-**当前产品：** [`folio-desktop/`](folio-desktop/README.md) · **当前版本：** 0.3.12 · **公开更新源当前版本：** 0.3.12 · **精确配对：** DSH 0.4.0-rc.2
+**当前产品：** [`folio-desktop/`](folio-desktop/README.md) · **当前版本：** 0.3.13 · **公开更新源当前版本：** 0.3.13 · **精确配对：** DSH 0.4.0-rc.2
 
-**深入阅读：** [Windows 安装说明](docs/INSTALL-windows.md) · [设计说明](folio-desktop/DESIGN.md) · [0.3.12 发布说明](folio-desktop/RELEASE-0.3.12.md) · [更新源](https://github.com/Ck-epsilon/aura-folio/releases/tag/folio-desktop-feed) · [隐私政策](docs/PRIVACY.md) · [代码签名政策](docs/CODE_SIGNING_POLICY.md)
+**深入阅读：** [Windows 安装说明](docs/INSTALL-windows.md) · [设计说明](folio-desktop/DESIGN.md) · [0.3.13 发布说明](folio-desktop/RELEASE-0.3.13.md) · [更新源](https://github.com/Ck-epsilon/aura-folio/releases/tag/folio-desktop-feed) · [隐私政策](docs/PRIVACY.md) · [代码签名政策](docs/CODE_SIGNING_POLICY.md)
 
 **历史发布：** [0.3.10](folio-desktop/RELEASE-0.3.10.md) · [0.3.9](folio-desktop/RELEASE-0.3.9.md) · [0.3.6](folio-desktop/RELEASE-0.3.6.md) · [0.3.5](folio-desktop/RELEASE-0.3.5.md) · [0.3.3](folio-desktop/RELEASE-0.3.3.md)
 
@@ -88,7 +88,7 @@ Folio 自己的界面只负责启动、恢复和更新：接近纯黑的底上�
 ## 怎么安装
 
 1. **准备官方 DSH。** 先装好官方 DSH；当前精确配对 `0.4.0-rc.2`。Folio 不随包分发 DSH、Node、pnpm 或模型凭据。缺失、版本无法读取或不匹配且无法确认归属时会停下并说明；若本机是满足条件的 npm 全局旧版本，Folio 会在启动时按锁定目标准备。
-2. **下载并运行安装器。** 打开 [folio-desktop-feed](https://github.com/Ck-epsilon/aura-folio/releases/tag/folio-desktop-feed)，下载 `Folio_0.3.12_x64-setup.exe`，按提示完成按当前用户安装（通常不需要管理员权限）。同页有 `.sig`、`SHA256SUMS.txt`、`latest.json` 与 `release-receipt.json` 供核对。
+2. **下载并运行安装器。** 打开 [folio-desktop-feed](https://github.com/Ck-epsilon/aura-folio/releases/tag/folio-desktop-feed)，下载 `Folio_0.3.13_x64-setup.exe`，按提示完成按当前用户安装（通常不需要管理员权限）。同页有 `.sig`、`SHA256SUMS.txt`、`latest.json` 与 `release-receipt.json` 供核对。
 3. **第一次启动。** 若已有官方 Host 在运行，Folio 会停在只读提示页——先回到原入口关掉它，再让 Folio 自己启动 Host；没有时 Folio 会检查并准备插件、启动官方 Host，随后进入官方界面。之后可从托盘检查更新、开关开机自启、打开诊断日志。
 
 更细的安装、首次启动、更新与卸载边界见 [Windows 安装说明](docs/INSTALL-windows.md)。安装器使用项目的 minisign 更新签名而不是 Windows Authenticode，SmartScreen 可能提示未知发布者。
@@ -201,7 +201,11 @@ Folio 自己的界面只负责启动、恢复和更新：接近纯黑的底上�
 
 ## Bug 修复
 
-> 修复不靠「大幅提升」的公关形容词，靠的是能复现的旧症状与新行为。这里只列有 commit、发布说明或测试 / 证据记录可查的条目。标为 0.3.12 的条目已在当前源码中合入并随 **0.3.12** 发布；公开更新源当前为 **0.3.12**，以 GitHub Releases 与 `latest.json` 的实际内容为准。
+> 修复不靠「大幅提升」的公关形容词，靠的是能复现的旧症状与新行为。这里只列有 commit、发布说明或测试 / 证据记录可查的条目。标为 0.3.13 的条目已在当前源码中合入并随 **0.3.13** 发布；公开更新源当前为 **0.3.13**，以 GitHub Releases 与 `latest.json` 的实际内容为准。
+
+### 0.3.13
+
+- **安装版自动只读检查签名更新源，并在官方主视图主动显示更新卡片。** 安装版在启动约 5 秒后及之后每 6 小时只读检查签名更新源，发现新版只刷新更新徽标与状态，不打开更新窗、不下载、不安装；检查失败保留已有的可用更新标记。官方主视图右下角会主动展开可关闭的卡片，显示版本、经净化并截断的发布说明与「立即更新」；关闭后保留「新版本」浮签，同版本在本次页面会话中不再自动展开，悬浮或键盘聚焦仍可查看。主动卡片不抢焦点、不修改宿主布局，窄窗会上移避让输入区；手动检查、下载与安装优先于后台结果。下载、验签与安装仍需在既有更新窗内分别确认，官方页面只新增只读状态和打开更新窗两条窄命令。
 
 ### 0.3.12
 
