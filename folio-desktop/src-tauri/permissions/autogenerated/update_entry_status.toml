@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-update-entry-status"
+description = "Enables the update_entry_status command without any pre-configured scope."
+commands.allow = ["update_entry_status"]
+
+[[permission]]
+identifier = "deny-update-entry-status"
+description = "Denies the update_entry_status command without any pre-configured scope."
+commands.deny = ["update_entry_status"]

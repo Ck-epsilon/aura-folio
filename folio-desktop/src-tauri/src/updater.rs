@@ -6,10 +6,10 @@
 //! minisign signature with Folio's embedded public key before bytes are ready
 //! to install. The official origin is always the last fallback.
 //!
-//! A check starts only when the user selects the tray item, and both the
-//! download and the install need an explicit confirmation. Only the official
-//! Host and phone-remote processes owned by this launcher are stopped; another
-//! Host on the machine is left untouched.
+//! A check starts only when the user selects the tray item or the main view's
+//! update entry, and both the download and the install need an explicit
+//! confirmation. Only the official Host and phone-remote processes owned by
+//! this launcher are stopped; another Host on the machine is left untouched.
 
 use std::fs;
 use std::path::Path;
@@ -444,14 +444,14 @@ pub(crate) fn cleanup_update_dirs(app: &AppHandle, reason: &str) {
     }
 }
 
-pub(crate) fn check_for_updates(app: AppHandle, launcher: Arc<Launcher>) {
+pub(crate) fn check_for_updates(app: AppHandle, launcher: Arc<Launcher>) -> Result<(), String> {
     if INSTALLING.load(Ordering::SeqCst) {
-        return;
+        return Ok(());
     }
     if CHECK_ACTIVE.swap(true, Ordering::SeqCst) {
         crate::log("updater: a check or download is already in progress");
         update_window::focus(&app);
-        return;
+        return Ok(());
     }
     let operation_id = crate::diagnostics::operation_id("update");
     let current = app.package_info().version.to_string();
@@ -463,7 +463,7 @@ pub(crate) fn check_for_updates(app: AppHandle, launcher: Arc<Launcher>) {
         ));
         update_window::end_session(&app);
         CHECK_ACTIVE.store(false, Ordering::SeqCst);
-        return;
+        return Err(format!("无法打开 Folio 更新窗：{error}"));
     }
 
     // The updater API is async. Keep the tray handler quick by doing the whole
@@ -483,6 +483,7 @@ pub(crate) fn check_for_updates(app: AppHandle, launcher: Arc<Launcher>) {
         update_window::end_session(&app);
         CHECK_ACTIVE.store(false, Ordering::SeqCst);
     });
+    Ok(())
 }
 
 fn run_update_flow(app: &AppHandle, launcher: &Arc<Launcher>, id: &str) {
@@ -586,8 +587,8 @@ fn run_update_flow(app: &AppHandle, launcher: &Arc<Launcher>, id: &str) {
             "elapsed_ms": started.elapsed().as_millis() as u64
         }),
     );
-    crate::update_badge::set_available(app, &update.version);
     let notes = notes_preview(update.body.as_deref().unwrap_or(""));
+    crate::update_badge::set_available(app, &update.version, &notes);
     let choice = decide(
         app,
         available_view(&current, &update.version, &notes).with_source(feed_source),
@@ -925,7 +926,7 @@ fn error_view(current: &str, heading: &str, detail: &str) -> UpdateView {
 
 /// Release notes are supplied by the update feed. Strip markup before showing
 /// them in Folio's update screen and keep the result short enough to read.
-fn notes_preview(notes: &str) -> String {
+pub(crate) fn notes_preview(notes: &str) -> String {
     let mut visible = String::with_capacity(notes.len());
     let mut in_tag = false;
     for ch in notes.chars() {

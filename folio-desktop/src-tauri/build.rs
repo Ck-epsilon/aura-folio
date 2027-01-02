@@ -20,6 +20,8 @@ fn main() {
                 "report_metrics",
                 "updater_state",
                 "updater_action",
+                "update_entry_status",
+                "update_entry_open",
                 "dafeiyu_state",
                 "dafeiyu_save_profile",
                 "dafeiyu_send",

@@ -1,17 +1,17 @@
 //! Persistent "update available" marker and the three Windows icon surfaces.
 //!
 //! A check is still exclusively user initiated. Once it finds a newer signed
-//! version, that target is remembered so the tray icon, the main window's
-//! taskbar icon and desktop or pinned-taskbar shortcuts (through a badged ICO)
-//! keep the dot after a restart. The next version or an up-to-date check
-//! clears it.
+//! version, that target and its sanitized public release notes are remembered
+//! so the tray icon, the main window's taskbar icon, shortcut icons and the
+//! official page's update entry survive a restart. The next version or an
+//! up-to-date check clears them.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use semver::Version;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use tauri::image::Image;
 use tauri::{AppHandle, Manager};
 
@@ -26,6 +26,25 @@ const DOT_RING: [f32; 3] = [255.0, 250.0, 240.0];
 #[serde(rename_all = "camelCase")]
 struct StoredBadge {
     available_version: Option<String>,
+    #[serde(default)]
+    available_notes: Option<String>,
+}
+
+/// The only update information exposed to the official Host page. Notes are
+/// public release text, already stripped of markup and bounded before they are
+/// persisted. The page cannot use this command to download or install.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct UpdateEntryStatus {
+    pub(crate) available: bool,
+    pub(crate) version: Option<String>,
+    pub(crate) notes: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct AvailableUpdate {
+    version: String,
+    notes: Option<String>,
 }
 
 /// The in-memory truth plus the tiny durable target version. Icon failures are
@@ -35,7 +54,7 @@ pub(crate) struct UpdateBadge {
     icon_path: PathBuf,
     current: Version,
     enabled: bool,
-    pending: Mutex<Option<String>>,
+    pending: Mutex<Option<AvailableUpdate>>,
     // Tauri's window.set_icon only sets ICON_SMALL on Windows. Keep the
     // separately installed ICON_BIG handle (and the window's previous one)
     // alive until the badge is cleared or this state is dropped.
@@ -72,7 +91,7 @@ impl UpdateBadge {
             clear_state_files(&state_path).ok();
             None
         };
-        if let Some(target) = pending.as_deref() {
+        if let Some(target) = pending.as_ref().map(|update| update.version.as_str()) {
             crate::log(&format!(
                 "update badge: restored update v{target} available (running v{current})"
             ));
@@ -91,7 +110,22 @@ impl UpdateBadge {
         self.lock().is_some()
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, Option<String>> {
+    pub(crate) fn entry_status(&self) -> UpdateEntryStatus {
+        match self.lock().as_ref() {
+            Some(update) => UpdateEntryStatus {
+                available: true,
+                version: Some(update.version.clone()),
+                notes: update.notes.clone(),
+            },
+            None => UpdateEntryStatus {
+                available: false,
+                version: None,
+                notes: None,
+            },
+        }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Option<AvailableUpdate>> {
         self.pending
             .lock()
             .unwrap_or_else(|error| error.into_inner())
@@ -100,7 +134,7 @@ impl UpdateBadge {
     /// Only a semver target newer than this binary is allowed to light the
     /// marker. Persisting before repainting means a quick close still restores
     /// the right icon state on the next start.
-    fn remember(&self, target: &str) -> bool {
+    pub(crate) fn remember(&self, target: &str, notes: &str) -> bool {
         if !self.enabled {
             return false;
         }
@@ -117,13 +151,21 @@ impl UpdateBadge {
             ));
             return self.has_available();
         }
+        let notes = crate::updater::notes_preview(notes);
+        let next = AvailableUpdate {
+            version: target.to_string(),
+            notes: (!notes.is_empty()).then_some(notes),
+        };
         let changed = {
             let mut pending = self.lock();
-            let changed = pending.as_deref() != Some(target);
-            *pending = Some(target.to_string());
+            let changed = pending.as_ref() != Some(&next);
+            *pending = Some(next.clone());
             changed
         };
-        let value = serde_json::json!({ "availableVersion": target });
+        let value = serde_json::json!({
+            "availableVersion": target,
+            "availableNotes": next.notes,
+        });
         if let Err(error) = crate::store::write_json_atomic(&self.state_path, &value) {
             crate::log(&format!(
                 "update badge: could not persist available v{target}: {error}"
@@ -203,7 +245,7 @@ fn clear_state_files(path: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-fn read_available(path: &Path, current: &Version) -> Option<String> {
+fn read_available(path: &Path, current: &Version) -> Option<AvailableUpdate> {
     let existed = path.exists() || backup_state_path(path).exists();
     let Some(value) = crate::store::read_json(path) else {
         if existed {
@@ -238,7 +280,15 @@ fn read_available(path: &Path, current: &Version) -> Option<String> {
         return None;
     };
     if target > *current {
-        return Some(available_version);
+        let notes = stored
+            .available_notes
+            .as_deref()
+            .map(crate::updater::notes_preview)
+            .filter(|notes| !notes.is_empty());
+        return Some(AvailableUpdate {
+            version: available_version,
+            notes,
+        });
     }
     crate::log(&format!(
         "update badge: cleared after reaching v{current} (target v{target})"
@@ -258,9 +308,9 @@ fn ensure_badge_icon(path: &Path) -> std::io::Result<()> {
     fs::write(path, BADGE_ICON)
 }
 
-pub(crate) fn set_available(app: &AppHandle, target: &str) {
+pub(crate) fn set_available(app: &AppHandle, target: &str, notes: &str) {
     let badge = app.state::<UpdateBadge>();
-    let _ = badge.remember(target);
+    let _ = badge.remember(target, notes);
     let active = badge.has_available();
     apply_icons(app, &badge, active);
 }
@@ -936,7 +986,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let first = badge(directory.path(), "0.3.5");
         assert!(!first.has_available());
-        assert!(first.remember("0.3.6"));
+        assert!(first.remember("0.3.6", ""));
         assert!(first.has_available());
         drop(first);
 
@@ -955,8 +1005,8 @@ mod tests {
     fn clearing_removes_atomic_write_backup_so_it_cannot_resurrect() {
         let directory = tempfile::tempdir().unwrap();
         let state = badge(directory.path(), "0.3.5");
-        assert!(state.remember("0.3.6"));
-        assert!(state.remember("0.3.6"));
+        assert!(state.remember("0.3.6", ""));
+        assert!(state.remember("0.3.6", ""));
         let primary = directory.path().join(STATE_FILE);
         let backup = backup_state_path(&primary);
         assert!(primary.is_file());
@@ -973,8 +1023,8 @@ mod tests {
     fn a_cleared_tombstone_wins_over_its_backup_and_finishes_cleanup() {
         let directory = tempfile::tempdir().unwrap();
         let state = badge(directory.path(), "0.3.5");
-        assert!(state.remember("0.3.6"));
-        assert!(state.remember("0.3.6"));
+        assert!(state.remember("0.3.6", ""));
+        assert!(state.remember("0.3.6", ""));
         let primary = directory.path().join(STATE_FILE);
         let backup = backup_state_path(&primary);
         write_cleared_marker(&primary).unwrap();
@@ -995,8 +1045,8 @@ mod tests {
 
         let directory = tempfile::tempdir().unwrap();
         let state = badge(directory.path(), "0.3.5");
-        assert!(state.remember("0.3.6"));
-        assert!(state.remember("0.3.6"));
+        assert!(state.remember("0.3.6", ""));
+        assert!(state.remember("0.3.6", ""));
         let primary = directory.path().join(STATE_FILE);
         let held = fs::OpenOptions::new()
             .read(true)
@@ -1018,9 +1068,9 @@ mod tests {
     fn invalid_or_non_newer_targets_do_not_light_the_marker() {
         let directory = tempfile::tempdir().unwrap();
         let state = badge(directory.path(), "0.3.5");
-        assert!(!state.remember("not-a-version"));
-        assert!(!state.remember("0.3.5"));
-        assert!(!state.remember("0.3.4"));
+        assert!(!state.remember("not-a-version", ""));
+        assert!(!state.remember("0.3.5", ""));
+        assert!(!state.remember("0.3.4", ""));
         assert!(!state.has_available());
         assert!(!directory.path().join(STATE_FILE).exists());
     }
@@ -1029,11 +1079,90 @@ mod tests {
     fn portable_builds_hide_and_remove_a_saved_installed_marker() {
         let directory = tempfile::tempdir().unwrap();
         let installed = badge(directory.path(), "0.3.5");
-        assert!(installed.remember("0.3.6"));
+        assert!(installed.remember("0.3.6", ""));
         drop(installed);
         let portable = UpdateBadge::load(directory.path(), "0.3.5", false);
         assert!(!portable.has_available());
         assert!(!directory.path().join(STATE_FILE).exists());
+    }
+
+    #[test]
+    fn entry_notes_persist_sanitized_and_bounded_across_restart() {
+        let directory = tempfile::tempdir().unwrap();
+        let first = badge(directory.path(), "0.3.10");
+        assert!(first.remember(
+            "0.3.11",
+            &format!("<b>新增</b>\n{}", "x".repeat(700))
+        ));
+        let status = first.entry_status();
+        assert!(status.available);
+        assert_eq!(status.version.as_deref(), Some("0.3.11"));
+        let notes = status.notes.unwrap();
+        assert!(notes.starts_with("新增 "), "{notes}");
+        assert_eq!(notes.chars().count(), 600);
+        assert!(!notes.contains('<') && !notes.contains('\n'));
+        drop(first);
+
+        let restarted = badge(directory.path(), "0.3.10");
+        let status = restarted.entry_status();
+        assert!(status.available);
+        assert_eq!(status.version.as_deref(), Some("0.3.11"));
+        assert_eq!(status.notes.as_deref(), Some(notes.as_str()));
+
+        drop(restarted);
+        let upgraded = badge(directory.path(), "0.3.11");
+        assert_eq!(
+            upgraded.entry_status(),
+            UpdateEntryStatus {
+                available: false,
+                version: None,
+                notes: None,
+            }
+        );
+    }
+
+    #[test]
+    fn entry_status_reads_a_legacy_badge_without_notes() {
+        let directory = tempfile::tempdir().unwrap();
+        fs::write(
+            directory.path().join(STATE_FILE),
+            br#"{"availableVersion":"0.3.6"}"#,
+        )
+        .unwrap();
+        let restarted = badge(directory.path(), "0.3.5");
+        let status = restarted.entry_status();
+        assert!(status.available);
+        assert_eq!(status.version.as_deref(), Some("0.3.6"));
+        assert_eq!(status.notes, None);
+    }
+
+    #[test]
+    fn newer_checked_version_replaces_notes_and_clear_removes_them() {
+        let directory = tempfile::tempdir().unwrap();
+        let state = badge(directory.path(), "0.3.5");
+        assert!(state.remember("0.3.6", "旧说明"));
+        assert_eq!(state.entry_status().notes.as_deref(), Some("旧说明"));
+        assert!(state.remember("0.3.7", "新说明"));
+        let status = state.entry_status();
+        assert_eq!(status.version.as_deref(), Some("0.3.7"));
+        assert_eq!(status.notes.as_deref(), Some("新说明"));
+        state.clear_pending("up-to-date");
+        assert_eq!(
+            state.entry_status(),
+            UpdateEntryStatus {
+                available: false,
+                version: None,
+                notes: None,
+            }
+        );
+        assert_eq!(
+            badge(directory.path(), "0.3.5").entry_status(),
+            UpdateEntryStatus {
+                available: false,
+                version: None,
+                notes: None,
+            }
+        );
     }
 
     #[test]

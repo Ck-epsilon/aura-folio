@@ -208,6 +208,8 @@ test('app command ACL is complete and startup reports stay window/origin scoped'
     'allow-report-crt-armed',
     'allow-report-crt-complete',
     'allow-report-metrics',
+    'allow-update-entry-status',
+    'allow-update-entry-open',
   ]) {
     assert.ok(official.permissions.includes(permission), `official page needs ${permission}`);
   }
@@ -216,6 +218,9 @@ test('app command ACL is complete and startup reports stay window/origin scoped'
     'allow-report-reveal-complete',
     'allow-report-overlay-cleared',
     'allow-startup-overlay-ready',
+    'allow-updater-state',
+    'allow-updater-action',
+    'allow-launcher-start-upgrade',
   ]) {
     assert.ok(!official.permissions.includes(forbidden), `official page must not have ${forbidden}`);
   }
